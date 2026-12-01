@@ -1,4 +1,7 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
+import * as storageApi from '../storage.js';
+import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
+import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -308,6 +311,14 @@ export class BotHarness {
       } catch {
         // Ignore storage error
       }
+      this.levelManager.chaosDirector?.disarm?.();
+      this.levelManager.playstyleProfiler?.setRuntimeOverride?.(null);
+      this.levelManager.playstyleProfiler?.syncFromStorage?.();
+      this.levelManager.playstyleProfiler?.resetAttempt?.({
+        slug: this.levelManager.level?.slug || '',
+        isChapter2: this.levelManager.activeIndex >= 15,
+        finalizePrevious: false,
+      });
       this.levelManager.ui.syncCareerUi?.();
       this._running = false;
       this.onBusyChange?.(false);
@@ -1242,5 +1253,209 @@ export function registerDefaultBots(harness) {
       }
     }
     return bot.assertOutcome('die:interval_timeout', 5);
+  });
+
+  // ── Chapter 2 Step 1 System Tests ───────────────────────────────────────────
+
+  harness.register('sandbox', 'profilerSystemTest', async (bot) => {
+    const dt = FIXED_DT;
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`profilerSystemTest failed: ${msg}`);
+    };
+
+    // 1. Live 15Hz deterministic sampling on sandbox (12 ticks = exact 3 samples)
+    const live = harness.levelManager.playstyleProfiler;
+    live.resetAttempt({ slug: 'sandbox', isChapter2: false, finalizePrevious: false, clearAllStats: true });
+    await bot.press('right', 12);
+    assert(live.data._activeSamples === 3, `expected 3 samples after 12 ticks, got ${live.data._activeSamples}`);
+    assert(live.data._holdRightSamples === 3, `expected 3 right samples, got ${live.data._holdRightSamples}`);
+
+    // 2. All 6 archetypes deterministically classified
+    const simPlat = [{ x: 0, y: 440, w: 320, h: 100, broken: false, passThrough: false }];
+    const makePlayer = (x = 80, vx = 0, grounded = true) => ({ x, y: 406, w: 28, h: 34, vx, grounded });
+
+    // BALANCED (1.0s mixed movement, 1 jump -> low jumpSpamRate, ~0.5 holdRightRatio)
+    const pBal = new PlaystyleProfiler();
+    pBal.resetAttempt({ slug: 'sys_bal', isChapter2: true });
+    for (let i = 0; i < 60; i++) {
+      const goRight = i < 24;
+      const goLeft = i >= 24 && i < 48;
+      pBal.tick(makePlayer(80, goRight ? 180 : goLeft ? -180 : 0), { right: goRight, left: goLeft, jumpHeld: false, jumpJustPressed: i === 30 }, dt);
+    }
+    assert(pBal.getArchetype() === 'BALANCED', `expected BALANCED, got ${pBal.getArchetype()}`);
+
+    // SPEEDRUNNER
+    const pSpeed = new PlaystyleProfiler();
+    pSpeed.resetAttempt({ slug: 'sys_speed', isChapter2: true });
+    for (let i = 0; i < 32; i++) {
+      pSpeed.tick(makePlayer(80 + i * 5, 315), { right: true, left: false, jumpHeld: false, jumpJustPressed: false }, dt);
+    }
+    assert(pSpeed.getArchetype() === 'SPEEDRUNNER', `expected SPEEDRUNNER, got ${pSpeed.getArchetype()}`);
+
+    // JUMP_ADDICT
+    const pJump = new PlaystyleProfiler();
+    pJump.resetAttempt({ slug: 'sys_jump', isChapter2: true });
+    for (let i = 0; i < 40; i++) {
+      pJump.tick(makePlayer(80 + i * 3, 200, i % 10 === 0), { right: true, left: false, jumpHeld: i % 10 < 4, jumpJustPressed: i % 10 === 0 }, dt);
+    }
+    assert(pJump.getArchetype() === 'JUMP_ADDICT', `expected JUMP_ADDICT, got ${pJump.getArchetype()}`);
+
+    // OVERTHINKER
+    const pThink = new PlaystyleProfiler();
+    pThink.resetAttempt({ slug: 'sys_think', isChapter2: true });
+    for (let i = 0; i < 120; i++) {
+      pThink.tick(makePlayer(80, 0, true), { right: false, left: false, jumpHeld: false, jumpJustPressed: false }, dt);
+    }
+    assert(pThink.getArchetype() === 'OVERTHINKER', `expected OVERTHINKER, got ${pThink.getArchetype()}`);
+
+    // EDGE_CAMPER (two distinct pauses right before x=320 pit edge)
+    const pEdge = new PlaystyleProfiler();
+    pEdge.resetAttempt({ slug: 'sys_edge', isChapter2: true });
+    for (let pauseRun = 0; pauseRun < 2; pauseRun++) {
+      for (let i = 0; i < 8; i++) {
+        pEdge.tick(makePlayer(280, 180, true), { right: true, left: false }, dt, { platforms: simPlat });
+      }
+      for (let i = 0; i < 28; i++) {
+        pEdge.tick(makePlayer(296, 0, true), { right: false, left: false }, dt, { platforms: simPlat });
+      }
+    }
+    assert(pEdge.data.edgePauseCount >= 2, `expected >= 2 edge pauses, got ${pEdge.data.edgePauseCount}`);
+    assert(pEdge.getArchetype() === 'EDGE_CAMPER', `expected EDGE_CAMPER, got ${pEdge.getArchetype()}`);
+
+    // PANIC_CLICKER
+    const pClick = new PlaystyleProfiler();
+    pClick.resetAttempt({ slug: 'sys_click', isChapter2: true });
+    pClick.recordClick(0.2);
+    pClick.recordClick(0.5);
+    pClick.recordClick(0.8);
+    pClick.recordClick(1.1);
+    assert(pClick.data.doubleClickRate >= 0.35, `expected doubleClickRate >= 0.35, got ${pClick.data.doubleClickRate}`);
+    assert(pClick.getArchetype() === 'PANIC_CLICKER', `expected PANIC_CLICKER, got ${pClick.getArchetype()}`);
+
+    // 3. URL query ?archetype=SPEEDRUNNER override + sanitization
+    const prevHref = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?archetype=SPEEDRUNNER');
+      assert(pThink.getArchetype() === 'SPEEDRUNNER', `expected URL override SPEEDRUNNER, got ${pThink.getArchetype()}`);
+      window.history.replaceState(null, '', '?archetype=INVALID_FAKE');
+      assert(pThink.getArchetype() === 'OVERTHINKER', `expected sanitized fallback OVERTHINKER, got ${pThink.getArchetype()}`);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+
+    // 4. Additive kalesh_save_v1.playstyle_v1 persistence preserving Chapter 1 clears
+    const seededSave = {
+      careerDeaths: 7,
+      unlockedIndex: 3,
+      lastPlayedIndex: 2,
+      cluesUsed: 1,
+      cleared: { free_trial: { bestDeaths: 2, clears: 1, code: 'LVL 02', name: 'Free Trial Ended' } },
+      deathsBySlug: { free_trial: 2 },
+      cluesBySlug: {},
+    };
+    storageApi.persistSaveData(seededSave);
+    const pSave = new PlaystyleProfiler();
+    pSave.init(storageApi);
+    pSave.resetAttempt({ slug: 'ch2_mock', isChapter2: true });
+    for (let i = 0; i < 24; i++) {
+      pSave.tick(makePlayer(80 + i * 5, 315), { right: true, left: false }, dt);
+    }
+    pSave.recordDeath(14.5, 'bonk');
+
+    const rawAfter = JSON.parse(window.localStorage.getItem('kalesh_save_v1') || '{}');
+    assert(rawAfter.cleared?.free_trial?.bestDeaths === 2, 'Chapter 1 cleared data wiped!');
+    assert(rawAfter.unlockedIndex === 3 && rawAfter.careerDeaths === 7, 'Chapter 1 progression wiped!');
+    assert(rawAfter.playstyle_v1?.avgDeathX === 14.5, `expected avgDeathX 14.5, got ${rawAfter.playstyle_v1?.avgDeathX}`);
+    assert(rawAfter.playstyle_v1?.totalAttemptsCh2 === 1, `expected totalAttemptsCh2=1, got ${rawAfter.playstyle_v1?.totalAttemptsCh2}`);
+    assert(rawAfter.playstyle_v1?.lastTraces?.length === 1, 'expected compacted trace saved');
+    assert(PLAYSTYLE_ARCHETYPES.includes(pSave.getSummaryCardData().archetype), 'summary card invalid');
+
+    return { ok: true, slug: 'sandbox', botName: 'profilerSystemTest', actual: 'pass', simSeconds: 0.2 };
+  });
+
+  harness.register('sandbox', 'chaosDirectorSystemTest', async (bot) => {
+    const dt = FIXED_DT;
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`chaosDirectorSystemTest failed: ${msg}`);
+    };
+
+    // 1. Verify completely inert on Chapter 1 levels (sandbox + bhag_darwaza)
+    await bot.press('right', 15);
+    assert(harness.levelManager.chaosDirector.armed === false, 'ChaosDirector must be unarmed on Chapter 1 sandbox');
+    assert(harness.levelManager.chaosDirector.state === CHAOS_STATE.IDLE, 'ChaosDirector must remain IDLE on Chapter 1');
+
+    // 2. Identical Mulberry32 sequences for identical seeds; distinct for different seeds
+    const runSequence = (seed) => {
+      const cd = new ChaosDirector();
+      const transitions = [];
+      let simT = 0;
+      let teleStart = -1;
+      let minTeleObserved = Infinity;
+      cd.arm({
+        slug: 'ch2_sim',
+        attempt: 2,
+        seed,
+        initialDelaySec: 0.3,
+        onTelegraph: () => {
+          teleStart = simT;
+          transitions.push({ type: 'TELEGRAPH', t: Number(simT.toFixed(3)) });
+        },
+        onEventStart: (ev) => {
+          const waited = simT - teleStart;
+          if (waited < minTeleObserved) minTeleObserved = waited;
+          transitions.push({ type: 'ACTIVE', id: ev.id, t: Number(simT.toFixed(3)) });
+        },
+      });
+      for (let i = 0; i < 900; i++) {
+        simT += dt;
+        cd.update(dt, null);
+      }
+      return { seq: cd.getState().sequenceHistory, transitions, minTeleObserved };
+    };
+
+    const runA = runSequence(424242);
+    const runB = runSequence(424242);
+    const runC = runSequence(987654);
+    assert(runA.seq.length >= 2, `expected >= 2 events in 15s, got ${runA.seq.length}`);
+    assert(JSON.stringify(runA) === JSON.stringify(runB), 'identical seeds produced divergent chaos sequences!');
+    assert(JSON.stringify(runA.seq) !== JSON.stringify(runC.seq), 'distinct seeds should diverge');
+    assert(runA.minTeleObserved >= 1.2 - 1e-6, `telegraph too short: ${runA.minTeleObserved}`);
+
+    // 3. Enforce >= 1.2s minimum telegraph even if custom event requests < 1.2s
+    const cdMin = new ChaosDirector();
+    cdMin.registerEvent('SHORT_REQ_TEST', { label: 'SHORT TEST', telegraphSec: 0.2, activeSec: 1.0, cooldownSec: 1.0 });
+    cdMin.arm({ slug: 'ch2_min', attempt: 1, seed: 111, events: ['SHORT_REQ_TEST'], initialDelaySec: 0.1 });
+    let teleTicks = 0;
+    let sawActive = false;
+    for (let i = 0; i < 150; i++) {
+      cdMin.update(dt, null);
+      const st = cdMin.getState().state;
+      if (st === CHAOS_STATE.TELEGRAPH) teleTicks += 1;
+      if (st === CHAOS_STATE.ACTIVE) {
+        sawActive = true;
+        break;
+      }
+    }
+    assert(sawActive && teleTicks >= 72, `expected >= 72 ticks (>=1.2s) in TELEGRAPH, got ${teleTicks}`);
+
+    // 4. Verify ?chaosSeed query override + Paper-Ink drawTelegraph() renders cleanly
+    const prevHref = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?chaosSeed=7777');
+      const cdQuery = new ChaosDirector();
+      cdQuery.arm({ slug: 'ch2_query', attempt: 1 });
+      assert(cdQuery.seed === 7777, `expected query seed 7777, got ${cdQuery.seed}`);
+      for (let i = 0; i < 70; i++) cdQuery.update(dt, null);
+      assert(cdQuery.state === CHAOS_STATE.TELEGRAPH, `expected TELEGRAPH state for draw check, got ${cdQuery.state}`);
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 960;
+      offCanvas.height = 540;
+      const offCtx = offCanvas.getContext('2d');
+      cdQuery.drawTelegraph(offCtx);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'chaosDirectorSystemTest', actual: 'pass', simSeconds: 0.25 };
   });
 }

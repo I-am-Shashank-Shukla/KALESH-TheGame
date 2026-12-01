@@ -1,5 +1,17 @@
+import {
+  createDefaultPlaystyleData,
+  sanitizePlaystyleData,
+} from './systems/playstyleProfiler.js';
+
 const STORAGE_KEY = 'kalesh_save_v1';
 const SETTINGS_KEY = 'kalesh_settings_v1';
+const saveResetListeners = new Set();
+
+export function onSaveReset(listener) {
+  if (typeof listener !== 'function') return () => {};
+  saveResetListeners.add(listener);
+  return () => saveResetListeners.delete(listener);
+}
 
 export const DEFAULT_SETTINGS = Object.freeze({
   controlMode: 'auto', // 'auto' | 'outside' | 'overlay'
@@ -60,6 +72,7 @@ function createDefaultSave() {
     cleared: {},
     deathsBySlug: {},
     cluesBySlug: {},
+    playstyle_v1: createDefaultPlaystyleData(),
   };
 }
 
@@ -102,6 +115,7 @@ export function loadSaveData() {
       merged.deathsBySlug && typeof merged.deathsBySlug === 'object' ? merged.deathsBySlug : {};
     merged.cluesBySlug =
       merged.cluesBySlug && typeof merged.cluesBySlug === 'object' ? merged.cluesBySlug : {};
+    merged.playstyle_v1 = sanitizePlaystyleData(merged.playstyle_v1);
     memoryFallback = merged;
     return merged;
   } catch {
@@ -111,6 +125,7 @@ export function loadSaveData() {
       cleared: { ...memoryFallback.cleared },
       deathsBySlug: { ...memoryFallback.deathsBySlug },
       cluesBySlug: { ...memoryFallback.cluesBySlug },
+      playstyle_v1: sanitizePlaystyleData(memoryFallback.playstyle_v1),
     };
   }
 }
@@ -122,6 +137,7 @@ export function persistSaveData(nextSave) {
     cleared: { ...(nextSave?.cleared || {}) },
     deathsBySlug: { ...(nextSave?.deathsBySlug || {}) },
     cluesBySlug: { ...(nextSave?.cluesBySlug || {}) },
+    playstyle_v1: sanitizePlaystyleData(nextSave?.playstyle_v1 ?? memoryFallback.playstyle_v1),
   };
   delete sanitized.unlockAll;
   memoryFallback = sanitized;
@@ -141,7 +157,15 @@ export function resetSaveData() {
   } catch {
     // Ignore storage denial
   }
-  return loadSaveData();
+  const loaded = loadSaveData();
+  for (const listener of saveResetListeners) {
+    try {
+      listener(loaded);
+    } catch {
+      // Ignore observer error
+    }
+  }
+  return loaded;
 }
 
 export function recordCareerDeath(slug) {

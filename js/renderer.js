@@ -137,6 +137,7 @@ export class Renderer {
     debug = false,
     attempt = 1,
     timers = [],
+    chaosDirector = null,
   }) {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -273,6 +274,11 @@ export class Renderer {
     // F3 Screen-space telemetry panel
     if (debug) {
       this._drawDebugHudOverlay(ctx, { state, level, player, attempt, timers, ctxAdapter });
+    }
+
+    // Chapter 2 ChaosDirector top-center Paper-Ink telegraph pill (inert unless armed)
+    if (chaosDirector?.armed) {
+      chaosDirector.drawTelegraph(ctx);
     }
 
     // Sarcastic skip hint rendered crisply in screen space

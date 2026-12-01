@@ -16,11 +16,16 @@ import {
 } from '../physics.js';
 import { Player } from '../player.js';
 import {
+  loadSaveData,
+  onSaveReset,
+  persistSaveData,
   recordCareerDeath,
   recordClueUsed,
   recordLevelCleared,
   recordLevelStarted,
 } from '../storage.js';
+import { chaosDirector } from '../systems/chaosDirector.js';
+import { playstyleProfiler } from '../systems/playstyleProfiler.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
 import { TimerRegistry } from '../utils/timers.js';
 
@@ -162,6 +167,18 @@ export class LevelManager {
     this._idleQuipFired = false;
     this._tabRoastShownThisAttempt = false;
     this._fakeSkipDeclinedThisAttempt = false;
+
+    this.playstyleProfiler = playstyleProfiler;
+    this.playstyleProfiler.init({ loadSaveData, persistSaveData });
+    this.chaosDirector = chaosDirector;
+    onSaveReset(() => {
+      this.playstyleProfiler.syncFromStorage();
+      this.playstyleProfiler.resetAttempt({
+        slug: this.level?.slug || '',
+        isChapter2: this.activeIndex >= 15,
+        finalizePrevious: false,
+      });
+    });
 
     this.api = this._buildLevelApi();
     this.ctxAdapter = this._buildAdapterContext();
@@ -326,6 +343,14 @@ export class LevelManager {
       this.renderer.resetCameraInstant();
     }
 
+    this.chaosDirector.disarm();
+    this.playstyleProfiler.syncFromStorage();
+    this.playstyleProfiler.resetAttempt({
+      slug: this.level.slug,
+      isChapter2: this.activeIndex >= 15,
+      finalizePrevious: false,
+    });
+
     if (typeof this.level.init === 'function') {
       this.level.init(this.ctxAdapter);
     }
@@ -374,6 +399,14 @@ export class LevelManager {
     if (typeof this.renderer.resetCameraInstant === 'function') {
       this.renderer.resetCameraInstant();
     }
+
+    const wasManualRestart = this.state === GAME_STATE.PLAYING && this.elapsed > 0;
+    this.chaosDirector.disarm();
+    this.playstyleProfiler.resetAttempt({
+      slug: this.level?.slug || '',
+      isChapter2: this.activeIndex >= 15,
+      finalizePrevious: wasManualRestart,
+    });
 
     if (typeof this.level.onRespawn === 'function') {
       this.level.onRespawn(this.ctxAdapter);
@@ -619,6 +652,7 @@ export class LevelManager {
       debug: this.debugOverlay,
       attempt: this.attempt,
       timers: this.timers.getActive(),
+      chaosDirector: this.chaosDirector,
     });
   }
 
@@ -633,6 +667,7 @@ export class LevelManager {
     }
 
     this.timers.step(1);
+    this.chaosDirector.update(dt, this.ctxAdapter);
     updatePlatforms(this.level.platforms, dt, this.elapsed);
 
     if (typeof this.level.update === 'function') {
@@ -657,6 +692,10 @@ export class LevelManager {
         this.player.onLand(impactVy);
       }
     );
+
+    this.playstyleProfiler.tick(this.player, this.input, dt, {
+      platforms: this.level?.platforms || [],
+    });
 
     if (this.level.entities?.length) {
       evaluateEntityHooks(this.player, this.level.entities, this.api);
@@ -736,6 +775,8 @@ export class LevelManager {
 
     this.deaths += 1;
     recordCareerDeath(this.level?.slug);
+    this.playstyleProfiler.recordDeath((this.player.x + this.player.w * 0.5) / 32, reason);
+    this.chaosDirector.disarm();
     this.lastDeath = {
       roast,
       soundKey,
@@ -886,6 +927,8 @@ export class LevelManager {
     if (this.state !== GAME_STATE.PLAYING) return;
 
     this.timers.clear();
+    this.chaosDirector.disarm();
+    this.playstyleProfiler.recordWin();
     this.clueRevealed = false;
     this.clueHintOpen = false;
     this.ui.hideClueButton?.();
@@ -1236,6 +1279,9 @@ export class LevelManager {
       renderer: this.renderer,
       tiles,
       timers: this.timers,
+      playstyle: this.playstyleProfiler,
+      chaos: this.chaosDirector,
+      chaosDirector: this.chaosDirector,
       get deaths() {
         return manager.deaths;
       },
@@ -1332,6 +1378,9 @@ export class LevelManager {
       renderer: this.renderer,
       timers: this.timers,
       tiles,
+      playstyle: this.playstyleProfiler,
+      chaos: this.chaosDirector,
+      chaosDirector: this.chaosDirector,
       gfx: null,
       canvasCtx: null,
       get attempt() {

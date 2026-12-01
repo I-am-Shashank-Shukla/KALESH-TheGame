@@ -159,7 +159,26 @@ function bootstrap() {
   registerDefaultBots(bots);
 
   window.__bots = bots;
-  window.__engine = { levelManager, input, audio, ui, renderer };
+  window.__engine = {
+    levelManager,
+    input,
+    audio,
+    ui,
+    renderer,
+    playstyleProfiler: levelManager.playstyleProfiler,
+    chaosDirector: levelManager.chaosDirector,
+  };
+
+  input.onStageClick?.(() => {
+    if (!ui.isTitleScreenVisible()) {
+      levelManager.playstyleProfiler?.recordClick(levelManager.elapsed);
+    }
+  });
+  document.getElementById('ui-trap-layer')?.addEventListener('pointerdown', () => {
+    if (!ui.isTitleScreenVisible()) {
+      levelManager.playstyleProfiler?.recordClick(levelManager.elapsed);
+    }
+  });
 
   // Debounced visualViewport & window resize layout synchronization (iOS/Android Safari)
   let viewportSyncTimer = null;
