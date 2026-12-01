@@ -1,0 +1,18 @@
+# Temporary verification scripts & screenshots
+/diag_*.mjs
+/verify_*.mjs
+/*.png
+/*.jpg
+/tmp/
+/screenshots/
+/docs/screenshots/
+
+# Dependencies, build outputs, raw archives & OS/Python cache
+node_modules/
+dist/
+release/*.zip
+troll_sound*.zip
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

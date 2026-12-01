@@ -1,0 +1,1131 @@
+import { AUDIO_DURATION_ESTIMATES, SOUND_KEYS } from './config.js';
+
+export const AUDIO_CHANNELS = Object.freeze({
+  SFX: 'sfx',
+  MEME: 'meme',
+  THEME: 'theme',
+});
+
+const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
+
+// Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
+const SYNTH_ONLY_KEYS = new Set(['fake_win', 'footstep']);
+
+const SOUND_CHANNEL_MAP = new Map([
+  // sfx: overlapping short tactile feedback & impacts
+  ['jump', AUDIO_CHANNELS.SFX],
+  ['click', AUDIO_CHANNELS.SFX],
+  ['bonk', AUDIO_CHANNELS.SFX],
+  ['wrong', AUDIO_CHANNELS.SFX],
+  ['vine_boom', AUDIO_CHANNELS.SFX],
+  ['bone_crack', AUDIO_CHANNELS.SFX],
+  ['chappal_slap', AUDIO_CHANNELS.SFX],
+  ['whatsapp_ping', AUDIO_CHANNELS.SFX],
+  ['record_scratch', AUDIO_CHANNELS.SFX],
+
+  // meme: single-instance voice lines & comic reactions
+  ['aayein', AUDIO_CHANNELS.MEME],
+  ['faaah', AUDIO_CHANNELS.MEME],
+  ['kaun_hai_re', AUDIO_CHANNELS.MEME],
+  ['huss_huss', AUDIO_CHANNELS.MEME],
+  ['chalo', AUDIO_CHANNELS.MEME],
+  ['itna_sannata', AUDIO_CHANNELS.MEME],
+  ['saw_gasp', AUDIO_CHANNELS.MEME],
+  ['yaad_aya', AUDIO_CHANNELS.MEME],
+  ['captcha_fail', AUDIO_CHANNELS.MEME],
+  ['takleef', AUDIO_CHANNELS.MEME],
+  ['ghop_ghop', AUDIO_CHANNELS.MEME],
+  ['emotional_damage', AUDIO_CHANNELS.MEME],
+  ['tehelka', AUDIO_CHANNELS.MEME],
+  ['kuchh_to_gadbad', AUDIO_CHANNELS.MEME],
+  ['mummy_scream', AUDIO_CHANNELS.MEME],
+  ['seen_zone', AUDIO_CHANNELS.MEME],
+  ['computer_virus', AUDIO_CHANNELS.MEME],
+  ['shakal_dekhi', AUDIO_CHANNELS.MEME],
+  ['abhi_maza', AUDIO_CHANNELS.MEME],
+  ['chicken_scream', AUDIO_CHANNELS.MEME],
+  ['evil_laugh', AUDIO_CHANNELS.MEME],
+  ['bhag_arjun', AUDIO_CHANNELS.MEME],
+  ['eh_frustrated', AUDIO_CHANNELS.MEME],
+  ['dukh_khatam', AUDIO_CHANNELS.MEME],
+  ['khatam_tata', AUDIO_CHANNELS.MEME],
+  ['rajpal_shock', AUDIO_CHANNELS.MEME],
+  ['ammi_bacha', AUDIO_CHANNELS.MEME],
+  ['mistri_man_jao', AUDIO_CHANNELS.MEME],
+  ['gta_wasted', AUDIO_CHANNELS.MEME],
+  ['sad_violin', AUDIO_CHANNELS.MEME],
+
+  // theme: loopable/stoppable background & end-of-level clips
+  ['sheru_money', AUDIO_CHANNELS.THEME],
+  ['wedding_band', AUDIO_CHANNELS.THEME],
+  ['curb_credits', AUDIO_CHANNELS.THEME],
+  ['win_gta', AUDIO_CHANNELS.THEME],
+  ['alag_level', AUDIO_CHANNELS.THEME],
+]);
+
+const DEFAULT_KEY_OPTIONS = Object.freeze({
+  sheru_money: { loop: true, volume: 0.55 },
+  wedding_band: { loop: true, volume: 0.72 },
+  curb_credits: { loop: false, volume: 0.78 },
+  win_gta: { loop: false, volume: 0.85 },
+  alag_level: { loop: false, volume: 0.90 },
+});
+
+export class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.channelGains = {
+      [AUDIO_CHANNELS.SFX]: null,
+      [AUDIO_CHANNELS.MEME]: null,
+      [AUDIO_CHANNELS.THEME]: null,
+    };
+    this._channelGainValues = {
+      [AUDIO_CHANNELS.SFX]: 1,
+      [AUDIO_CHANNELS.MEME]: 1,
+      [AUDIO_CHANNELS.THEME]: 1,
+    };
+
+    this.muted = false;
+    this.unlocked = false;
+
+    // Map<soundKey, AudioBuffer | 'probing' | 'missing'>
+    this.cache = new Map();
+    this._preloaded = false;
+
+    this.activeNodes = {
+      [AUDIO_CHANNELS.SFX]: new Set(),
+      [AUDIO_CHANNELS.MEME]: new Set(),
+      [AUDIO_CHANNELS.THEME]: new Set(),
+    };
+    this._nodeOutGains = {
+      [AUDIO_CHANNELS.SFX]: new Map(),
+      [AUDIO_CHANNELS.MEME]: new Map(),
+      [AUDIO_CHANNELS.THEME]: new Map(),
+    };
+    this.activeKeys = {
+      [AUDIO_CHANNELS.SFX]: null,
+      [AUDIO_CHANNELS.MEME]: null,
+      [AUDIO_CHANNELS.THEME]: null,
+    };
+    this.activeMeta = {
+      [AUDIO_CHANNELS.SFX]: null,
+      [AUDIO_CHANNELS.MEME]: null,
+      [AUDIO_CHANNELS.THEME]: null,
+    };
+    this._channelTokens = {
+      [AUDIO_CHANNELS.SFX]: 0,
+      [AUDIO_CHANNELS.MEME]: 0,
+      [AUDIO_CHANNELS.THEME]: 0,
+    };
+    // Map<playbackId, { cancelled: boolean, callbacks: Array<Function>, resolved: boolean }>
+    this._playbackRecords = new Map();
+    this._nextPlaybackId = 1;
+    this._pendingChannelPlay = new Map();
+    this._warnedWishlist = new Set();
+    this._silentPrimed = false;
+    this._bindGlobalUnlockListeners();
+  }
+
+  _bindGlobalUnlockListeners() {
+    if (typeof document === 'undefined') return;
+    const events = ['pointerdown', 'touchstart', 'keydown'];
+    const onGesture = () => {
+      this.unlock();
+      if (this.ctx?.state === 'running' && this._silentPrimed) {
+        for (const ev of events) {
+          document.removeEventListener(ev, onGesture, true);
+        }
+      }
+    };
+    for (const ev of events) {
+      document.addEventListener(ev, onGesture, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    });
+  }
+
+  _primeSilentBuffer() {
+    if (!this.ctx || this._silentPrimed) return;
+    try {
+      const sampleRate = this.ctx.sampleRate || 22050;
+      const silentBuf = this.ctx.createBuffer(1, 1, sampleRate);
+      const src = this.ctx.createBufferSource();
+      src.buffer = silentBuf;
+      src.connect(this.ctx.destination);
+      src.start(0);
+      this._silentPrimed = true;
+    } catch {
+      // Ignore WebKit pre-resume restrictions; will retry on running state
+    }
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.85;
+      this.masterGain.connect(this.ctx.destination);
+
+      for (const ch of Object.values(AUDIO_CHANNELS)) {
+        const gainNode = this.ctx.createGain();
+        gainNode.gain.value = this._channelGainValues[ch] ?? 1;
+        gainNode.connect(this.masterGain);
+        this.channelGains[ch] = gainNode;
+      }
+    }
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx
+        .resume()
+        .then(() => {
+          this._primeSilentBuffer();
+        })
+        .catch(() => {});
+    }
+    this._primeSilentBuffer();
+    this.unlocked = true;
+
+    if (!this._preloaded) {
+      this._preloaded = true;
+      this.preloadAll();
+    }
+  }
+
+  preloadAll() {
+    if (!this.ctx) return;
+    for (const key of SOUND_KEYS) {
+      if (!this.cache.has(key)) {
+        this._probeAndDecode(key);
+      }
+    }
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    if (this.masterGain && this.ctx) {
+      const t = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(t);
+      if (this.muted) {
+        this.masterGain.gain.setValueAtTime(0, t);
+      } else {
+        this.masterGain.gain.setTargetAtTime(0.85, t, 0.015);
+      }
+    }
+    if (this.muted) {
+      this._pendingChannelPlay.clear();
+    }
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  setChannelGain(channel, gainValue) {
+    const clamped = Math.max(0, Math.min(1.5, Number(gainValue) ?? 1));
+    if (channel in this._channelGainValues) {
+      this._channelGainValues[channel] = clamped;
+    }
+    const node = this.channelGains[channel];
+    if (node && this.ctx) {
+      const t = this.ctx.currentTime;
+      node.gain.cancelScheduledValues(t);
+      node.gain.setValueAtTime(clamped, t);
+      node.gain.value = clamped;
+    }
+  }
+
+  resetChannelGains() {
+    this.setChannelGain(AUDIO_CHANNELS.SFX, 1);
+    this.setChannelGain(AUDIO_CHANNELS.MEME, 1);
+    this.setChannelGain(AUDIO_CHANNELS.THEME, 1);
+  }
+
+  hasSound(key) {
+    return REGISTERED_KEY_SET.has(key) && this.cache.get(key) !== 'missing';
+  }
+
+  warnWishlistOnce(key) {
+    if (key && !this._warnedWishlist.has(key)) {
+      this._warnedWishlist.add(key);
+      console.warn(`[AUDIO WISHLIST] Missing optional MP3: assets/sounds/${key}.mp3`);
+    }
+  }
+
+  playOptionalOrFallback(optionalKey, fallbackKey, options = {}) {
+    if (this.hasSound(optionalKey)) {
+      return this.play(optionalKey, options);
+    }
+    this.warnWishlistOnce(optionalKey);
+    return this.play(fallbackKey, options);
+  }
+
+  getChannelForKey(key) {
+    return SOUND_CHANNEL_MAP.get(key) || AUDIO_CHANNELS.SFX;
+  }
+
+  /**
+   * Returns exact decoded AudioBuffer duration in seconds when cached,
+   * or accurate ffprobe fallback duration if still decoding or synth fallback.
+   */
+  getDuration(key) {
+    if (!key) return 0;
+    const cached = this.cache.get(key);
+    if (cached && typeof cached === 'object' && typeof cached.duration === 'number') {
+      return cached.duration;
+    }
+    return AUDIO_DURATION_ESTIMATES[key] ?? 0.6;
+  }
+
+  isPlaying(channel, key = null) {
+    const nodes = this.activeNodes[channel];
+    if (nodes && nodes.size > 0) {
+      return key === null ? true : this.activeKeys[channel] === key;
+    }
+    const pending = this._pendingChannelPlay.get(channel);
+    if (pending) {
+      return key === null ? true : pending.key === key;
+    }
+    return false;
+  }
+
+  getActiveRemaining(channel, expectedKey = null) {
+    const pending = this._pendingChannelPlay.get(channel);
+    if (pending && (expectedKey === null || pending.key === expectedKey)) {
+      return this.getDuration(pending.key);
+    }
+    const meta = this.activeMeta[channel];
+    if (!meta || (expectedKey !== null && meta.key !== expectedKey)) return 0;
+    if (!this.activeNodes[channel] || this.activeNodes[channel].size === 0) return 0;
+    if (meta.loop) return Infinity;
+    const elapsed = (performance.now() - meta.startedAtMs) / 1000;
+    return Math.max(0, meta.durationS - elapsed);
+  }
+
+  /**
+   * Attaches a completion listener to an already-playing (or queued) sound
+   * on the given channel without restarting or clipping audio.
+   */
+  attachOnEnded(channel, expectedKey, callback) {
+    if (typeof callback !== 'function') return { attached: false, remaining: 0, duration: 0 };
+
+    const pending = this._pendingChannelPlay.get(channel);
+    if (pending && (!expectedKey || pending.key === expectedKey)) {
+      pending.callbacks.push(callback);
+      const dur = this.getDuration(pending.key);
+      return { attached: true, remaining: dur, duration: dur };
+    }
+
+    const meta = this.activeMeta[channel];
+    if (
+      meta &&
+      (!expectedKey || meta.key === expectedKey) &&
+      this.activeNodes[channel]?.size > 0
+    ) {
+      const rec = this._playbackRecords.get(meta.playbackId);
+      if (rec && !rec.cancelled && !rec.resolved) {
+        rec.callbacks.push(callback);
+        return {
+          attached: true,
+          remaining: this.getActiveRemaining(channel, meta.key),
+          duration: meta.durationS,
+        };
+      }
+    }
+
+    return { attached: false, remaining: 0, duration: 0 };
+  }
+
+  stopChannel(channel, onlyKey = null) {
+    if (onlyKey && this.activeKeys[channel] !== onlyKey) {
+      const pending = this._pendingChannelPlay.get(channel);
+      if (pending && pending.key === onlyKey) {
+        this._pendingChannelPlay.delete(channel);
+      }
+      return;
+    }
+
+    this._channelTokens[channel] = (this._channelTokens[channel] || 0) + 1;
+    this._pendingChannelPlay.delete(channel);
+
+    const meta = this.activeMeta[channel];
+    if (meta) {
+      const rec = this._playbackRecords.get(meta.playbackId);
+      if (rec) {
+        rec.cancelled = true;
+        rec.callbacks.length = 0;
+        this._playbackRecords.delete(meta.playbackId);
+      }
+    }
+
+    this.activeKeys[channel] = null;
+    this.activeMeta[channel] = null;
+
+    const nodes = this.activeNodes[channel];
+    const gains = this._nodeOutGains[channel];
+    if (gains) gains.clear();
+    if (!nodes) return;
+    for (const node of nodes) {
+      try {
+        if (typeof node.stop === 'function') {
+          node.stop();
+        }
+        node.disconnect();
+      } catch {
+        // Node already stopped or disconnected
+      }
+    }
+    nodes.clear();
+  }
+
+  /**
+   * Smoothly ramps down per-clip gain on `channel` over `durationMs`, stops old nodes,
+   * and keeps `channelGains[channel]` intact so immediately starting new audio stays full volume.
+   */
+  fadeOut(channel, durationMs = 120) {
+    const ch = channel || AUDIO_CHANNELS.MEME;
+    const durS = Math.max(0.01, (Number(durationMs) || 120) / 1000);
+
+    this._channelTokens[ch] = (this._channelTokens[ch] || 0) + 1;
+    this._pendingChannelPlay.delete(ch);
+
+    const meta = this.activeMeta[ch];
+    if (meta) {
+      const rec = this._playbackRecords.get(meta.playbackId);
+      if (rec) {
+        rec.cancelled = true;
+        rec.callbacks.length = 0;
+        this._playbackRecords.delete(meta.playbackId);
+      }
+    }
+    this.activeKeys[ch] = null;
+    this.activeMeta[ch] = null;
+
+    const nodes = this.activeNodes[ch];
+    const gains = this._nodeOutGains[ch];
+    if (!nodes || nodes.size === 0) {
+      if (gains) gains.clear();
+      return;
+    }
+
+    const fadingNodes = [...nodes];
+    nodes.clear();
+    const gainPairs = [];
+    if (gains) {
+      for (const node of fadingNodes) {
+        const g = gains.get(node);
+        if (g) gainPairs.push({ node, gainNode: g });
+        gains.delete(node);
+      }
+    }
+
+    if (!this.ctx || this.muted) {
+      for (const node of fadingNodes) {
+        try {
+          if (typeof node.stop === 'function') node.stop();
+          node.disconnect();
+        } catch {}
+      }
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    const stopAt = now + durS + 0.01;
+    for (const { gainNode } of gainPairs) {
+      try {
+        gainNode.gain.cancelScheduledValues(now);
+        const cur = Math.max(0.0001, gainNode.gain.value);
+        gainNode.gain.setValueAtTime(cur, now);
+        gainNode.gain.linearRampToValueAtTime(0.0001, now + durS);
+      } catch {}
+    }
+
+    for (const node of fadingNodes) {
+      try {
+        node.onended = null;
+        if (typeof node.stop === 'function') {
+          node.stop(stopAt);
+        }
+      } catch {}
+    }
+
+    setTimeout(() => {
+      for (const node of fadingNodes) {
+        try {
+          node.disconnect();
+        } catch {}
+      }
+      for (const { gainNode } of gainPairs) {
+        try {
+          gainNode.disconnect();
+        } catch {}
+      }
+    }, Math.ceil(durS * 1000) + 40);
+  }
+
+  stopMeme(onlyKey = null) {
+    this.stopChannel(AUDIO_CHANNELS.MEME, onlyKey);
+  }
+
+  stopTheme(onlyKey = null) {
+    this.stopChannel(AUDIO_CHANNELS.THEME, onlyKey);
+  }
+
+  stopDeathChannel() {
+    this.stopMeme();
+  }
+
+  stopAll() {
+    this.stopChannel(AUDIO_CHANNELS.SFX);
+    this.stopChannel(AUDIO_CHANNELS.MEME);
+    this.stopChannel(AUDIO_CHANNELS.THEME);
+  }
+
+  play(key, options = {}) {
+    const isRegistered = REGISTERED_KEY_SET.has(key);
+    const isSynthOnly = SYNTH_ONLY_KEYS.has(key);
+    const isOptionalWishlist = !isRegistered && !isSynthOnly;
+
+    if (isOptionalWishlist) {
+      this.warnWishlistOnce(key);
+    }
+
+    const defaults = DEFAULT_KEY_OPTIONS[key] || {};
+    const channel = options.channel || this.getChannelForKey(key);
+    const loop = options.loop ?? defaults.loop ?? false;
+    const volume = Math.max(0, Math.min(1.5, options.volume ?? defaults.volume ?? 1));
+    const onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
+    const fallbackEst =
+      key === 'wedding_band'
+        ? 3.2
+        : channel === AUDIO_CHANNELS.MEME
+          ? 1.15
+          : channel === AUDIO_CHANNELS.THEME
+            ? 2.0
+            : 0.35;
+    const estDuration = isOptionalWishlist
+      ? options.duration ?? fallbackEst
+      : this.getDuration(key);
+
+    if (!this.ctx || !this.unlocked || this.muted) {
+      return {
+        key,
+        channel,
+        duration: estDuration,
+        started: false,
+        wishlist: isOptionalWishlist,
+      };
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+
+    // Single-instance channels replace whatever was playing on that channel
+    if (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) {
+      this.stopChannel(channel);
+    }
+
+    const playbackId = this._nextPlaybackId++;
+    const callbacks = onEnded ? [onEnded] : [];
+    const token = (this._channelTokens[channel] = (this._channelTokens[channel] || 0) + 1);
+
+    if (isOptionalWishlist) {
+      if (key === 'wedding_band') {
+        const bandBuf = this._getOrBuildWeddingBandBuffer();
+        this._playBuffer(bandBuf, key, channel, {
+          loop: options.loop ?? true,
+          volume,
+          playbackId,
+          callbacks,
+        });
+        return {
+          key,
+          channel,
+          duration: bandBuf.duration,
+          started: true,
+          wishlist: true,
+        };
+      }
+      this._playOptionalFallbackSynth(
+        key,
+        channel,
+        volume,
+        playbackId,
+        callbacks,
+        estDuration
+      );
+      return {
+        key,
+        channel,
+        duration: estDuration,
+        started: true,
+        wishlist: true,
+      };
+    }
+
+    if (isSynthOnly) {
+      this._playSynth(key, channel, volume, playbackId, callbacks);
+      return { key, channel, duration: estDuration, started: true };
+    }
+
+    const cached = this.cache.get(key);
+
+    if (cached && cached !== 'probing' && cached !== 'missing') {
+      this._playBuffer(cached, key, channel, { loop, volume, playbackId, callbacks });
+      return { key, channel, duration: cached.duration, started: true };
+    }
+
+    if (cached === 'missing') {
+      this._playSynth(key, channel, volume, playbackId, callbacks);
+      return { key, channel, duration: estDuration, started: true };
+    }
+
+    // Key still downloading/decoding:
+    // - SFX plays synth immediately for zero-latency press feedback (without invoking callbacks late)
+    // - MEME/THEME queues briefly so real uncut MP3 starts once decoded (~10-30ms)
+    if (channel === AUDIO_CHANNELS.SFX) {
+      this._playSynth(key, channel, volume, playbackId, callbacks);
+    } else {
+      this._pendingChannelPlay.set(channel, {
+        key,
+        channel,
+        loop,
+        volume,
+        token,
+        playbackId,
+        callbacks,
+        queuedAt: performance.now(),
+      });
+    }
+
+    if (cached === undefined) {
+      this._probeAndDecode(key);
+    }
+
+    return { key, channel, duration: estDuration, started: true };
+  }
+
+  sfx(tag, options = {}) {
+    return this.play(tag, { ...options, channel: AUDIO_CHANNELS.SFX });
+  }
+
+  meme(tag, options = {}) {
+    return this.play(tag, { ...options, channel: AUDIO_CHANNELS.MEME });
+  }
+
+  theme(tag, options = {}) {
+    return this.play(tag, { ...options, channel: AUDIO_CHANNELS.THEME });
+  }
+
+  _playOptionalFallbackSynth(key, channel, volume, playbackId, callbacks, estDuration) {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const parentBus = this.channelGains[channel] || this.channelGains[AUDIO_CHANNELS.SFX];
+    const bus = volume === 1 ? parentBus : ctx.createGain();
+    if (bus !== parentBus) {
+      bus.gain.value = volume;
+      bus.connect(parentBus);
+    }
+
+    const rec = { cancelled: false, resolved: false, callbacks: [...callbacks] };
+    this._playbackRecords.set(playbackId, rec);
+
+    if (key === 'chappal_slap') {
+      // Crisp rubber-leather slipper thwack (filtered impulse + low pitch pop)
+      const dur = 0.19;
+      const sampleRate = ctx.sampleRate;
+      const noiseBuf = ctx.createBuffer(1, Math.floor(sampleRate * dur), sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const u = i / data.length;
+        const white = ((i * 1103515245 + 12345) & 0x7fffffff) / 0x3fffffff - 1;
+        data[i] = white * Math.exp(-u * 14);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600, t);
+      bp.Q.value = 1.4;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.75, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(bus);
+      this._registerSynthNode(noise, key, channel, playbackId, true, dur, rec);
+      noise.start(t);
+
+      const thump = ctx.createOscillator();
+      const tGain = ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(320, t);
+      thump.frequency.exponentialRampToValueAtTime(75, t + 0.11);
+      tGain.gain.setValueAtTime(0.42, t);
+      tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      thump.connect(tGain);
+      tGain.connect(bus);
+      this._registerSynthNode(thump, key, channel, playbackId, false, 0.12, rec);
+      thump.start(t);
+      thump.stop(t + 0.12);
+      return;
+    }
+
+    // Deterministic pitch signature from tag characters so each missing sound feels distinct
+    let hash = 0;
+    for (let i = 0; i < String(key).length; i++) {
+      hash = (hash * 31 + String(key).charCodeAt(i)) >>> 0;
+    }
+    const baseFreq = 240 + (hash % 280);
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    if (channel === AUDIO_CHANNELS.MEME) {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.linearRampToValueAtTime(baseFreq * 1.35, t + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, t + 0.34);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      osc.connect(gain);
+      gain.connect(bus);
+      this._registerSynthNode(osc, key, channel, playbackId, true, Math.max(0.36, estDuration), rec);
+      osc.start(t);
+      osc.stop(t + 0.37);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, t + 0.16);
+      gain.gain.setValueAtTime(0.24, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(bus);
+      this._registerSynthNode(osc, key, channel, playbackId, true, Math.max(0.18, estDuration), rec);
+      osc.start(t);
+      osc.stop(t + 0.19);
+    }
+  }
+
+  _getOrBuildWeddingBandBuffer() {
+    const cached = this.cache.get('__synth_wedding_band');
+    if (cached) return cached;
+
+    // Synthesize a bouncy 3.2s seamless loop: desi dhol rhythm + cheeky brass horn baraat motif
+    const sampleRate = this.ctx.sampleRate;
+    const duration = 3.2; // 8 beats at 150 BPM (0.4s/beat)
+    const length = Math.floor(sampleRate * duration);
+    const buf = this.ctx.createBuffer(1, length, sampleRate);
+    const out = buf.getChannelData(0);
+
+    // Celebratory Hijaz/Khamaj-style baraat brass melody notes (16 sixteenth/eighth slots per 3.2s)
+    const motif = [
+      523.25, 659.25, 698.46, 783.99, // C5 E5 F5 G5
+      698.46, 659.25, 554.37, 523.25, // F5 E5 C#5 C5
+      523.25, 554.37, 659.25, 783.99, // C5 C#5 E5 G5
+      880.00, 783.99, 698.46, 659.25, // A5 G5 F5 E5
+    ];
+    const stepDur = duration / motif.length; // 0.2s per 8th note
+
+    // Dhol kick & slap triggers within each 0.4s beat
+    const beatDur = 0.4;
+
+    for (let i = 0; i < length; i++) {
+      const t = i / sampleRate;
+      const stepIdx = Math.min(motif.length - 1, Math.floor(t / stepDur));
+      const stepT = t - stepIdx * stepDur;
+      const freq = motif[stepIdx];
+
+      // Brass lead (rich odd+even harmonic buzz + slight vibrato)
+      const vibrato = 1 + Math.sin(t * 28) * 0.007;
+      const phase = 2 * Math.PI * freq * vibrato * t;
+      const brassRaw =
+        0.58 * Math.sin(phase) +
+        0.28 * Math.sin(2 * phase) +
+        0.14 * Math.sin(3 * phase);
+      const brassEnv = Math.min(1, stepT / 0.014) * Math.exp(-stepT * 7.5);
+      const brass = brassRaw * brassEnv * 0.22;
+
+      // Bouncy Tuba / Bassline alternating octave every beat
+      const beatIdx = Math.floor(t / beatDur);
+      const beatT = t - beatIdx * beatDur;
+      const bassFreq = beatIdx % 2 === 0 ? 130.81 : 196.0;
+      const bassEnv = Math.exp(-beatT * 9.0);
+      const bass = Math.sin(2 * Math.PI * bassFreq * t) * bassEnv * 0.26;
+
+      // Dhol low thump ("DHUM") on downbeats + high offbeat snap ("DHAK")
+      const dholFreq = 155 * Math.exp(-beatT * 18) + 62;
+      const dholKick = Math.sin(2 * Math.PI * dholFreq * beatT) * Math.exp(-beatT * 14) * 0.28;
+      const halfT = beatT >= 0.2 ? beatT - 0.2 : -1;
+      const dholSlap =
+        halfT >= 0
+          ? (((i * 2654435761) & 0xff) / 128 - 1) * Math.exp(-halfT * 26) * 0.14
+          : 0;
+
+      // Seamless loop micro-fade on edge 8ms to guarantee zero click
+      const edgeFade = Math.min(1, i / (sampleRate * 0.008), (length - 1 - i) / (sampleRate * 0.008));
+      out[i] = Math.max(-0.9, Math.min(0.9, (brass + bass + dholKick + dholSlap) * edgeFade));
+    }
+
+    this.cache.set('__synth_wedding_band', buf);
+    return buf;
+  }
+
+  _probeAndDecode(key) {
+    if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
+    this.cache.set(key, 'probing');
+    const url = `assets/sounds/${key}.mp3`;
+
+    fetch(url)
+      .then((res) => {
+        if (!res.ok) {
+          this.cache.set(key, 'missing');
+          return null;
+        }
+        return res.arrayBuffer();
+      })
+      .then((buf) => {
+        if (!buf || !this.ctx) return null;
+        return this.ctx.decodeAudioData(buf);
+      })
+      .then((decoded) => {
+        if (decoded) {
+          this.cache.set(key, decoded);
+          this._flushPendingKey(key, decoded);
+        } else {
+          if (this.cache.get(key) === 'probing') {
+            this.cache.set(key, 'missing');
+          }
+          this._fallbackPendingKey(key);
+        }
+      })
+      .catch(() => {
+        this.cache.set(key, 'missing');
+        this._fallbackPendingKey(key);
+      });
+  }
+
+  _flushPendingKey(key, buffer) {
+    for (const [channel, pending] of this._pendingChannelPlay.entries()) {
+      if (pending.key !== key) continue;
+      this._pendingChannelPlay.delete(channel);
+      if (this.muted || this._channelTokens[channel] !== pending.token) continue;
+      const maxWaitMs = channel === AUDIO_CHANNELS.THEME ? 5000 : 1200;
+      if (performance.now() - pending.queuedAt <= maxWaitMs) {
+        this._playBuffer(buffer, key, channel, {
+          loop: pending.loop,
+          volume: pending.volume,
+          playbackId: pending.playbackId,
+          callbacks: pending.callbacks,
+        });
+      }
+    }
+  }
+
+  _fallbackPendingKey(key) {
+    for (const [channel, pending] of this._pendingChannelPlay.entries()) {
+      if (pending.key !== key) continue;
+      this._pendingChannelPlay.delete(channel);
+      if (!this.muted && this._channelTokens[channel] === pending.token) {
+        this._playSynth(
+          key,
+          channel,
+          pending.volume,
+          pending.playbackId,
+          pending.callbacks
+        );
+      }
+    }
+  }
+
+  _resolvePlayback(playbackId, key, channel) {
+    const rec = this._playbackRecords.get(playbackId);
+    if (!rec) return;
+    this._playbackRecords.delete(playbackId);
+
+    const meta = this.activeMeta[channel];
+    if (meta && meta.playbackId === playbackId) {
+      this.activeMeta[channel] = null;
+      this.activeKeys[channel] = null;
+    }
+
+    if (rec.cancelled || rec.resolved) return;
+    rec.resolved = true;
+    const cbs = [...rec.callbacks];
+    rec.callbacks.length = 0;
+    for (const fn of cbs) {
+      fn(key);
+    }
+  }
+
+  _playBuffer(buffer, key, channel, { loop = false, volume = 1, playbackId, callbacks = [] } = {}) {
+    const bus = this.channelGains[channel] || this.channelGains[AUDIO_CHANNELS.SFX];
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = Boolean(loop);
+
+    const outGain = this.ctx.createGain();
+    outGain.gain.value = volume;
+    source.connect(outGain);
+    outGain.connect(bus);
+
+    const rec = { cancelled: false, resolved: false, callbacks: [...callbacks] };
+    this._playbackRecords.set(playbackId, rec);
+
+    const nodeSet = this.activeNodes[channel];
+    const gainMap = this._nodeOutGains[channel];
+    nodeSet.add(source);
+    if (gainMap) gainMap.set(source, outGain);
+    if (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) {
+      this.activeKeys[channel] = key;
+      this.activeMeta[channel] = {
+        key,
+        playbackId,
+        startedAtMs: performance.now(),
+        durationS: buffer.duration,
+        loop: Boolean(loop),
+      };
+    }
+
+    source.onended = () => {
+      nodeSet.delete(source);
+      if (gainMap) gainMap.delete(source);
+      try {
+        outGain.disconnect();
+      } catch {
+        // Already disconnected
+      }
+      this._resolvePlayback(playbackId, key, channel);
+    };
+
+    source.start(0);
+  }
+
+  _registerSynthNode(node, key, channel, playbackId = null, isLastPartial = false, durationS = 0.35, rec = null) {
+    const nodeSet = this.activeNodes[channel];
+    if (!nodeSet) return;
+    nodeSet.add(node);
+    if (
+      (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) &&
+      playbackId !== null &&
+      !this.activeMeta[channel]
+    ) {
+      this.activeKeys[channel] = key;
+      this.activeMeta[channel] = {
+        key,
+        playbackId,
+        startedAtMs: performance.now(),
+        durationS,
+        loop: false,
+      };
+    }
+
+    node.onended = () => {
+      nodeSet.delete(node);
+      if (isLastPartial && playbackId !== null) {
+        this._resolvePlayback(playbackId, key, channel);
+      } else if (nodeSet.size === 0 && this.activeKeys[channel] === key) {
+        this.activeKeys[channel] = null;
+      }
+      void rec;
+    };
+  }
+
+  _playSynth(key, channel = AUDIO_CHANNELS.SFX, volume = 1, playbackId = this._nextPlaybackId++, callbacks = []) {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const parentBus = this.channelGains[channel] || this.channelGains[AUDIO_CHANNELS.SFX];
+    const bus = volume === 1 ? parentBus : ctx.createGain();
+    if (bus !== parentBus) {
+      bus.gain.value = volume;
+      bus.connect(parentBus);
+    }
+
+    const estDur = this.getDuration(key);
+    const rec = { cancelled: false, resolved: false, callbacks: [...callbacks] };
+    this._playbackRecords.set(playbackId, rec);
+
+    switch (key) {
+      case 'jump': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(190, t);
+        osc.frequency.exponentialRampToValueAtTime(540, t + 0.11);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.13, rec);
+        osc.start(t);
+        osc.stop(t + 0.13);
+        break;
+      }
+
+      case 'click': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1150, t);
+        osc.frequency.exponentialRampToValueAtTime(450, t + 0.035);
+        gain.gain.setValueAtTime(0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.045, rec);
+        osc.start(t);
+        osc.stop(t + 0.045);
+        break;
+      }
+
+      case 'wrong': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, t);
+        osc.frequency.setValueAtTime(145, t + 0.08);
+        gain.gain.setValueAtTime(0.22, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.23, rec);
+        osc.start(t);
+        osc.stop(t + 0.23);
+        break;
+      }
+
+      case 'fake_win':
+      case 'win_gta':
+      case 'alag_level': {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = t + idx * 0.075;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.2, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+          osc.connect(gain);
+          gain.connect(bus);
+          const isLast = idx === notes.length - 1;
+          this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.42, rec);
+          osc.start(start);
+          osc.stop(start + 0.19);
+        });
+        break;
+      }
+
+      case 'vine_boom': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110, t);
+        osc.frequency.exponentialRampToValueAtTime(34, t + 0.42);
+        gain.gain.setValueAtTime(0.65, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.5, rec);
+        osc.start(t);
+        osc.stop(t + 0.5);
+        break;
+      }
+
+      case 'bonk': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, t);
+        osc.frequency.exponentialRampToValueAtTime(145, t + 0.11);
+        gain.gain.setValueAtTime(0.42, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.16, rec);
+        osc.start(t);
+        osc.stop(t + 0.16);
+        break;
+      }
+
+      case 'footstep': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, t);
+        osc.frequency.exponentialRampToValueAtTime(65, t + 0.045);
+        gain.gain.setValueAtTime(0.16, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.055, rec);
+        osc.start(t);
+        osc.stop(t + 0.055);
+        break;
+      }
+
+      case 'bone_crack': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(720, t);
+        osc.frequency.exponentialRampToValueAtTime(95, t + 0.09);
+        gain.gain.setValueAtTime(0.32, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.12, rec);
+        osc.start(t);
+        osc.stop(t + 0.12);
+        break;
+      }
+
+      case 'sad_violin':
+      case 'curb_credits': {
+        const notes = [329.63, 311.13, 293.66];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          const start = t + idx * 0.16;
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, start);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(950, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.18, start + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(bus);
+          const isLast = idx === notes.length - 1;
+          this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.49, rec);
+          osc.start(start);
+          osc.stop(start + 0.17);
+        });
+        break;
+      }
+
+      default: {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(260, t);
+        osc.frequency.exponentialRampToValueAtTime(160, t + 0.24);
+        gain.gain.setValueAtTime(0.22, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, Math.min(0.45, estDur), rec);
+        osc.start(t);
+        osc.stop(t + 0.27);
+        break;
+      }
+    }
+  }
+}

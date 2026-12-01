@@ -1,0 +1,1359 @@
+import {
+  FIXED_DT,
+  GAME_STATE,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  PHYSICS,
+  REPLAY_LIMITS,
+  TIMING,
+} from '../config.js';
+import {
+  evaluateEntityHooks,
+  evaluateHazards,
+  rectsOverlap,
+  stepPlayerPhysics,
+  updatePlatforms,
+} from '../physics.js';
+import { Player } from '../player.js';
+import {
+  recordCareerDeath,
+  recordClueUsed,
+  recordLevelCleared,
+  recordLevelStarted,
+} from '../storage.js';
+import { FLOOR_Y, tiles } from '../utils/tiles.js';
+import { TimerRegistry } from '../utils/timers.js';
+
+export const LEVEL_SLOT_MAP = Object.freeze({
+  sandbox: 0,
+  free_trial: 1,
+  gaddari: 2,
+  sannata: 3,
+  robot: 4,
+  forward: 5,
+  rotate: 6,
+  pause: 7,
+  fine_print: 8,
+  bass_badla: 9,
+  office_hours: 10,
+  rage_quit: 11,
+  say_cheese: 12,
+  sharma_ji: 13,
+  bhag_darwaza: 14,
+});
+
+const DEFAULT_SLUG_BY_ID = new Map([
+  [0, 'sandbox'],
+  [1, 'free_trial'],
+  [2, 'gaddari'],
+  [3, 'sannata'],
+  [4, 'robot'],
+  [5, 'forward'],
+  [6, 'rotate'],
+  [7, 'pause'],
+  [8, 'fine_print'],
+  [9, 'bass_badla'],
+  [10, 'office_hours'],
+  [11, 'rage_quit'],
+  [12, 'say_cheese'],
+  [13, 'sharma_ji'],
+  [14, 'bhag_darwaza'],
+]);
+
+const RAGE_LADDER_SOUNDS = new Map([
+  [3, 'eh_frustrated'],
+  [5, 'dukh_khatam'],
+  [6, 'takleef'],
+  [8, 'khatam_tata'],
+]);
+
+const CHOKE_DISTANCE_PX = 90;
+const IDLE_DISRESPECT_SECONDS = 8.0;
+const TIMED_LEVEL_SLUGS = new Set(['forward', 'office_hours']);
+
+export let BUILT_LEVEL_COUNT = Object.keys(LEVEL_SLOT_MAP).length;
+
+export function formatLevelCode(slotIndex = 0) {
+  return `LVL ${String(Math.max(0, Number(slotIndex) || 0) + 1).padStart(2, '0')}`;
+}
+
+function resolveLevelSlug(def, fallbackIndex = 0) {
+  if (def.slug) return def.slug;
+  if (DEFAULT_SLUG_BY_ID.has(def.id)) return DEFAULT_SLUG_BY_ID.get(def.id);
+  return `level_${def.id ?? fallbackIndex}`;
+}
+
+function isModularLevel(def) {
+  return Boolean(
+    def &&
+      (def.adapter ||
+        typeof def.init === 'function' ||
+        typeof def.update === 'function' ||
+        typeof def.draw === 'function' ||
+        typeof def.onRespawn === 'function')
+  );
+}
+
+function cloneLevelData(def) {
+  return {
+    ...def,
+    slug: resolveLevelSlug(def),
+    spawn: { ...def.spawn },
+    exit: def.exit ? { ...def.exit } : null,
+    platforms: (def.platforms || []).map((p) => ({ ...p })),
+    hazards: (def.hazards || []).map((h) => ({ ...h })),
+    entities: (def.entities || []).map((e) => ({ ...e })),
+    triggers: (def.triggers || []).map((t) => ({ ...t })),
+    roasts: def.roasts ? [...def.roasts] : [],
+  };
+}
+
+export class LevelManager {
+  constructor({ input, audio, renderer, ui }) {
+    this.input = input;
+    this.audio = audio;
+    this.renderer = renderer;
+    this.ui = ui;
+
+    this.levels = [];
+    this.slugToIndex = new Map();
+    this.activeIndex = 0;
+    this.level = null;
+    this.player = new Player();
+
+    this.state = GAME_STATE.PLAYING;
+    this.elapsed = 0;
+    this.stateTimer = 0;
+    this.deaths = 0;
+    this.lastDeath = null;
+    this.debugOverlay = false;
+    this._rageMilestonesHit = new Set();
+
+    // Deterministic frame-counted timers & timed narrator revert state
+    this.timers = new TimerRegistry();
+    this._baseNarratorText = 'Good luck. You will need it.';
+    this._narratorRevertFrames = 0;
+
+    // Reusable per-level-session Clue state (1.10)
+    this.clueRevealed = false;
+    this.clueHintOpen = false;
+
+    // Dynamic Comedy Death Spotlight state
+    this.deathSpotlight = null;
+
+    // Audio-Synced Shame Replay buffers & state
+    this.currentAttempt = [];
+    this.failedAttempts = [];
+    this.replayElapsed = 0;
+    this.replayDuration = TIMING.SHAME_REPLAY_MIN_S;
+    this.replaySafetyDuration = TIMING.SHAME_REPLAY_MIN_S;
+    this.replayProgress = 0;
+    this._shameAudioEnded = false;
+    this._shameClickSkip = false;
+
+    // Clear auto-advance safety & cancellation token
+    this._clearToken = 0;
+    this._clearElapsed = 0;
+    this._clearSafetyDuration = 0;
+    this._clearCanAutoAdvance = false;
+
+    // Non-blocking Phase 3 comedy trackers
+    this._idleSeconds = 0;
+    this._idleQuipFired = false;
+    this._tabRoastShownThisAttempt = false;
+    this._fakeSkipDeclinedThisAttempt = false;
+
+    this.api = this._buildLevelApi();
+    this.ctxAdapter = this._buildAdapterContext();
+
+    if (typeof this.input.onStageClick === 'function') {
+      this.input.onStageClick(() => {
+        if (this.state === GAME_STATE.SHAME_REPLAY && this.replayElapsed >= 0.35) {
+          this._shameClickSkip = true;
+        }
+      });
+    }
+  }
+
+  get attempt() {
+    return this.deaths + 1;
+  }
+
+  getSlotForSlug(slug) {
+    if (this.slugToIndex.has(slug)) {
+      return this.slugToIndex.get(slug);
+    }
+    return LEVEL_SLOT_MAP[slug] ?? -1;
+  }
+
+  toggleDebugOverlay() {
+    this.debugOverlay = !this.debugOverlay;
+    return this.debugOverlay;
+  }
+
+  setDebugOverlay(enabled) {
+    this.debugOverlay = Boolean(enabled);
+  }
+
+  isClueRevealed() {
+    return this.clueRevealed;
+  }
+
+  isClueButtonVisible() {
+    return typeof this.ui.isClueButtonVisible === 'function' && this.ui.isClueButtonVisible();
+  }
+
+  registerLevels(levelDefs) {
+    // Place entries according to explicit slot or LEVEL_SLOT_MAP without overwriting colliding slots
+    const ordered = [];
+    const deferred = [];
+
+    levelDefs.forEach((def, rawIdx) => {
+      const slug = resolveLevelSlug(def, rawIdx);
+      const tagged = def.slug === slug ? def : { ...def, slug };
+      const requestedSlot = tagged.slot ?? LEVEL_SLOT_MAP[slug];
+      if (typeof requestedSlot === 'number' && Number.isFinite(requestedSlot)) {
+        const idx = Math.max(0, Math.round(requestedSlot));
+        ordered.splice(Math.min(idx, ordered.length), 0, tagged);
+      } else {
+        deferred.push(tagged);
+      }
+    });
+
+    this.levels = [...ordered, ...deferred];
+    BUILT_LEVEL_COUNT = this.levels.length;
+    this.slugToIndex.clear();
+    this.levels.forEach((lvl, idx) => {
+      const slug = resolveLevelSlug(lvl, idx);
+      lvl.displayNumber = idx + 1;
+      lvl.code = formatLevelCode(idx);
+      if (slug === 'sandbox') {
+        lvl.name = 'Warmup? Trust Me';
+      }
+      this.slugToIndex.set(slug, idx);
+    });
+    this.ui.populateLevels(this.levels, this.activeIndex);
+  }
+
+  loadBySlug(slug) {
+    const idx = this.slugToIndex.get(slug);
+    if (idx === undefined) {
+      throw new Error(`Unknown level slug: "${slug}"`);
+    }
+    this.load(idx);
+  }
+
+  load(indexOrSlug) {
+    const index =
+      typeof indexOrSlug === 'string' ? this.slugToIndex.get(indexOrSlug) : indexOrSlug;
+    if (typeof index !== 'number' || index < 0 || index >= this.levels.length) return;
+
+    if (this.level) {
+      this.timers.clear();
+      if (typeof this.level.onCleanup === 'function') {
+        this.level.onCleanup(this.api);
+      }
+      if (typeof this.level.dispose === 'function') {
+        this.level.dispose(this.ctxAdapter);
+      }
+    }
+
+    this.activeIndex = index;
+    const def = this.levels[index];
+    this.level = cloneLevelData(def);
+
+    this.deaths = 0;
+    this.lastDeath = null;
+    this.elapsed = 0;
+    this.stateTimer = 0;
+    this._rageMilestonesHit.clear();
+    this.deathSpotlight = null;
+    this.failedAttempts = [];
+    this.currentAttempt = [];
+    this.replayElapsed = 0;
+    this.replayProgress = 0;
+    this._shameAudioEnded = false;
+    this._shameClickSkip = false;
+    this._clearToken += 1;
+    this._clearElapsed = 0;
+    this._clearSkipShown = false;
+    this._clearCanAutoAdvance = false;
+    this._narratorRevertFrames = 0;
+    this.clueRevealed = false;
+    this.clueHintOpen = false;
+    this._idleSeconds = 0;
+    this._idleQuipFired = false;
+    this._tabRoastShownThisAttempt = false;
+    this._fakeSkipDeclinedThisAttempt = false;
+    this.ui.hideTitleScreen?.();
+    this.ui.setDrawerOpen?.(false);
+    this.ui.setRoastPopoverOpen?.(false);
+    this.ui.hideSkipButton?.();
+    this.ui.setFakeSkipPillVisible?.(false);
+    recordLevelStarted(this.activeIndex, this.levels.length);
+
+    this.state = GAME_STATE.PLAYING;
+    this.player.clearParticles();
+    this.player.setRageLevel(0);
+    this.player.reset(this.level.spawn.x, this.level.spawn.y);
+
+    this.input.setInputDelay(0);
+    this.input.setJumpLocked(false);
+    this.audio.stopMeme();
+    this.audio.stopTheme();
+    this.audio.resetChannelGains?.();
+    if (typeof this.ui.clearLevelUi === 'function') {
+      this.ui.clearLevelUi();
+    } else {
+      this.ui.clearTraps();
+    }
+    this.ui.hideClearBanner();
+    this.ui.setShameReplayVisible(false);
+
+    const intro = this.level.narratorIntro || 'Good luck. You will need it.';
+    this._baseNarratorText = intro;
+    this.ui.setHudMode({
+      detached: false,
+      flipped: false,
+      hidden: false,
+      narratorText: intro,
+    });
+    this.ui.setLevelCode(this.level.code);
+    this.ui.setDeaths(0);
+    this.ui.populateLevels(this.levels, this.activeIndex);
+    this.renderer.clearRoastBubble();
+    if (typeof this.renderer.resetCameraInstant === 'function') {
+      this.renderer.resetCameraInstant();
+    }
+
+    if (typeof this.level.init === 'function') {
+      this.level.init(this.ctxAdapter);
+    }
+    if (typeof this.level.onLoad === 'function') {
+      this.level.onLoad(this.api);
+    }
+    this._syncClueUi();
+    this.audio.play('chalo');
+  }
+
+  reset(fullReset = false) {
+    if (fullReset) {
+      this.load(this.activeIndex);
+      return;
+    }
+
+    this.timers.clear();
+    this._narratorRevertFrames = 0;
+    if (this.level && typeof this.level.onCleanup === 'function') {
+      this.level.onCleanup(this.api);
+    }
+
+    const def = this.levels[this.activeIndex];
+    this.level = cloneLevelData(def);
+    this.elapsed = 0;
+    this.stateTimer = 0;
+    this.deathSpotlight = null;
+    this.currentAttempt = [];
+    this.state = GAME_STATE.PLAYING;
+
+    this.player.setRageLevel(this.deaths);
+    this.player.reset(this.level.spawn.x, this.level.spawn.y);
+    this._idleSeconds = 0;
+    this._idleQuipFired = false;
+    this._tabRoastShownThisAttempt = false;
+    this._fakeSkipDeclinedThisAttempt = false;
+
+    this.input.setInputDelay(0);
+    this.input.setJumpLocked(false);
+    this.ui.clearTraps();
+    this.ui.hideSkipButton?.();
+    this.ui.setShameReplayVisible(false);
+    this.ui.setDeathSharePillVisible?.(this.deaths >= 10);
+    this.ui.setFakeSkipPillVisible?.(this.deaths >= 12);
+    this.renderer.clearRoastBubble();
+    if (typeof this.renderer.resetCameraInstant === 'function') {
+      this.renderer.resetCameraInstant();
+    }
+
+    if (typeof this.level.onRespawn === 'function') {
+      this.level.onRespawn(this.ctxAdapter);
+    }
+    if (typeof this.level.onReset === 'function') {
+      this.level.onReset(this.api);
+    }
+    this._syncClueUi();
+  }
+
+  canSkipDeathSpotlight() {
+    return Boolean(
+      (this.state === GAME_STATE.HIT_STOP || this.state === GAME_STATE.RESPAWNING) &&
+      this.deathSpotlight &&
+      this.deathSpotlight.canSkip &&
+      this.deathSpotlight.elapsed >= TIMING.DEATH_SKIP_DELAY_S
+    );
+  }
+
+  skipDeathSpotlight() {
+    if (this.state !== GAME_STATE.HIT_STOP && this.state !== GAME_STATE.RESPAWNING) {
+      return false;
+    }
+    this.audio.fadeOut?.('meme', 120);
+    this.audio.stopChannel?.('sfx');
+    this.ui.hideSkipButton?.();
+    this.input.suppressSpaceJumpUntilRelease?.();
+    this.reset(false);
+    return true;
+  }
+
+  skipShameReplay() {
+    if (this.state !== GAME_STATE.SHAME_REPLAY) return false;
+    this._shameClickSkip = false;
+    this.audio.fadeOut?.('theme', 120);
+    this.ui.hideSkipButton?.();
+    this.input.suppressSpaceJumpUntilRelease?.();
+    this._finishLevelClear();
+    return true;
+  }
+
+  skipClearAndAdvance() {
+    if (this.state !== GAME_STATE.LEVEL_CLEAR) return false;
+    this.audio.fadeOut?.('theme', 120);
+    this.ui.hideSkipButton?.();
+    this.input.suppressSpaceJumpUntilRelease?.();
+    if (this.activeIndex < this.levels.length - 1) {
+      this._autoAdvanceNextLevel();
+    } else {
+      this._clearCanAutoAdvance = false;
+    }
+    return true;
+  }
+
+  handleSkipInput() {
+    if (this.state === GAME_STATE.HIT_STOP || this.state === GAME_STATE.RESPAWNING) {
+      if (this.canSkipDeathSpotlight()) {
+        return this.skipDeathSpotlight();
+      }
+      return false;
+    }
+    if (this.state === GAME_STATE.SHAME_REPLAY) {
+      if (this.replayElapsed >= TIMING.SHAME_SKIP_DELAY_S) {
+        return this.skipShameReplay();
+      }
+      return false;
+    }
+    if (this.state === GAME_STATE.LEVEL_CLEAR) {
+      if (this._clearElapsed >= TIMING.CLEAR_SKIP_DELAY_S) {
+        return this.skipClearAndAdvance();
+      }
+      return false;
+    }
+    return false;
+  }
+
+  handleRestartInput() {
+    if (this.state === GAME_STATE.HIT_STOP || this.state === GAME_STATE.RESPAWNING) {
+      if (this.canSkipDeathSpotlight()) {
+        this.skipDeathSpotlight();
+      }
+      // Short clips (<= 1.8s) and first 0.65s stay clean and unskippable
+      return;
+    }
+
+    if (
+      this.state === GAME_STATE.PLAYING &&
+      typeof this.level?.onRestartInput === 'function' &&
+      this.level.onRestartInput(this.ctxAdapter) === true
+    ) {
+      return;
+    }
+
+    this.load(this.activeIndex);
+  }
+
+  update(dt) {
+    if (!this.level) return;
+
+    this.renderer.update(dt);
+
+    switch (this.state) {
+      case GAME_STATE.PLAYING:
+        this._updatePlaying(dt);
+        break;
+
+      case GAME_STATE.HIT_STOP:
+        if (this.deathSpotlight) {
+          this.deathSpotlight.elapsed += dt;
+        }
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = GAME_STATE.RESPAWNING;
+        }
+        break;
+
+      case GAME_STATE.RESPAWNING:
+        this._updateDeathSpotlight(dt);
+        break;
+
+      case GAME_STATE.SHAME_REPLAY:
+        this._updateShameReplay(dt);
+        break;
+
+      case GAME_STATE.LEVEL_CLEAR:
+        this.player.updateVisuals(dt);
+        this._clearElapsed += dt;
+        if (!this._clearSkipShown && this._clearElapsed >= TIMING.CLEAR_SKIP_DELAY_S) {
+          this._clearSkipShown = true;
+          const hasNext = this.activeIndex < this.levels.length - 1;
+          if (hasNext || this.audio.isPlaying?.('theme')) {
+            this.ui.showSkipButton?.({
+              label: hasNext ? 'SKIP ⏭' : 'SKIP ⏭',
+              keyTag: 'SPACE',
+              onSkip: () => this.skipClearAndAdvance(),
+            });
+          }
+        }
+        if (this._clearCanAutoAdvance && this._clearElapsed >= this._clearSafetyDuration) {
+          this._autoAdvanceNextLevel();
+        }
+        break;
+
+      case GAME_STATE.PAUSED:
+        this.player.updateVisuals(dt);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  _updateDeathSpotlight(dt) {
+    const sp = this.deathSpotlight;
+    if (!sp) {
+      this.reset(false);
+      return;
+    }
+
+    sp.elapsed += dt;
+    const visualDt = sp.isChoke ? dt * 0.45 : dt;
+    this.player.updateVisuals(visualDt);
+
+    if (sp.canSkip && !sp.skipPromptShown && sp.elapsed >= TIMING.DEATH_SKIP_DELAY_S) {
+      sp.skipPromptShown = true;
+      if (typeof this.renderer.setSkipPrompt === 'function') {
+        this.renderer.setSkipPrompt('SKIP ⏭');
+      }
+      this.ui.showSkipButton?.({
+        label: 'SKIP ⏭',
+        keyTag: 'SPACE',
+        onSkip: () => this.skipDeathSpotlight(),
+      });
+    }
+
+    const audioDone = sp.audioEnded && sp.elapsed >= sp.minHold;
+    const safetyDone = sp.elapsed >= sp.safetyDuration;
+    if (audioDone || safetyDone) {
+      this.ui.hideSkipButton?.();
+      this.reset(false);
+    }
+  }
+
+  _updateShameReplay(dt) {
+    this.player.updateVisuals(dt);
+    this.replayElapsed += dt;
+    this.replayProgress =
+      this.replayDuration > 0
+        ? Math.min(1, this.replayElapsed / this.replayDuration)
+        : 1;
+
+    if (!this._shameSkipShown && this.replayElapsed >= TIMING.SHAME_SKIP_DELAY_S) {
+      this._shameSkipShown = true;
+      this.ui.showSkipButton?.({
+        label: 'SKIP ⏭',
+        keyTag: 'SPACE',
+        onSkip: () => this.skipShameReplay(),
+      });
+    }
+
+    if (this.replayElapsed >= TIMING.SHAME_SKIP_DELAY_S && this._shameClickSkip) {
+      this.skipShameReplay();
+      return;
+    }
+
+    if (this._shameAudioEnded || this.replayElapsed >= this.replaySafetyDuration) {
+      this.ui.hideSkipButton?.();
+      this._finishLevelClear();
+    }
+  }
+
+  render() {
+    let ghosts = [];
+    if (this.state === GAME_STATE.SHAME_REPLAY && this.failedAttempts.length > 0) {
+      const validAttempts = this.failedAttempts.filter((a) => a.length > 0);
+      const maxFrames = validAttempts.length
+        ? Math.max(...validAttempts.map((a) => a.length))
+        : 1;
+      const globalCursor = Math.floor(this.replayProgress * Math.max(0, maxFrames - 1));
+
+      ghosts = validAttempts.map((attempt) => {
+        const idx = Math.min(attempt.length - 1, globalCursor);
+        const frame = attempt[idx];
+        return {
+          x: frame.x,
+          y: frame.y,
+          w: PHYSICS.PLAYER_WIDTH,
+          h: PHYSICS.PLAYER_HEIGHT,
+          facing: frame.facing,
+          scaleX: frame.scaleX,
+          scaleY: frame.scaleY,
+        };
+      });
+    }
+
+    this.renderer.render({
+      state: this.state,
+      level: this.level,
+      player: this.player,
+      ghosts,
+      api: this.api,
+      ctxAdapter: this.ctxAdapter,
+      debug: this.debugOverlay,
+      attempt: this.attempt,
+      timers: this.timers.getActive(),
+    });
+  }
+
+  _updatePlaying(dt) {
+    this.elapsed += dt;
+
+    if (this._narratorRevertFrames > 0) {
+      this._narratorRevertFrames -= 1;
+      if (this._narratorRevertFrames === 0) {
+        this.ui.setNarrator(this._baseNarratorText);
+      }
+    }
+
+    this.timers.step(1);
+    updatePlatforms(this.level.platforms, dt, this.elapsed);
+
+    if (typeof this.level.update === 'function') {
+      this.level.update(this.ctxAdapter, dt);
+    }
+    if (typeof this.level.onUpdate === 'function') {
+      this.level.onUpdate(dt, this.api);
+    }
+
+    this._updateIdleDisrespect(dt);
+
+    const { fellOut } = stepPlayerPhysics(
+      this.player,
+      this.input,
+      this.level.platforms,
+      dt,
+      () => {
+        this.player.onJump();
+        this.audio.play('jump');
+      },
+      (impactVy) => {
+        this.player.onLand(impactVy);
+      }
+    );
+
+    if (this.level.entities?.length) {
+      evaluateEntityHooks(this.player, this.level.entities, this.api);
+    }
+    if (this.level.triggers?.length) {
+      evaluateEntityHooks(this.player, this.level.triggers, this.api);
+    }
+
+    const { hitHazard, panicFactor } = evaluateHazards(
+      this.player,
+      this.level.hazards
+    );
+    this.player.panicFactor = panicFactor;
+    this.player.updateVisuals(dt);
+
+    // Record frame for Shame Replay
+    if (this.currentAttempt.length < REPLAY_LIMITS.MAX_FRAMES_PER_ATTEMPT) {
+      this.currentAttempt.push({
+        x: this.player.x,
+        y: this.player.y,
+        facing: this.player.facing,
+        scaleX: this.player.scaleX,
+        scaleY: this.player.scaleY,
+      });
+    }
+
+    if (hitHazard) {
+      const roast = hitHazard.roast || this._pickRoast();
+      const soundKey = hitHazard.sound || 'bonk';
+      const reason = hitHazard.reason || hitHazard.sound || 'hazard';
+      this.triggerDeath(roast, soundKey, { reason, cause: 'hazard' });
+      return;
+    }
+
+    if (fellOut) {
+      this.triggerDeath('Gravity: 1. You: 0.', 'faaah', { reason: 'pit', cause: 'pit' });
+      return;
+    }
+
+    if (this.level.exit && !this.level.exit.disabled && rectsOverlap(this.player, this.level.exit)) {
+      if (typeof this.level.onExit === 'function') {
+        const allowClear = isModularLevel(this.level)
+          ? this.level.onExit(this.ctxAdapter)
+          : this.level.onExit(this.api);
+        if (allowClear === false) return;
+      }
+      this.triggerWin();
+    }
+  }
+
+  triggerDeath(roast, soundKey = 'bonk', meta = {}) {
+    if (this.state !== GAME_STATE.PLAYING) return;
+
+    let reason =
+      typeof meta === 'string'
+        ? meta
+        : meta?.reason || soundKey || 'death';
+
+    let continuePlayingKey = null;
+    if (typeof this.level.onDeath === 'function') {
+      const custom = isModularLevel(this.level)
+        ? this.level.onDeath(this.ctxAdapter, { roast, soundKey, reason })
+        : this.level.onDeath({ roast, soundKey, reason }, this.api);
+      if (custom?.roast) roast = custom.roast;
+      if (custom && 'soundKey' in custom) soundKey = custom.soundKey;
+      if (custom?.reason) reason = custom.reason;
+      if (custom?.continuePlayingKey) continuePlayingKey = custom.continuePlayingKey;
+    }
+
+    if (this.currentAttempt.length > 0) {
+      if (this.failedAttempts.length >= REPLAY_LIMITS.MAX_ATTEMPTS) {
+        this.failedAttempts.splice(1, 1);
+      }
+      this.failedAttempts.push(this.currentAttempt);
+      this.currentAttempt = [];
+    }
+
+    this.deaths += 1;
+    recordCareerDeath(this.level?.slug);
+    this.lastDeath = {
+      roast,
+      soundKey,
+      reason,
+      deaths: this.deaths,
+      attempt: this.attempt,
+    };
+    this.player.setRageLevel(this.deaths);
+    this.ui.setDeaths(this.deaths);
+    this.ui.setDeathSharePillVisible?.(false);
+    this.ui.setFakeSkipPillVisible?.(false);
+    this.ui.syncCareerUi?.();
+    this.player.spawnDeathShatter();
+    this.renderer.triggerShake(8, 0.18);
+
+    const action = this._resolveDeathAction(soundKey, continuePlayingKey);
+    const isMuted = Boolean(this.audio.muted);
+    const minHold = TIMING.DEATH_MIN_HOLD_S;
+
+    const spotlight = {
+      elapsed: 0,
+      minHold,
+      audioEnded: false,
+      safetyDuration: isMuted ? TIMING.DEATH_MUTED_HOLD_S : minHold,
+      canSkip: false,
+      skipPromptShown: false,
+      isChoke: action.isChoke,
+      key: action.key,
+    };
+
+    const markEnded = () => {
+      if (this.deathSpotlight === spotlight) {
+        spotlight.audioEnded = true;
+      }
+    };
+
+    if (isMuted) {
+      spotlight.safetyDuration = TIMING.DEATH_MUTED_HOLD_S;
+    } else if (action.mode === 'continue' && typeof this.audio.attachOnEnded === 'function') {
+      const res = this.audio.attachOnEnded('meme', action.key, markEnded);
+      const totalClipDur =
+        typeof this.audio.getDuration === 'function' ? this.audio.getDuration(action.key) : 1.0;
+      const rem = res.attached ? res.remaining : totalClipDur;
+      spotlight.safetyDuration = Math.max(minHold, rem + TIMING.DEATH_SAFETY_PAD_S);
+      spotlight.canSkip =
+        totalClipDur > TIMING.DEATH_SKIP_THRESHOLD_S &&
+        rem > TIMING.DEATH_SKIP_DELAY_S + 0.25;
+      if (!res.attached) {
+        spotlight.audioEnded = true;
+      }
+    } else if (action.key) {
+      // Prevent stale non-death meme dialogue from talking over SFX deaths (like bone_crack)
+      const ch =
+        typeof this.audio.getChannelForKey === 'function'
+          ? this.audio.getChannelForKey(action.key)
+          : 'sfx';
+      if (ch !== 'meme' && typeof this.audio.stopMeme === 'function') {
+        this.audio.stopMeme();
+      }
+      const playRes = this.audio.play(action.key, { onEnded: markEnded });
+      const clipDur =
+        playRes?.duration ||
+        (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(action.key) : 0.6);
+      spotlight.safetyDuration = Math.max(minHold, clipDur + TIMING.DEATH_SAFETY_PAD_S);
+      spotlight.canSkip = clipDur > TIMING.DEATH_SKIP_THRESHOLD_S;
+      if (!playRes?.started) {
+        spotlight.safetyDuration = TIMING.DEATH_MUTED_HOLD_S;
+        spotlight.canSkip = false;
+      }
+    } else {
+      spotlight.audioEnded = true;
+      spotlight.safetyDuration = minHold;
+    }
+
+    this.deathSpotlight = spotlight;
+
+    // Focus 1.18x Comedy Spotlight on the death location + keep roast bubble alive until respawn
+    const focusX = this.player.x + this.player.w * 0.5;
+    const focusY = Math.min(LOGICAL_HEIGHT - 42, this.player.y + this.player.h * 0.5);
+    this.renderer.showRoastBubble(focusX, focusY - this.player.h * 0.4, roast, 999);
+    if (typeof this.renderer.setDeathSpotlight === 'function') {
+      this.renderer.setDeathSpotlight({
+        active: true,
+        x: focusX,
+        y: focusY,
+        zoom: 1.18,
+        grayscale: action.isChoke,
+        skipPrompt: '',
+      });
+    }
+
+    this.state = GAME_STATE.HIT_STOP;
+    this.stateTimer = TIMING.HIT_STOP_S;
+  }
+
+  _resolveDeathAction(levelSoundKey, continuePlayingKey) {
+    // 1. Global Rage-Streak Escalation (deaths #3, #5, #8 in current level)
+    const milestoneKey = RAGE_LADDER_SOUNDS.get(this.deaths);
+    if (milestoneKey && !this._rageMilestonesHit.has(this.deaths)) {
+      this._rageMilestonesHit.add(this.deaths);
+      return { mode: 'play', key: milestoneKey, isChoke: false };
+    }
+
+    // 2. Global Choke Detector (<= 90px horizontally from an unlocked Exit Door)
+    if (this._isChokeNearExit()) {
+      return { mode: 'play', key: 'sad_violin', isChoke: true };
+    }
+
+    // 3. Preserve ongoing meme screams (Level 2 chicken_scream, Level 1 emotional_damage)
+    if (
+      continuePlayingKey &&
+      typeof this.audio.isPlaying === 'function' &&
+      this.audio.isPlaying('meme', continuePlayingKey)
+    ) {
+      return { mode: 'continue', key: continuePlayingKey, isChoke: false };
+    }
+    if (
+      levelSoundKey === 'emotional_damage' &&
+      typeof this.audio.isPlaying === 'function' &&
+      this.audio.isPlaying('meme', 'emotional_damage')
+    ) {
+      return { mode: 'continue', key: 'emotional_damage', isChoke: false };
+    }
+
+    // 4. Level / hazard-specific sound
+    return { mode: 'play', key: levelSoundKey || 'bonk', isChoke: false };
+  }
+
+  _isChokeNearExit() {
+    const exit = this.level?.exit;
+    if (!exit || exit.disabled || exit.hidden || exit.fake) {
+      return false;
+    }
+    const p = this.player;
+    const horizDist = Math.max(
+      0,
+      exit.x - (p.x + p.w),
+      p.x - (exit.x + exit.w)
+    );
+    return horizDist <= CHOKE_DISTANCE_PX;
+  }
+
+  triggerWin({ fake = false } = {}) {
+    if (fake) {
+      this.audio.play('fake_win');
+      return;
+    }
+    if (this.state !== GAME_STATE.PLAYING) return;
+
+    this.timers.clear();
+    this.clueRevealed = false;
+    this.clueHintOpen = false;
+    this.ui.hideClueButton?.();
+    this.ui.hideClueHint?.();
+    this.ui.setFakeSkipPillVisible?.(false);
+    this.ui.clearTraps();
+    this.audio.stopMeme();
+    this.audio.stopTheme();
+    this.audio.resetChannelGains?.();
+    this.input.clearAll();
+    if (typeof this.renderer.resetCameraInstant === 'function') {
+      this.renderer.resetCameraInstant();
+    }
+
+    if (typeof window.confetti === 'function') {
+      window.confetti({
+        particleCount: 95,
+        spread: 75,
+        origin: { y: 0.62 },
+      });
+    }
+
+    const validAttempts = this.failedAttempts.filter((a) => a.length > 0);
+    const hasGhosts = this.deaths > 0 && validAttempts.length > 0;
+    const maxFrames = hasGhosts
+      ? Math.max(...validAttempts.map((a) => a.length))
+      : 0;
+
+    if (hasGhosts) {
+      this.state = GAME_STATE.SHAME_REPLAY;
+      this.replayElapsed = 0;
+      this.replayProgress = 0;
+      this._shameAudioEnded = false;
+      this._shameClickSkip = false;
+      this._shameSkipShown = false;
+      this.ui.setShameReplayVisible(true);
+      this.ui.setNarrator(
+        this.level.narratorShame ||
+          'Behold: every terrible choice you just made.'
+      );
+
+      if (this.audio.muted) {
+        const playbackS = maxFrames / (60 * TIMING.SHAME_REPLAY_SPEED);
+        this.replayDuration = Math.max(TIMING.SHAME_REPLAY_MIN_S, playbackS);
+        this.replaySafetyDuration = this.replayDuration;
+      } else {
+        const playRes = this.audio.play('curb_credits', {
+          channel: 'theme',
+          loop: false,
+          onEnded: () => {
+            if (this.state === GAME_STATE.SHAME_REPLAY) {
+              this._shameAudioEnded = true;
+            }
+          },
+        });
+        const clipDur =
+          playRes?.duration ||
+          (typeof this.audio.getDuration === 'function'
+            ? this.audio.getDuration('curb_credits')
+            : 10.0);
+        this.replayDuration = Math.max(TIMING.SHAME_REPLAY_MIN_S, clipDur);
+        this.replaySafetyDuration = playRes?.started
+          ? this.replayDuration + TIMING.SHAME_REPLAY_SAFETY_PAD_S
+          : Math.max(TIMING.SHAME_REPLAY_MIN_S, maxFrames / (60 * TIMING.SHAME_REPLAY_SPEED));
+      }
+      return;
+    }
+
+    // Zero deaths -> show clear banner + play full alag_level.mp3 right away
+    this.ui.setNarrator(
+      this.level.narratorZeroDeath ||
+        'Zero deaths? Suspicious. Enjoy the confetti anyway.'
+    );
+    this._finishLevelClear();
+  }
+
+  _finishLevelClear() {
+    this.state = GAME_STATE.LEVEL_CLEAR;
+    this.ui.setShameReplayVisible(false);
+    this.ui.setDeathSharePillVisible?.(false);
+    this.audio.stopMeme();
+    recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
+    this.ui.syncCareerUi?.();
+
+    const clearToken = ++this._clearToken;
+    const hasNext = this.activeIndex < this.levels.length - 1;
+    const clearTrack = this.deaths <= 1 ? 'alag_level' : 'win_gta';
+
+    this._clearElapsed = 0;
+    this._clearSkipShown = false;
+    this._clearCanAutoAdvance = false;
+
+    if (!this.audio.muted) {
+      const playRes = this.audio.play(clearTrack, {
+        channel: 'theme',
+        loop: false,
+        onEnded: () => {
+          this.ui.hideSkipButton?.();
+          if (hasNext && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
+            this._autoAdvanceNextLevel();
+          }
+        },
+      });
+      if (hasNext && playRes?.started) {
+        const clipDur =
+          playRes.duration ||
+          (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(clearTrack) : 2.0);
+        this._clearCanAutoAdvance = true;
+        this._clearSafetyDuration = clipDur + TIMING.SHAME_REPLAY_SAFETY_PAD_S;
+      }
+    }
+
+    if (!hasNext && typeof this.level.onCampaignClear === 'function') {
+      const handled = this.level.onCampaignClear(this.ctxAdapter, {
+        levels: this.levels,
+        deaths: this.deaths,
+        ghosts: this.failedAttempts.length,
+        onReplayKalesh: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.removeTrap('campaign-complete');
+          this.load(0);
+        },
+        onReplayLevel: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.removeTrap('campaign-complete');
+          this.load(this.activeIndex);
+        },
+      });
+      if (handled === true) return;
+    }
+
+    if (!hasNext && typeof this.ui.showSeasonComplete === 'function') {
+      this.ui.showSeasonComplete({
+        levels: this.levels,
+        deaths: this.deaths,
+        ghosts: this.failedAttempts.length,
+        onReplay: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.load(this.activeIndex);
+        },
+        onReplayKalesh: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.load(0);
+        },
+        onOpenLevels: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.setDrawerOpen(true);
+        },
+      });
+      return;
+    }
+
+    const rawTitle = this.level.clearTitle || 'Stage Cleared!';
+    const clearTitle = /^LVL \d+\b/.test(rawTitle)
+      ? rawTitle.replace(/^LVL \d+\b/, this.level.code)
+      : rawTitle;
+
+    this.ui.showClearBanner({
+      title: clearTitle,
+      deaths: this.deaths,
+      ghosts: this.failedAttempts.length,
+      hasNext,
+      onReplay: () => {
+        this.audio.fadeOut?.('theme', 120);
+        this.ui.hideSkipButton?.();
+        this.load(this.activeIndex);
+      },
+      onNext: () => {
+        this.audio.fadeOut?.('theme', 120);
+        this.ui.hideSkipButton?.();
+        this.load(this.activeIndex + 1);
+      },
+    });
+  }
+
+  _autoAdvanceNextLevel() {
+    if (this.activeIndex >= this.levels.length - 1) return;
+    this._clearToken += 1;
+    this._clearCanAutoAdvance = false;
+    this.ui.hideSkipButton?.();
+    this.ui.hideClearBanner();
+    this.load(this.activeIndex + 1);
+  }
+
+  _pickRoast() {
+    const pool = this.level?.roasts;
+    if (pool && pool.length > 0) {
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    return 'Skill issue detected.';
+  }
+
+  _syncClueUi() {
+    const clueCfg = this.level?.clue;
+    const minDeaths = clueCfg?.afterDeaths ?? 3;
+    const eligible =
+      Boolean(clueCfg) &&
+      this.state === GAME_STATE.PLAYING &&
+      this.deaths >= minDeaths;
+
+    if (!eligible) {
+      this.ui.hideClueButton?.();
+      this.ui.hideClueHint?.();
+      return;
+    }
+
+    this.ui.showClueButton?.({
+      label: clueCfg.buttonLabel || 'CLUE? 🤡',
+      keyHint: 'H',
+      revealed: this.clueRevealed,
+      onTrigger: () => this.activateClue(),
+    });
+
+    if (this.clueHintOpen) {
+      this.ui.showClueHint?.({
+        text: clueCfg.text || '',
+        onDismiss: () => {
+          this.clueHintOpen = false;
+        },
+      });
+    }
+  }
+
+  activateClue() {
+    const clueCfg = this.level?.clue;
+    const minDeaths = clueCfg?.afterDeaths ?? 3;
+    if (!clueCfg || this.state !== GAME_STATE.PLAYING || this.deaths < minDeaths) {
+      return false;
+    }
+
+    this.audio.unlock();
+    const soundKey = clueCfg.sound || 'yaad_aya';
+    this.audio.play(soundKey, { channel: 'meme' });
+
+    if (!this.clueRevealed) {
+      recordClueUsed(this.level?.slug);
+      this.ui.syncCareerUi?.();
+    }
+
+    this.clueRevealed = true;
+    this.clueHintOpen = true;
+
+    this.ui.showClueButton?.({
+      label: clueCfg.buttonLabel || 'CLUE? 🤡',
+      keyHint: 'H',
+      revealed: true,
+      onTrigger: () => this.activateClue(),
+    });
+    this.ui.showClueHint?.({
+      text: clueCfg.text || '',
+      onDismiss: () => {
+        this.clueHintOpen = false;
+      },
+    });
+    return true;
+  }
+
+  _updateIdleDisrespect(dt) {
+    const slug = this.level?.slug || '';
+    if (this.level?.isTimedLevel || TIMED_LEVEL_SLUGS.has(slug)) {
+      this._idleSeconds = 0;
+      this.player.setIdleDisrespect?.(false);
+      return;
+    }
+
+    const activeInput =
+      this.input.left ||
+      this.input.right ||
+      this.input.jumpHeld ||
+      this.input.jumpJustPressed ||
+      Math.abs(this.player.vx) > 2 ||
+      !this.player.grounded;
+
+    if (activeInput) {
+      this._idleSeconds = 0;
+      this._idleQuipFired = false;
+      if (this.player.idleDisrespect) {
+        this.player.setIdleDisrespect(false);
+      }
+      return;
+    }
+
+    this._idleSeconds += dt;
+    if (this._idleSeconds >= IDLE_DISRESPECT_SECONDS) {
+      this.player.setIdleDisrespect?.(true, this._idleSeconds - IDLE_DISRESPECT_SECONDS);
+      if (!this._idleQuipFired) {
+        this._idleQuipFired = true;
+        this._sayNarrator('Bhai khelna hai ya sirf ghoorna hai?', 2600);
+        this._roastNarrator('Bhai khelna hai ya sirf ghoorna hai?', { duration: 2.2 });
+      }
+    }
+  }
+
+  triggerTabSwitchRoast() {
+    if (this.state !== GAME_STATE.PLAYING || this._tabRoastShownThisAttempt) return false;
+    this._tabRoastShownThisAttempt = true;
+    this.audio.play('aayein', { channel: 'meme' });
+    this._roastNarrator('YouTube pe solution dekh ke aaya na? 🤡', {
+      duration: 2.6,
+      syncHud: true,
+    });
+    return true;
+  }
+
+  triggerFakeSkipPrank() {
+    if (this._fakeSkipDeclinedThisAttempt) return false;
+    this._fakeSkipDeclinedThisAttempt = true;
+    this.audio.unlock();
+    this.audio.play('emotional_damage', { channel: 'meme' });
+    this.ui.setFakeSkipPillVisible?.(false);
+    this.ui.showToast?.('UPI DECLINED: GAREEB DETECTED', 2800);
+    this._roastNarrator('UPI DECLINED: GAREEB DETECTED', { duration: 2.4 });
+    return true;
+  }
+
+  _sayNarrator(text, ms = 0) {
+    this.ui.setNarrator(text);
+    if (ms > 0) {
+      this._narratorRevertFrames = Math.max(1, Math.round((ms / 1000) / FIXED_DT));
+    } else {
+      this._baseNarratorText = text;
+      this._narratorRevertFrames = 0;
+    }
+  }
+
+  _roastNarrator(text, opts = {}) {
+    const px = opts.x ?? (this.player.x + this.player.w * 0.5);
+    const py = opts.y ?? this.player.y;
+    const duration = opts.duration ?? 1.8;
+    this.renderer.showRoastBubble(px, py, text, duration);
+    if (opts.hud !== false && opts.syncHud) {
+      this.ui.setNarrator(text);
+    }
+  }
+
+  _buildLevelApi() {
+    const manager = this;
+    return {
+      player: this.player,
+      input: this.input,
+      audio: this.audio,
+      ui: this.ui,
+      renderer: this.renderer,
+      tiles,
+      timers: this.timers,
+      get deaths() {
+        return manager.deaths;
+      },
+      get attempt() {
+        return manager.attempt;
+      },
+      setNarrator: (text, ms = 0) => this._sayNarrator(text, ms),
+      triggerDeath: (roast, soundKey, meta) => this.triggerDeath(roast, soundKey, meta),
+      triggerWin: (opts) => this.triggerWin(opts),
+      getElapsed: () => this.elapsed,
+      getDeaths: () => this.deaths,
+      getAttempt: () => this.attempt,
+      isClueRevealed: () => this.clueRevealed,
+    };
+  }
+
+  _buildAdapterContext() {
+    const manager = this;
+    const narratorFacade = {
+      say: (text, ms = 0) => manager._sayNarrator(text, ms),
+      roast: (text, opts = {}) => manager._roastNarrator(text, opts),
+      clearRoast: () => manager.renderer.clearRoastBubble(),
+    };
+    const audioFacade = {
+      play: (key, opts) => manager.audio.play(key, opts),
+      sfx: (tag, opts) => manager.audio.sfx(tag, opts),
+      meme: (tag, opts) => manager.audio.meme(tag, opts),
+      theme: (tag, opts) => manager.audio.theme(tag, opts),
+      stopMeme: (key) => manager.audio.stopMeme(key),
+      stopTheme: (key) => manager.audio.stopTheme(key),
+      stopChannel: (ch, key) => manager.audio.stopChannel(ch, key),
+      stopAll: () => manager.audio.stopAll(),
+      setChannelGain: (ch, gain) => manager.audio.setChannelGain(ch, gain),
+      resetChannelGains: () => manager.audio.resetChannelGains(),
+      hasSound: (key) => manager.audio.hasSound(key),
+      warnWishlistOnce: (key) => manager.audio.warnWishlistOnce(key),
+      playOptionalOrFallback: (optKey, fbKey, opts) =>
+        manager.audio.playOptionalOrFallback(optKey, fbKey, opts),
+      getDuration: (key) => manager.audio.getDuration(key),
+      isPlaying: (ch, key) => manager.audio.isPlaying(ch, key),
+      getActiveRemaining: (ch, key) => manager.audio.getActiveRemaining(ch, key),
+      unlock: () => manager.audio.unlock(),
+    };
+    const hudFacade = {
+      setMode: (opts) => manager.ui.setHudMode(opts),
+      button: (cfg) => manager.ui.createButton(cfg),
+      slider: (cfg) => manager.ui.createSlider(cfg),
+      toggle: (cfg) => manager.ui.createToggle(cfg),
+      bar: (cfg) => manager.ui.createBar(cfg),
+      addWidget: (type, cfg) => manager.ui.addWidget(type, cfg),
+      removeWidget: (id) => manager.ui.removeWidget(id),
+      clearWidgets: (scope) => manager.ui.clearWidgets(scope),
+      spawnTrapPopup: (cfg) => manager.ui.spawnTrapPopup(cfg),
+      removeTrap: (id) => manager.ui.removeTrap(id),
+      clearTraps: () => manager.ui.clearTraps(),
+      setNarrator: (text, ms) => manager._sayNarrator(text, ms),
+    };
+    const worldFacade = {
+      get level() {
+        return manager.level;
+      },
+      get platforms() {
+        return manager.level?.platforms || [];
+      },
+      get hazards() {
+        return manager.level?.hazards || [];
+      },
+      get entities() {
+        return manager.level?.entities || [];
+      },
+      get triggers() {
+        return manager.level?.triggers || [];
+      },
+      get exit() {
+        return manager.level?.exit || null;
+      },
+      get spawn() {
+        return manager.level?.spawn || { x: 0, y: 0 };
+      },
+      width: LOGICAL_WIDTH,
+      height: LOGICAL_HEIGHT,
+      floorY: FLOOR_Y,
+    };
+
+    return {
+      hero: this.player,
+      player: this.player,
+      world: worldFacade,
+      hud: hudFacade,
+      ui: this.ui,
+      input: this.input,
+      narrator: narratorFacade,
+      audio: audioFacade,
+      renderer: this.renderer,
+      timers: this.timers,
+      tiles,
+      gfx: null,
+      canvasCtx: null,
+      get attempt() {
+        return manager.attempt;
+      },
+      get deaths() {
+        return manager.deaths;
+      },
+      get elapsed() {
+        return manager.elapsed;
+      },
+      get debug() {
+        return manager.debugOverlay;
+      },
+      get clueRevealed() {
+        return manager.clueRevealed;
+      },
+      isClueRevealed: () => manager.clueRevealed,
+      triggerDeath: (roast, soundKey, meta) => manager.triggerDeath(roast, soundKey, meta),
+      die: (roast, soundKey, meta) => manager.triggerDeath(roast, soundKey, meta),
+      triggerWin: (opts) => manager.triggerWin(opts),
+      win: (opts) => manager.triggerWin(opts),
+    };
+  }
+}

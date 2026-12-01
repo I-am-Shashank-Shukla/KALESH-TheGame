@@ -1,0 +1,2166 @@
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
+import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
+import {
+  buildRoastShareText,
+  loadSettings,
+  persistSettings,
+  resetSaveData,
+  summarizeProgress,
+} from './storage.js';
+
+const MENU_TICKER_LINES = Object.freeze([
+  '100% Honest Game. Promise.',
+  'Skill issue, but respectfully.',
+  'Doston ko bhejo, unka bhi BP badhao.',
+  'Phone todne ki zimmedari hamari nahi.',
+]);
+
+const SEASON2_TEASERS = Object.freeze([
+  'Neural Betrayal',
+  'Fake Input Lag',
+  'Self-Deleting Floor',
+  'Auto-Correct Controls',
+  'Algorithmic Gaslight',
+  'Predictive Spike',
+  'VPN Required',
+  'Cookie Consent Maze',
+  'Battery 1% Panic',
+  'Prompt Injection Door',
+  'Deepfake Exit',
+  'Pay-Per-Pixel',
+  'Shadowban Pit',
+  'Latency Tax',
+  'AI Final Audit',
+]);
+
+const SEASON3_TEASERS = Object.freeze([
+  'Blindfold Speedrun',
+  'Reverse Physics Lab',
+  'Ego Tax Collector',
+  'Zero Mercy Corridor',
+  'Mummy Ki Aankh',
+  'Keypad Shuffle',
+  'Schrödinger Floor',
+  'Unfair Advantage',
+  'Keyboard Roulette',
+  'Pixel-Perfect Trauma',
+  'Invisible Labyrinth',
+  'Stopwatch Execution',
+  'Frame-1 Checkmate',
+  'Final Breakdown',
+  'Kalesh Supreme',
+]);
+
+const SEASON3_LOCKED_ROASTS = Object.freeze([
+  'Itna jaldi marne ka shauk hai?',
+  'Season 3 ke liye abhi dimaag kam padega.',
+]);
+
+export class UIManager {
+  constructor({ audio, input = null, onSelectLevel, onRestart, onToggleMute, onGoHome = null, onFakeSkip = null }) {
+    this.audio = audio;
+    this.input = input;
+    this.onSelectLevel = onSelectLevel;
+    this.onRestart = onRestart;
+    this.onToggleMute = onToggleMute;
+    this.onGoHome = onGoHome;
+    this.onFakeSkip = onFakeSkip;
+
+    this.stageRoot = document.getElementById('stage');
+    this.stageArea = document.getElementById('stage-area');
+    this.stageWrapper = document.getElementById('stage-wrapper');
+    this.touchControlsEl = document.getElementById('touch-controls');
+    this.topHud = document.getElementById('top-hud');
+    this.btnHome = document.getElementById('btn-home');
+    this.brandHomeBtn = document.getElementById('hud-brand-home');
+    this.levelCodeEl = document.getElementById('hud-level-code');
+    this.narratorBoxEl = document.getElementById('hud-narrator-box');
+    this.narratorTextEl = document.getElementById('hud-narrator-text');
+    this.deathPillEl = document.getElementById('hud-death-pill');
+    this.deathCountEl = document.getElementById('hud-death-count');
+    this.bpPillEl = document.getElementById('hud-bp-pill');
+    this.bpTextEl = document.getElementById('hud-bp-text');
+    this.clueSlotEl = document.getElementById('hud-clue-slot');
+
+    this.btnLevelSelect = document.getElementById('btn-level-select');
+    this.btnCloseDrawer = document.getElementById('btn-close-drawer');
+    this.btnDrawerShare = document.getElementById('btn-drawer-share');
+    this.levelDrawer = document.getElementById('level-drawer');
+    this.levelListEl = document.getElementById('level-list');
+    this.levelListS2El = document.getElementById('level-list-s2');
+    this.levelListS3El = document.getElementById('level-list-s3');
+    this.levelPagesViewport = document.getElementById('level-pages-viewport');
+    this.tabButtons = [...document.querySelectorAll('.level-tab-btn')];
+    this.levelPages = [...document.querySelectorAll('.level-page')];
+    this.tabPage1MetaEl = document.getElementById('tab-page-1-meta');
+    this.season1StatusPill = document.getElementById('season1-status-pill');
+    this.btnNotifyS2 = document.getElementById('btn-notify-s2');
+
+    this.btnRestart = document.getElementById('btn-restart');
+    this.btnMute = document.getElementById('btn-mute');
+    this.btnSettings = document.getElementById('btn-settings');
+    this.btnRoastPill = document.getElementById('btn-roast-pill');
+    this.roastPopover = document.getElementById('roast-popover');
+    this.btnCloseRoast = document.getElementById('btn-close-roast');
+    this.popoverCareerDeathsEl = document.getElementById('popover-career-deaths');
+    this.popoverRankTitleEl = document.getElementById('popover-rank-title');
+    this.btnPopoverShare = document.getElementById('btn-popover-share');
+    this.btnPopoverLevels = document.getElementById('btn-popover-levels');
+
+    this.trapLayer = document.getElementById('ui-trap-layer');
+    this.clueHintEl = document.getElementById('clue-hint-pill');
+    this.shameBadge = document.getElementById('shame-badge');
+    this.deathSharePill = document.getElementById('death-share-pill');
+    this.btnFakeSkip = document.getElementById('btn-fake-skip');
+    this.rotateHintPill = document.getElementById('rotate-hint-pill');
+    this.btnDismissRotateHint = document.getElementById('btn-dismiss-rotate-hint');
+
+    this.clearBanner = document.getElementById('clear-banner');
+    this.bannerEyebrow = document.getElementById('banner-eyebrow');
+    this.bannerTitle = document.getElementById('banner-title');
+    this.bannerStats = document.getElementById('banner-stats');
+    this.seasonCompleteBox = document.getElementById('season-complete-box');
+    this.btnBannerShare = document.getElementById('btn-banner-share');
+    this.btnBannerReceipt = document.getElementById('btn-banner-receipt');
+    this.btnBannerLevels = document.getElementById('btn-banner-levels');
+    this.btnBannerReplay = document.getElementById('btn-banner-replay');
+    this.btnBannerNext = document.getElementById('btn-banner-next');
+
+    this.titleScreen = document.getElementById('title-screen');
+    this.mainMenuCard = document.getElementById('main-menu-card');
+    this.menuTickerEl = document.getElementById('menu-ticker-text');
+    this.menuCareerDeathsEl = document.getElementById('menu-career-deaths');
+    this.menuRankTitleEl = document.getElementById('menu-rank-title');
+    this.btnMenuMute = document.getElementById('btn-menu-mute');
+    this.btnMenuSettings = document.getElementById('btn-menu-settings');
+    this.btnMenuReset = document.getElementById('btn-menu-reset');
+
+    this.settingsModal = document.getElementById('settings-modal');
+    this.btnCloseSettings = document.getElementById('btn-close-settings');
+    this.ctrlModeBtns = [...document.querySelectorAll('[data-control-mode]')];
+    this.btnLeftHanded = document.getElementById('btn-left-handed');
+    this.btnReducedMotion = document.getElementById('btn-reduced-motion');
+
+    this.receiptModal = document.getElementById('receipt-modal');
+    this.btnCloseReceipt = document.getElementById('btn-close-receipt');
+    this.btnReceiptDone = document.getElementById('btn-receipt-done');
+    this.receiptPreviewImg = document.getElementById('receipt-preview-img');
+    this.btnDownloadReceiptLink = document.getElementById('btn-download-receipt-link');
+
+    this.settings = loadSettings();
+    this._layoutState = { mode: 'desktop', showTouch: false, stageWidth: 960, stageHeight: 540 };
+    this.btnStartGame = document.getElementById('btn-start-game');
+    this.btnMenuLevels = document.getElementById('btn-menu-levels');
+    this.btnMenuShare = document.getElementById('btn-menu-share');
+    this.btnEasyMode = document.getElementById('btn-easy-mode');
+    this.easyModeLabelEl = document.getElementById('easy-mode-label');
+    this.btnReportBug = document.getElementById('btn-report-bug');
+
+    this.btnSkipMeme = document.getElementById('btn-skip-meme');
+    this.skipKeyTagEl = document.getElementById('skip-key-tag');
+    this.toastEl = document.getElementById('kalesh-toast');
+
+    this._onTitleStart = null;
+    this._onSkipTrigger = null;
+    this._levelsCache = [];
+    this._activeIndexCache = 0;
+    this._activePage = 1;
+    this._tickerIndex = 0;
+    this._tickerTimer = null;
+    this._tickerSwapTimer = null;
+    this._easyModePranked = false;
+    this._easyModeBusy = false;
+    this._easyModeTimer = null;
+    this._resetConfirmPending = false;
+    this._resetConfirmTimer = null;
+    this._toastTimer = null;
+    this._s3RoastClicks = 0;
+    this._rotateHintDismissed = false;
+    this._teaserBuilt = false;
+
+    this._activeTraps = new Map();
+    this._widgets = new Map();
+    this._bindEvents();
+    this._buildTeaserGrids();
+    this.applySettings();
+    this.syncStageLayout();
+    this.syncResponsiveHints();
+  }
+
+  _bindEvents() {
+    const goHomeHandler = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.setRoastPopoverOpen(false);
+      this.setDrawerOpen(false);
+      if (typeof this.onGoHome === 'function') {
+        this.onGoHome();
+      } else {
+        this.showTitleScreen({ onStart: this._onTitleStart });
+      }
+    };
+
+    if (this.btnHome) {
+      this.btnHome.addEventListener('click', goHomeHandler);
+    }
+    if (this.brandHomeBtn) {
+      this.brandHomeBtn.addEventListener('click', goHomeHandler);
+    }
+
+    this.btnLevelSelect.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.setRoastPopoverOpen(false);
+      const isOpen = !this.levelDrawer.classList.contains('hidden');
+      this.setDrawerOpen(!isOpen);
+    });
+
+    this.btnCloseDrawer.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.setDrawerOpen(false);
+    });
+
+    if (this.btnDrawerShare) {
+      this.btnDrawerShare.addEventListener('click', () => {
+        this.shareRoast();
+      });
+    }
+
+    this.btnRestart.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      if (typeof this.onRestart === 'function') this.onRestart();
+    });
+
+    const toggleMuteHandler = () => {
+      this.audio.unlock();
+      if (typeof this.onToggleMute === 'function') this.onToggleMute();
+    };
+    this.btnMute.addEventListener('click', toggleMuteHandler);
+    if (this.btnMenuMute) {
+      this.btnMenuMute.addEventListener('click', toggleMuteHandler);
+    }
+
+    if (this.btnRoastPill) {
+      this.btnRoastPill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        this.syncCareerUi();
+        const isOpen = !this.roastPopover?.classList.contains('hidden');
+        this.setRoastPopoverOpen(!isOpen);
+      });
+    }
+    if (this.btnCloseRoast) {
+      this.btnCloseRoast.addEventListener('click', () => {
+        this.audio.play('click');
+        this.setRoastPopoverOpen(false);
+      });
+    }
+    if (this.btnPopoverShare) {
+      this.btnPopoverShare.addEventListener('click', () => {
+        this.setRoastPopoverOpen(false);
+        this.shareRoast();
+      });
+    }
+    if (this.btnPopoverLevels) {
+      this.btnPopoverLevels.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.setRoastPopoverOpen(false);
+        this.setDrawerOpen(true);
+      });
+    }
+
+    if (this.deathSharePill) {
+      this.deathSharePill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.shareRoast();
+      });
+    }
+
+    if (this.btnFakeSkip) {
+      this.btnFakeSkip.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      this.btnFakeSkip.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.btnFakeSkip.blur();
+        if (typeof this.onFakeSkip === 'function') {
+          this.onFakeSkip();
+        }
+      });
+    }
+
+    const openSettingsHandler = (e) => {
+      e?.stopPropagation?.();
+      this.audio.unlock();
+      this.audio.play('click');
+      this.setRoastPopoverOpen(false);
+      this.setSettingsOpen(true);
+    };
+    if (this.btnSettings) this.btnSettings.addEventListener('click', openSettingsHandler);
+    if (this.btnMenuSettings) this.btnMenuSettings.addEventListener('click', openSettingsHandler);
+    if (this.btnCloseSettings) {
+      this.btnCloseSettings.addEventListener('click', () => {
+        this.audio.play('click');
+        this.setSettingsOpen(false);
+      });
+    }
+    if (this.settingsModal) {
+      this.settingsModal.addEventListener('click', (e) => {
+        if (e.target === this.settingsModal) {
+          this.setSettingsOpen(false);
+        }
+      });
+    }
+    for (const btn of this.ctrlModeBtns) {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.controlMode || 'auto';
+        this.audio.unlock();
+        this.audio.play('click');
+        this.settings = persistSettings({ ...this.settings, controlMode: mode });
+        this.applySettings();
+        this.syncStageLayout();
+      });
+    }
+    if (this.btnLeftHanded) {
+      this.btnLeftHanded.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.settings = persistSettings({
+          ...this.settings,
+          leftHanded: !this.settings.leftHanded,
+        });
+        this.applySettings();
+        this.syncStageLayout();
+      });
+    }
+    if (this.btnReducedMotion) {
+      this.btnReducedMotion.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.settings = persistSettings({
+          ...this.settings,
+          reducedMotion: !this.settings.reducedMotion,
+        });
+        this.applySettings();
+      });
+    }
+
+    const closeReceipt = () => {
+      this.audio.play('click');
+      this.setReceiptOpen(false);
+    };
+    if (this.btnCloseReceipt) this.btnCloseReceipt.addEventListener('click', closeReceipt);
+    if (this.btnReceiptDone) this.btnReceiptDone.addEventListener('click', closeReceipt);
+    if (this.receiptModal) {
+      this.receiptModal.addEventListener('click', (e) => {
+        if (e.target === this.receiptModal) this.setReceiptOpen(false);
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (this.isReceiptOpen()) {
+          e.preventDefault();
+          this.setReceiptOpen(false);
+        } else if (this.isSettingsOpen()) {
+          e.preventDefault();
+          this.setSettingsOpen(false);
+        } else if (this.isDrawerOpen()) {
+          e.preventDefault();
+          this.setDrawerOpen(false);
+        } else if (!this.roastPopover?.classList.contains('hidden')) {
+          e.preventDefault();
+          this.setRoastPopoverOpen(false);
+        }
+      }
+    });
+
+    if (this.btnDismissRotateHint) {
+      this.btnDismissRotateHint.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this._rotateHintDismissed = true;
+        this.syncResponsiveHints();
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      this.syncStageLayout();
+      this.syncResponsiveHints();
+    });
+    window.addEventListener('orientationchange', () => {
+      this.syncStageLayout();
+      this.syncResponsiveHints();
+    });
+
+    // Main Menu CTA + Secondary + Troll Gags
+    if (this.btnStartGame) {
+      this.btnStartGame.addEventListener('mousedown', (e) => e.preventDefault());
+      this.btnStartGame.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.btnStartGame.blur();
+        this.triggerTitleStart();
+      });
+    }
+
+    if (this.btnMenuLevels) {
+      this.btnMenuLevels.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        this.setActiveSeasonPage(1);
+        this.setDrawerOpen(true);
+      });
+    }
+
+    if (this.btnMenuShare) {
+      this.btnMenuShare.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.shareRoast();
+      });
+    }
+
+    if (this.btnEasyMode) {
+      this.btnEasyMode.addEventListener('click', () => this._triggerEasyModeTroll());
+    }
+
+    if (this.btnReportBug) {
+      this.btnReportBug.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('wrong');
+        this.showToast('Not a bug. Certified Skill Issue.', 2600);
+      });
+    }
+
+    if (this.btnMenuReset) {
+      this.btnMenuReset.addEventListener('click', () => this._handleResetSaveTap());
+    }
+
+    // 3-Page Tabs & Horizontal Swipe
+    for (const tabBtn of this.tabButtons) {
+      tabBtn.addEventListener('click', () => {
+        const page = Number(tabBtn.dataset.page || 1);
+        this.audio.unlock();
+        this.audio.play('click');
+        this.setActiveSeasonPage(page);
+      });
+    }
+
+    if (this.levelPagesViewport) {
+      let swipeStartX = 0;
+      let swipeStartY = 0;
+      let swipeActive = false;
+      this.levelPagesViewport.addEventListener('pointerdown', (e) => {
+        swipeStartX = e.clientX;
+        swipeStartY = e.clientY;
+        swipeActive = true;
+      });
+      this.levelPagesViewport.addEventListener('pointerup', (e) => {
+        if (!swipeActive) return;
+        swipeActive = false;
+        const dx = e.clientX - swipeStartX;
+        const dy = e.clientY - swipeStartY;
+        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          const nextPage = dx < 0 ? Math.min(3, this._activePage + 1) : Math.max(1, this._activePage - 1);
+          if (nextPage !== this._activePage) {
+            this.audio.unlock();
+            this.audio.play('click');
+            this.setActiveSeasonPage(nextPage);
+          }
+        }
+      });
+      this.levelPagesViewport.addEventListener('pointercancel', () => {
+        swipeActive = false;
+      });
+    }
+
+    if (this.btnNotifyS2) {
+      this.btnNotifyS2.addEventListener('click', () => {
+        this.audio.unlock();
+        const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
+        const total = summary.totalPlayable || BUILT_LEVEL_COUNT;
+        if (summary.season1Cleared) {
+          this.audio.play('alag_level');
+          this.showToast('Season 2 pakka aa raha hai. Tab tak doston ko torture kar!', 3200);
+        } else {
+          this.audio.play('shakal_dekhi');
+          this.showToast(`Pehle Page 1 ke ${total} levels toh paar kar le, legend.`, 3200);
+        }
+      });
+    }
+
+    if (this.btnSkipMeme) {
+      this.btnSkipMeme.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      this.btnSkipMeme.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.btnSkipMeme.blur();
+        if (typeof this._onSkipTrigger === 'function') {
+          this._onSkipTrigger();
+        }
+      });
+    }
+  }
+
+  _buildTeaserGrids() {
+    if (this._teaserBuilt) return;
+    this._teaserBuilt = true;
+
+    if (this.levelListS2El) {
+      this.levelListS2El.innerHTML = '';
+      SEASON2_TEASERS.forEach((name, idx) => {
+        const num = 16 + idx;
+        const card = document.createElement('div');
+        card.className = 'ink-btn level-item teaser-card';
+        card.innerHTML = `
+          <div class="level-item-top">
+            <span class="level-code-tag">LVL ${num}</span>
+            <span>🔒</span>
+          </div>
+          <span class="level-item-name">${name}</span>
+          <div class="level-item-meta"><span>COMING SOON</span><span>🤖</span></div>
+        `;
+        this.levelListS2El.appendChild(card);
+      });
+    }
+
+    if (this.levelListS3El) {
+      this.levelListS3El.innerHTML = '';
+      SEASON3_TEASERS.forEach((name, idx) => {
+        const num = 31 + idx;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'ink-btn level-item teaser-card teaser-card--boss';
+        card.innerHTML = `
+          <div class="level-item-top">
+            <span class="level-code-tag">LVL ${num}</span>
+            <span>🔒</span>
+          </div>
+          <span class="level-item-name">${name}</span>
+          <div class="level-item-meta"><span>IQ FINAL BOSS</span><span>🧠💀</span></div>
+        `;
+        card.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.play('evil_laugh');
+          const msg = SEASON3_LOCKED_ROASTS[this._s3RoastClicks % SEASON3_LOCKED_ROASTS.length];
+          this._s3RoastClicks += 1;
+          this.showToast(msg, 2800);
+        });
+        this.levelListS3El.appendChild(card);
+      });
+    }
+  }
+
+  _triggerEasyModeTroll() {
+    if (this._easyModeBusy) return;
+    this.audio.unlock();
+    this.audio.play('aayein');
+
+    if (this._easyModePranked) {
+      this._shakeMenuCard();
+      this.showToast('Nice try 🤡 Easy Mode yahaan exist nahi karta.', 2200);
+      return;
+    }
+
+    this._easyModeBusy = true;
+    const thumb = this.btnEasyMode?.querySelector('.easy-mode-thumb');
+    this.btnEasyMode?.setAttribute('aria-pressed', 'true');
+    if (thumb) thumb.textContent = 'ON';
+
+    clearTimeout(this._easyModeTimer);
+    this._easyModeTimer = setTimeout(() => {
+      this._easyModeBusy = false;
+      this._easyModePranked = true;
+      this.btnEasyMode?.setAttribute('aria-pressed', 'false');
+      this.btnEasyMode?.classList.add('is-rejected');
+      if (thumb) thumb.textContent = 'NOPE';
+      if (this.easyModeLabelEl) {
+        this.easyModeLabelEl.textContent = 'NICE TRY 🤡';
+      }
+      this._shakeMenuCard();
+      this.showToast('NICE TRY 🤡 Easy Mode removed by Sarkar.', 2500);
+    }, 250);
+  }
+
+  _shakeMenuCard() {
+    if (!this.mainMenuCard) return;
+    this.mainMenuCard.classList.remove('is-shaking');
+    void this.mainMenuCard.offsetWidth;
+    this.mainMenuCard.classList.add('is-shaking');
+  }
+
+  _handleResetSaveTap() {
+    this.audio.unlock();
+    if (!this._resetConfirmPending) {
+      this._resetConfirmPending = true;
+      if (this.btnMenuReset) {
+        this.btnMenuReset.textContent = 'SURE?';
+        this.btnMenuReset.classList.add('is-confirm');
+      }
+      this.audio.play('click');
+      clearTimeout(this._resetConfirmTimer);
+      this._resetConfirmTimer = setTimeout(() => {
+        this._clearResetConfirm();
+      }, 3000);
+      return;
+    }
+
+    clearTimeout(this._resetConfirmTimer);
+    this._clearResetConfirm();
+    resetSaveData();
+    this.audio.play('record_scratch');
+    this.syncCareerUi();
+    this.populateLevels(this._levelsCache, 0);
+    this.showToast('Progress reset! Fresh Bakra once again 💀', 2400);
+  }
+
+  _clearResetConfirm() {
+    this._resetConfirmPending = false;
+    if (this.btnMenuReset) {
+      this.btnMenuReset.textContent = '↺';
+      this.btnMenuReset.classList.remove('is-confirm');
+    }
+  }
+
+  _startMenuTicker() {
+    this._stopMenuTicker();
+    if (!this.menuTickerEl) return;
+    this._tickerTimer = setInterval(() => {
+      if (!this.isTitleScreenVisible()) return;
+      this.menuTickerEl.classList.add('is-switching');
+      clearTimeout(this._tickerSwapTimer);
+      this._tickerSwapTimer = setTimeout(() => {
+        this._tickerIndex = (this._tickerIndex + 1) % MENU_TICKER_LINES.length;
+        if (this.menuTickerEl) {
+          this.menuTickerEl.textContent = MENU_TICKER_LINES[this._tickerIndex];
+          this.menuTickerEl.classList.remove('is-switching');
+        }
+      }, 170);
+    }, 3500);
+  }
+
+  _stopMenuTicker() {
+    clearInterval(this._tickerTimer);
+    clearTimeout(this._tickerSwapTimer);
+    this._tickerTimer = null;
+    this._tickerSwapTimer = null;
+  }
+
+  syncCareerUi() {
+    const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
+    if (this.menuCareerDeathsEl) {
+      this.menuCareerDeathsEl.textContent = String(summary.careerDeaths);
+    }
+    if (this.menuRankTitleEl) {
+      this.menuRankTitleEl.textContent = summary.rankTitle;
+    }
+    if (this.popoverCareerDeathsEl) {
+      this.popoverCareerDeathsEl.textContent = String(summary.careerDeaths);
+    }
+    if (this.popoverRankTitleEl) {
+      this.popoverRankTitleEl.textContent = summary.rankTitle;
+    }
+    if (this.btnStartGame) {
+      this.btnStartGame.textContent = summary.hasProgress
+        ? `▶ CONTINUE (${summary.continueLevel?.code || 'LVL 01'})`
+        : '▶ PLAY';
+    }
+    if (this.btnMenuLevels) {
+      this.btnMenuLevels.textContent = `🗺 LEVELS (${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT})`;
+    }
+    if (this.tabPage1MetaEl) {
+      this.tabPage1MetaEl.textContent = `${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT}`;
+    }
+    if (this.season1StatusPill) {
+      this.season1StatusPill.textContent = summary.season1Cleared ? '100% CLEARED ✓' : 'PLAYABLE NOW';
+    }
+  }
+
+  async shareRoast() {
+    this.audio.unlock();
+    const shareText = buildRoastShareText({
+      levels: this._levelsCache,
+      activeIndex: this._activeIndexCache,
+      url: window.location.href,
+    });
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'KALESH — Trust Nobody',
+          text: shareText,
+          url: window.location.href,
+        });
+        this.audio.play('whatsapp_ping');
+        this.showToast('ROAST SHARED! WHATSAPP PE BHEJ DE ✅', 3000);
+        return { method: 'share', text: shareText };
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { method: 'cancelled', text: shareText };
+        }
+        // Desktop / WebView fallback to clipboard below
+      }
+    }
+
+    await this._copyTextSafe(shareText);
+    this.audio.play('whatsapp_ping');
+    this.showToast('ROAST COPIED! WHATSAPP PE BHEJ DE ✅', 3000);
+    return { method: 'clipboard', text: shareText };
+  }
+
+  async _copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback to hidden textarea selection copy
+    }
+
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  showToast(message, durationMs = 2600) {
+    if (!this.toastEl) return;
+    clearTimeout(this._toastTimer);
+    this.toastEl.textContent = message;
+    this.toastEl.classList.remove('hidden');
+    void this.toastEl.offsetWidth;
+    this._toastTimer = setTimeout(() => {
+      this.toastEl?.classList.add('hidden');
+    }, durationMs);
+  }
+
+  showTitleScreen({ onStart } = {}) {
+    if (typeof onStart === 'function') {
+      this._onTitleStart = onStart;
+    }
+    this.setDrawerOpen(false);
+    this.setRoastPopoverOpen(false);
+    this.syncCareerUi();
+    if (this.titleScreen) {
+      this.titleScreen.classList.remove('hidden');
+      this._startMenuTicker();
+    }
+    this.syncStageLayout();
+    this.syncResponsiveHints();
+  }
+
+  hideTitleScreen() {
+    this._stopMenuTicker();
+    this._clearResetConfirm();
+    if (this.titleScreen) {
+      this.titleScreen.classList.add('hidden');
+    }
+    this.syncStageLayout();
+    this.syncResponsiveHints();
+  }
+
+  isTitleScreenVisible() {
+    return Boolean(this.titleScreen && !this.titleScreen.classList.contains('hidden'));
+  }
+
+  isDrawerOpen() {
+    return Boolean(this.levelDrawer && !this.levelDrawer.classList.contains('hidden'));
+  }
+
+  setRoastPopoverOpen(open) {
+    if (!this.roastPopover) return;
+    this.roastPopover.classList.toggle('hidden', !open);
+    if (this.btnRoastPill) {
+      this.btnRoastPill.setAttribute('aria-expanded', String(open));
+    }
+  }
+
+  triggerTitleStart() {
+    if (!this.isTitleScreenVisible()) return false;
+    const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
+    const targetIdx = summary.hasProgress ? summary.continueIndex : 0;
+    this.hideTitleScreen();
+    if (typeof this._onTitleStart === 'function') {
+      this._onTitleStart(targetIdx);
+    }
+    return true;
+  }
+
+  showSkipButton({ label = 'SKIP ⏭', keyTag = 'SPACE', onSkip } = {}) {
+    if (!this.btnSkipMeme) return;
+    this._onSkipTrigger = typeof onSkip === 'function' ? onSkip : null;
+    const textSpan = this.btnSkipMeme.querySelector('span:first-child');
+    if (textSpan) textSpan.textContent = label;
+    if (this.skipKeyTagEl) {
+      this.skipKeyTagEl.textContent = keyTag || '';
+      this.skipKeyTagEl.classList.toggle('hidden', !keyTag);
+    }
+    this.btnSkipMeme.classList.remove('hidden');
+  }
+
+  hideSkipButton() {
+    this._onSkipTrigger = null;
+    if (this.btnSkipMeme) {
+      this.btnSkipMeme.classList.add('hidden');
+    }
+  }
+
+  isSkipButtonVisible() {
+    return Boolean(this.btnSkipMeme && !this.btnSkipMeme.classList.contains('hidden'));
+  }
+
+  setDeathSharePillVisible(visible) {
+    if (!this.deathSharePill) return;
+    this.deathSharePill.classList.toggle('hidden', !visible);
+  }
+
+  setActiveSeasonPage(pageNum = 1) {
+    const target = Math.max(1, Math.min(3, Number(pageNum) || 1));
+    this._activePage = target;
+    for (const btn of this.tabButtons) {
+      const p = Number(btn.dataset.page);
+      const active = p === target;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    for (const section of this.levelPages) {
+      const p = Number(section.dataset.page);
+      section.classList.toggle('hidden', p !== target);
+    }
+    if (this.levelPagesViewport) {
+      this.levelPagesViewport.scrollTop = 0;
+    }
+  }
+
+  setDrawerOpen(open) {
+    if (open) {
+      this.populateLevels(this._levelsCache, this._activeIndexCache);
+      this.syncCareerUi();
+    }
+    this.levelDrawer.classList.toggle('hidden', !open);
+    this.btnLevelSelect.setAttribute('aria-expanded', String(open));
+    this.syncResponsiveHints();
+  }
+
+  syncResponsiveHints() {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    const isPortrait = h > w;
+    const isSmallOrCoarse =
+      window.matchMedia?.('(pointer: coarse)')?.matches || w < 768;
+    const showRotateHint =
+      isSmallOrCoarse &&
+      isPortrait &&
+      !this._rotateHintDismissed &&
+      !this.isTitleScreenVisible() &&
+      !this.isDrawerOpen();
+
+    if (this.rotateHintPill) {
+      this.rotateHintPill.classList.toggle('hidden', !showRotateHint);
+    }
+  }
+
+  populateLevels(levels, activeIndex) {
+    this._levelsCache = levels || [];
+    this._activeIndexCache = activeIndex ?? 0;
+
+    const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
+
+    if (!this.levelListEl) return;
+    this.levelListEl.innerHTML = '';
+
+    this._levelsCache.forEach((lvl, idx) => {
+      const clearedInfo = summary.save.cleared?.[lvl.slug];
+      const isCleared = Boolean(clearedInfo);
+      const isLocked = idx > summary.unlockedIndex && !isCleared;
+      const isActive = idx === this._activeIndexCache;
+      const displayCode = lvl.code || `LVL ${String(idx + 1).padStart(2, '0')}`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = [
+        'ink-btn',
+        'level-item',
+        isActive ? 'is-active' : '',
+        isCleared ? 'is-cleared' : '',
+        isLocked ? 'is-locked' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      btn.dataset.levelIndex = String(idx);
+      btn.dataset.levelSlug = lvl.slug || `lvl_${idx}`;
+
+      let statusHtml = '';
+      if (isLocked) {
+        statusHtml = '<span class="check-stamp" style="background:#5C584F">🔒</span>';
+      } else if (isCleared && clearedInfo.bestDeaths === 0) {
+        statusHtml = '<span class="flawless-stamp">0💀 FLAWLESS</span>';
+      } else if (isCleared) {
+        statusHtml = '<span class="check-stamp">✓</span>';
+      }
+
+      const bestDeaths = typeof clearedInfo?.bestDeaths === 'number' ? clearedInfo.bestDeaths : null;
+      const rightMeta = isActive
+        ? 'ACTIVE'
+        : isLocked
+          ? 'LOCKED'
+          : isCleared
+            ? bestDeaths !== null
+              ? `BEST ${bestDeaths}💀`
+              : 'DONE ✓'
+            : 'PLAY';
+
+      btn.innerHTML = `
+        <div class="level-item-top">
+          <span class="level-code-tag">${displayCode}</span>
+          ${statusHtml}
+        </div>
+        <span class="level-item-name">${lvl.name}</span>
+        <div class="level-item-meta">
+          <span>${isCleared ? 'CLEARED' : isLocked ? 'STAGE LOCKED' : 'READY'}</span>
+          <span>${rightMeta}</span>
+        </div>
+      `;
+
+      btn.addEventListener('click', () => {
+        this.audio.unlock();
+        if (isLocked) {
+          this.audio.play('wrong');
+          this.showToast('Pehle pichhla level paar kar le, legend 🔒', 2400);
+          return;
+        }
+        this.audio.play('click');
+        this.setDrawerOpen(false);
+        this.hideTitleScreen();
+        if (typeof this.onSelectLevel === 'function') this.onSelectLevel(idx);
+      });
+      this.levelListEl.appendChild(btn);
+    });
+
+    this.syncCareerUi();
+  }
+
+  setLevelCode(code) {
+    this.levelCodeEl.textContent = code;
+  }
+
+  setDeaths(count) {
+    const deaths = Math.max(0, Number(count) || 0);
+    const padded = String(deaths).padStart(2, '0');
+    this.deathCountEl.textContent = padded;
+    this.deathPillEl.classList.toggle('death-hot', deaths >= 3);
+    this._syncBpMonitor(deaths);
+  }
+
+  _syncBpMonitor(deaths) {
+    if (!this.bpPillEl || !this.bpTextEl) return;
+    this.bpPillEl.classList.remove('bp-normal', 'bp-garam', 'bp-ambulance', 'bp-critical');
+    if (deaths >= 10) {
+      this.bpPillEl.classList.add('bp-critical');
+      this.bpTextEl.textContent = '240/180 PHONE TOD DE';
+    } else if (deaths >= 6) {
+      this.bpPillEl.classList.add('bp-ambulance');
+      this.bpTextEl.textContent = '190/120 AMBULANCE BULA';
+    } else if (deaths >= 3) {
+      this.bpPillEl.classList.add('bp-garam');
+      this.bpTextEl.textContent = '150/100 GARAM';
+    } else {
+      this.bpPillEl.classList.add('bp-normal');
+      this.bpTextEl.textContent = '120/80 NORMAL';
+    }
+  }
+
+  setFakeSkipPillVisible(visible) {
+    if (!this.btnFakeSkip) return;
+    this.btnFakeSkip.classList.toggle('hidden', !visible);
+  }
+
+  isSettingsOpen() {
+    return Boolean(this.settingsModal && !this.settingsModal.classList.contains('hidden'));
+  }
+
+  setSettingsOpen(open) {
+    if (!this.settingsModal) return;
+    this.settingsModal.classList.toggle('hidden', !open);
+    if (this.btnSettings) {
+      this.btnSettings.setAttribute('aria-expanded', String(Boolean(open)));
+    }
+    if (open) {
+      this.btnCloseSettings?.focus?.();
+    }
+  }
+
+  isReceiptOpen() {
+    return Boolean(this.receiptModal && !this.receiptModal.classList.contains('hidden'));
+  }
+
+  setReceiptOpen(open) {
+    if (!this.receiptModal) return;
+    this.receiptModal.classList.toggle('hidden', !open);
+    if (open) {
+      this.btnCloseReceipt?.focus?.();
+    }
+  }
+
+  applySettings() {
+    this.settings = loadSettings();
+    const { controlMode, leftHanded, reducedMotion } = this.settings;
+    document.body.classList.toggle('is-left-handed', Boolean(leftHanded));
+    document.body.classList.toggle('reduced-motion', Boolean(reducedMotion));
+
+    for (const btn of this.ctrlModeBtns) {
+      const active = (btn.dataset.controlMode || 'auto') === controlMode;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    if (this.btnLeftHanded) {
+      this.btnLeftHanded.textContent = leftHanded ? 'ON' : 'OFF';
+      this.btnLeftHanded.classList.toggle('is-selected', Boolean(leftHanded));
+      this.btnLeftHanded.setAttribute('aria-pressed', String(Boolean(leftHanded)));
+    }
+    if (this.btnReducedMotion) {
+      this.btnReducedMotion.textContent = reducedMotion ? 'ON' : 'OFF';
+      this.btnReducedMotion.classList.toggle('is-selected', Boolean(reducedMotion));
+      this.btnReducedMotion.setAttribute('aria-pressed', String(Boolean(reducedMotion)));
+    }
+  }
+
+  syncStageLayout() {
+    if (!this.stageRoot || !this.stageWrapper || !this.stageArea) return;
+    const vv = window.visualViewport;
+    const vw = Math.round(vv ? vv.width : window.innerWidth || 1280);
+    const vh = Math.round(vv ? vv.height : window.innerHeight || 720);
+    document.documentElement.style.setProperty('--vv-height', `${vh}px`);
+
+    const rootStyle = getComputedStyle(this.stageRoot);
+    const safeLeft = parseFloat(rootStyle.paddingLeft) || 0;
+    const safeRight = parseFloat(rootStyle.paddingRight) || 0;
+    const safeTop = parseFloat(rootStyle.paddingTop) || 0;
+    const safeBottom = parseFloat(rootStyle.paddingBottom) || 0;
+
+    const coarsePrimary = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const finePrimary = window.matchMedia?.('(pointer: fine)')?.matches;
+    const isPortrait = vh > vw;
+    const isShortLandscape = !isPortrait && vh <= 500 && vw <= 960;
+    const isPhoneSize = vw < 768 || isShortLandscape;
+    const showTouch = Boolean((coarsePrimary && vw <= 1024) || (!finePrimary && isPhoneSize) || isShortLandscape);
+
+    document.body.classList.toggle('is-touch-enabled', showTouch);
+    document.body.classList.toggle('is-touch-hidden', !showTouch);
+    document.body.classList.toggle('is-portrait-touch', showTouch && isPortrait);
+    document.body.classList.toggle('is-landscape-touch', showTouch && !isPortrait);
+
+    const hudH = this.topHud && !this.topHud.classList.contains('hidden') ? this.topHud.getBoundingClientRect().height : 0;
+    const hintEl = document.getElementById('controls-hint');
+    const hintH = !showTouch && hintEl ? hintEl.getBoundingClientRect().height + 8 : 0;
+    const portraitDeckH = showTouch && isPortrait && this.touchControlsEl ? this.touchControlsEl.getBoundingClientRect().height + 16 : 0;
+    const rotateH = showTouch && isPortrait && this.rotateHintPill && !this.rotateHintPill.classList.contains('hidden')
+      ? this.rotateHintPill.getBoundingClientRect().height + 8
+      : 0;
+
+    const effectiveW = Math.min(vw, 1180);
+    const availW = Math.max(180, effectiveW - safeLeft - safeRight - 8);
+    const availH = Math.max(120, vh - safeTop - safeBottom - hudH - hintH - portraitDeckH - rotateH - 18);
+    const maxFitW = Math.min(availW, (availH * 16) / 9);
+
+    let activeTouchMode = 'desktop';
+    let fitW = maxFitW;
+
+    if (showTouch && !isPortrait) {
+      const leftGutter = this.settings.leftHanded ? 92 : 164;
+      const rightGutter = this.settings.leftHanded ? 164 : 92;
+      const outsideAvailW = availW - leftGutter - rightGutter;
+      const outsideFitW = Math.min(outsideAvailW, (availH * 16) / 9);
+      const pref = this.settings.controlMode || 'auto';
+      const useOutside =
+        pref === 'outside' ||
+        (pref === 'auto' && outsideFitW >= maxFitW * 0.85 && outsideFitW >= 300);
+
+      if (useOutside && outsideAvailW >= 240) {
+        activeTouchMode = 'outside';
+        fitW = Math.max(240, outsideFitW);
+      } else {
+        activeTouchMode = 'overlay';
+        fitW = maxFitW;
+      }
+    } else if (showTouch && isPortrait) {
+      activeTouchMode = 'portrait';
+    }
+
+    document.body.classList.toggle('touch-mode-outside', activeTouchMode === 'outside');
+    document.body.classList.toggle('touch-mode-overlay', activeTouchMode === 'overlay');
+
+    const canvasW = Math.max(180, Math.floor(fitW));
+    const canvasH = Math.max(101, Math.floor((canvasW * 9) / 16));
+    this.stageWrapper.style.width = `${canvasW}px`;
+    this.stageWrapper.style.height = `${canvasH}px`;
+    this._layoutState = {
+      mode: activeTouchMode,
+      showTouch,
+      vw,
+      vh,
+      stageWidth: canvasW,
+      stageHeight: canvasH,
+    };
+  }
+
+  getLayoutState() {
+    return { ...this._layoutState, settings: { ...this.settings } };
+  }
+
+  setNarrator(text) {
+    if (this.narratorTextEl.textContent === text) return;
+    this.narratorTextEl.textContent = text;
+    this.narratorBoxEl.classList.remove('narrator-pop');
+    void this.narratorBoxEl.offsetWidth;
+    this.narratorBoxEl.classList.add('narrator-pop');
+  }
+
+  setMutedState(muted) {
+    const icon = muted ? '🔇' : '🔊';
+    this.btnMute.textContent = icon;
+    this.btnMute.setAttribute('aria-pressed', String(muted));
+    if (this.btnMenuMute) {
+      this.btnMenuMute.textContent = icon;
+      this.btnMenuMute.setAttribute('aria-pressed', String(muted));
+    }
+  }
+
+  setShameReplayVisible(visible) {
+    this.shameBadge.classList.toggle('hidden', !visible);
+  }
+
+  showClearBanner({ title, deaths, ghosts, hasNext, onReplay, onNext }) {
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = 'STAGE COMPLETE';
+    }
+    this.bannerTitle.textContent = title;
+    this.bannerStats.textContent = `Deaths: ${String(deaths).padStart(
+      2,
+      '0'
+    )} | Shame Ghosts: ${String(ghosts).padStart(2, '0')}`;
+
+    if (this.seasonCompleteBox) {
+      this.seasonCompleteBox.classList.add('hidden');
+      this.seasonCompleteBox.innerHTML = '';
+    }
+    if (this.btnBannerShare) {
+      this.btnBannerShare.classList.remove('hidden');
+      this.btnBannerShare.onclick = (e) => {
+        e.stopPropagation();
+        this.shareRoast();
+      };
+    }
+    if (this.btnBannerReceipt) {
+      this.btnBannerReceipt.classList.remove('hidden');
+      this.btnBannerReceipt.onclick = (e) => {
+        e.stopPropagation();
+        this.openSeasonReceipt(summary);
+      };
+    }
+    if (this.btnBannerReceipt) {
+      this.btnBannerReceipt.classList.add('hidden');
+      this.btnBannerReceipt.onclick = null;
+    }
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.add('hidden');
+    }
+
+    this.btnBannerReplay.textContent = 'Replay Level';
+    this.btnBannerNext.classList.toggle('hidden', !hasNext);
+
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplay === 'function') onReplay();
+    };
+    this.btnBannerNext.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onNext === 'function') onNext();
+    };
+
+    this.clearBanner.classList.remove('hidden');
+  }
+
+  showSeasonComplete({ levels = [], deaths = 0, ghosts = 0, onReplay, onReplayKalesh, onOpenLevels }) {
+    const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = 'SEASON 1 COMPLETE 🎉';
+    }
+    this.bannerTitle.textContent = 'KALESH SEASON 1 CLEARED!';
+    this.bannerStats.textContent = `Final Room Deaths: ${String(deaths).padStart(2, '0')} | Shame Ghosts: ${String(
+      ghosts
+    ).padStart(2, '0')}`;
+
+    if (this.seasonCompleteBox) {
+      this.seasonCompleteBox.innerHTML = `
+        <div><strong>Cleared:</strong> ${summary.clearedCount} / ${summary.totalPlayable} Chambers</div>
+        <div><strong>Career Deaths:</strong> 💀 ${summary.careerDeaths} (${summary.rankTitle})</div>
+        <div><strong>Hardest Trauma:</strong> ${summary.hardestLevelName}</div>
+      `;
+      this.seasonCompleteBox.classList.remove('hidden');
+    }
+
+    if (this.btnBannerShare) {
+      this.btnBannerShare.classList.remove('hidden');
+      this.btnBannerShare.onclick = (e) => {
+        e.stopPropagation();
+        this.shareRoast();
+      };
+    }
+    if (this.btnBannerReceipt) {
+      this.btnBannerReceipt.classList.remove('hidden');
+      this.btnBannerReceipt.onclick = (e) => {
+        e.stopPropagation();
+        this.openSeasonReceipt(summary);
+      };
+    }
+    if (this.btnBannerReceipt) {
+      this.btnBannerReceipt.classList.add('hidden');
+      this.btnBannerReceipt.onclick = null;
+    }
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        if (typeof onOpenLevels === 'function') onOpenLevels();
+        else this.setDrawerOpen(true);
+      };
+    }
+
+    this.btnBannerReplay.textContent = 'Replay Level';
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplay === 'function') onReplay();
+    };
+
+    if (this.btnBannerNext) {
+      this.btnBannerNext.classList.remove('hidden');
+      this.btnBannerNext.textContent = 'REPLAY KALESH';
+      this.btnBannerNext.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this.btnBannerNext.textContent = 'Next Level →';
+        if (typeof onReplayKalesh === 'function') onReplayKalesh();
+      };
+    }
+
+    this.clearBanner.classList.remove('hidden');
+  }
+
+  hideClearBanner() {
+    this.clearBanner.classList.add('hidden');
+    if (this.btnBannerNext) {
+      this.btnBannerNext.textContent = 'Next Level →';
+    }
+  }
+
+  /**
+   * Fourth-wall HUD manipulation API for future troll levels.
+   */
+  setHudMode({ detached = false, flipped = false, hidden = false, narratorText } = {}) {
+    this.topHud.classList.toggle('hud-detached', Boolean(detached));
+    this.topHud.classList.toggle('hud-flipped', Boolean(flipped));
+    this.topHud.classList.toggle('hud-hidden', Boolean(hidden));
+    if (typeof narratorText === 'string') {
+      this.setNarrator(narratorText);
+    }
+  }
+
+  /**
+   * Spawns a fourth-wall HTML popup inside the 16:9 stage overlay.
+   */
+  spawnTrapPopup({ id, xPct = 50, yPct = 50, title, body, buttons = [] }) {
+    this.removeTrap(id);
+
+    const card = document.createElement('div');
+    card.className = 'ui-trap-popup';
+    card.style.left = `${xPct}%`;
+    card.style.top = `${yPct}%`;
+
+    const h = document.createElement('h3');
+    h.className = 'ui-trap-title';
+    h.textContent = title || 'SYSTEM NOTICE';
+    card.appendChild(h);
+
+    if (body) {
+      const p = document.createElement('p');
+      p.className = 'ui-trap-body';
+      p.textContent = body;
+      card.appendChild(p);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'ui-trap-actions';
+
+    for (const btnCfg of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const variantClass = btnCfg.variant ? `ink-btn--${btnCfg.variant}` : '';
+      btn.className = `ink-btn ${variantClass}`.trim();
+      btn.textContent = btnCfg.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        if (typeof btnCfg.onClick === 'function') {
+          btnCfg.onClick({ id, element: card });
+        }
+      });
+      actions.appendChild(btn);
+    }
+
+    card.appendChild(actions);
+    this.trapLayer.appendChild(card);
+    this._activeTraps.set(id, card);
+    return card;
+  }
+
+  mountTrapElement(id, element) {
+    this.removeTrap(id);
+    this.trapLayer.appendChild(element);
+    this._activeTraps.set(id, element);
+    return element;
+  }
+
+  removeTrap(id) {
+    const existing = this._activeTraps.get(id);
+    if (existing) {
+      existing.remove();
+      this._activeTraps.delete(id);
+    }
+  }
+
+  clearTraps() {
+    this.trapLayer.innerHTML = '';
+    this._activeTraps.clear();
+    this._widgetStacks = null;
+    this.clearWidgets('attempt');
+  }
+
+  clearLevelUi() {
+    this.clearTraps();
+    this.clearWidgets();
+    this.hideClueButton();
+    this.hideClueHint();
+    this.hideSkipButton();
+    this.setDeathSharePillVisible(false);
+  }
+
+  // =========================================================
+  // REUSABLE CLUE HUD BUTTON & HINGLISH HINT PILL (1.10)
+  // =========================================================
+  showClueButton({ label = 'CLUE? 🤡', keyHint = 'H', revealed = false, onTrigger } = {}) {
+    if (!this.clueSlotEl) return null;
+    let btn = this.clueSlotEl.querySelector('#btn-clue');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'btn-clue';
+      btn.type = 'button';
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      this.clueSlotEl.prepend(btn);
+    }
+
+    btn.className = `ink-btn ink-btn--clue ${revealed ? 'is-revealed' : ''}`.trim();
+    btn.textContent = keyHint ? `${label} (${keyHint})` : label;
+    btn.title = 'Reveal Hint (H)';
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      this.audio.unlock();
+      btn.blur();
+      if (typeof onTrigger === 'function') onTrigger();
+    };
+
+    this.clueSlotEl.classList.remove('hidden');
+    return btn;
+  }
+
+  hideClueButton() {
+    if (!this.clueSlotEl) return;
+    const btn = this.clueSlotEl.querySelector('#btn-clue');
+    if (btn) btn.remove();
+    if (this.clueSlotEl.children.length === 0) {
+      this.clueSlotEl.classList.add('hidden');
+    }
+  }
+
+  isClueButtonVisible() {
+    return Boolean(
+      this.clueSlotEl &&
+      !this.clueSlotEl.classList.contains('hidden') &&
+      this.clueSlotEl.querySelector('#btn-clue')
+    );
+  }
+
+  showClueHint({ text, badge = 'CLUE', onDismiss } = {}) {
+    if (!this.clueHintEl) return null;
+    this.clueHintEl.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'clue-hint-card';
+
+    const tag = document.createElement('span');
+    tag.className = 'clue-hint-badge';
+    tag.textContent = badge;
+    card.appendChild(tag);
+
+    const msg = document.createElement('span');
+    msg.className = 'clue-hint-text';
+    msg.textContent = text || '';
+    card.appendChild(msg);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'clue-hint-close';
+    closeBtn.textContent = '✕';
+    closeBtn.setAttribute('aria-label', 'Dismiss clue');
+    closeBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.unlock();
+      this.audio.play('click');
+      closeBtn.blur();
+      this.hideClueHint();
+      if (typeof onDismiss === 'function') onDismiss();
+    });
+    card.appendChild(closeBtn);
+
+    this.clueHintEl.appendChild(card);
+    this.clueHintEl.classList.remove('hidden');
+    return card;
+  }
+
+  hideClueHint() {
+    if (!this.clueHintEl) return;
+    this.clueHintEl.innerHTML = '';
+    this.clueHintEl.classList.add('hidden');
+  }
+
+  isClueHintVisible() {
+    return Boolean(
+      this.clueHintEl &&
+      !this.clueHintEl.classList.contains('hidden') &&
+      this.clueHintEl.querySelector('.clue-hint-card')
+    );
+  }
+
+  // =========================================================
+  // REUSABLE PAPER-INK INTERACTIVE WIDGETS (1.5)
+  // =========================================================
+  createButton(cfg) {
+    return this.addWidget('button', cfg);
+  }
+
+  createSlider(cfg) {
+    return this.addWidget('slider', cfg);
+  }
+
+  createToggle(cfg) {
+    return this.addWidget('toggle', cfg);
+  }
+
+  createBar(cfg) {
+    return this.addWidget('bar', cfg);
+  }
+
+  addWidget(type, cfg = {}) {
+    const id = cfg.id || `widget_${type}_${this._widgets.size + 1}`;
+    const scope = cfg.scope === 'level' ? 'level' : 'attempt';
+    this.removeWidget(id);
+
+    const cleanups = [];
+    let controller = null;
+
+    if (type === 'button') {
+      controller = this._buildButtonWidget(id, cfg, cleanups);
+    } else if (type === 'slider') {
+      controller = this._buildSliderWidget(id, cfg, cleanups);
+    } else if (type === 'toggle') {
+      controller = this._buildToggleWidget(id, cfg, cleanups);
+    } else if (type === 'bar') {
+      controller = this._buildBarWidget(id, cfg);
+    } else {
+      throw new Error(`Unsupported widget type: ${type}`);
+    }
+
+    const root = controller.element;
+    this._mountWidgetElement(root, cfg);
+
+    if (cfg.keyAlias && typeof controller.trigger === 'function') {
+      cleanups.push(
+        this._bindKeyAlias(cfg.keyAlias, () => {
+          if (!root.disabled) controller.trigger();
+        })
+      );
+    }
+
+    const record = {
+      id,
+      type,
+      scope,
+      dock: cfg.dock || null,
+      element: root,
+      controller,
+      dispose: () => {
+        for (const fn of cleanups) fn();
+        root.remove();
+        if (this.clueSlotEl && this.clueSlotEl.children.length === 0) {
+          this.clueSlotEl.classList.add('hidden');
+        }
+      },
+    };
+    this._widgets.set(id, record);
+    return controller;
+  }
+
+  removeWidget(id) {
+    const rec = this._widgets.get(id);
+    if (!rec) return;
+    rec.dispose();
+    this._widgets.delete(id);
+  }
+
+  clearWidgets(scope = null) {
+    for (const [id, rec] of [...this._widgets.entries()]) {
+      if (scope && rec.scope !== scope) continue;
+      rec.dispose();
+      this._widgets.delete(id);
+    }
+    if (this._widgetStacks) {
+      for (const [stackKey, container] of [...this._widgetStacks.entries()]) {
+        if (container.children.length === 0) {
+          container.remove();
+          this._widgetStacks.delete(stackKey);
+        }
+      }
+    }
+  }
+
+  _mountWidgetElement(el, cfg) {
+    if (cfg.dock === 'hud' && this.clueSlotEl) {
+      el.classList.add('ui-widget--docked');
+      this.clueSlotEl.appendChild(el);
+      this.clueSlotEl.classList.remove('hidden');
+      return;
+    }
+
+    if (cfg.stack === 'top-right') {
+      if (!this._widgetStacks) this._widgetStacks = new Map();
+      let stackEl = this._widgetStacks.get('top-right');
+      if (!stackEl || !stackEl.isConnected) {
+        stackEl = document.createElement('div');
+        stackEl.className = 'ui-stack-tr';
+        this.trapLayer.appendChild(stackEl);
+        this._widgetStacks.set('top-right', stackEl);
+      }
+      el.classList.add('ui-widget--stacked');
+      if (cfg.slideIn) el.classList.add('ui-widget--slide-in');
+      stackEl.appendChild(el);
+      return;
+    }
+
+    el.classList.add('ui-widget');
+    if (cfg.slideIn) el.classList.add('ui-widget--slide-in');
+    const coords = this._resolveStagePercent(cfg);
+    el.style.left = `${coords.xPct}%`;
+    el.style.top = `${coords.yPct}%`;
+    if (cfg.zIndex != null) {
+      el.style.zIndex = String(cfg.zIndex);
+    }
+    this.trapLayer.appendChild(el);
+  }
+
+  _resolveStagePercent(cfg) {
+    const dockPresets = {
+      'top-left': { xPct: 14, yPct: 12 },
+      'top-right': { xPct: 86, yPct: 12 },
+      'bottom-left': { xPct: 14, yPct: 86 },
+      'bottom-right': { xPct: 86, yPct: 86 },
+    };
+    const preset = dockPresets[cfg.dock] || { xPct: 50, yPct: 50 };
+    const xPct =
+      cfg.xPct != null
+        ? cfg.xPct
+        : cfg.x != null
+          ? (cfg.x / LOGICAL_WIDTH) * 100
+          : preset.xPct;
+    const yPct =
+      cfg.yPct != null
+        ? cfg.yPct
+        : cfg.y != null
+          ? (cfg.y / LOGICAL_HEIGHT) * 100
+          : preset.yPct;
+    return { xPct, yPct };
+  }
+
+  _bindKeyAlias(code, handler) {
+    if (this.input && typeof this.input.registerKeyAlias === 'function') {
+      return this.input.registerKeyAlias(code, handler);
+    }
+    const listener = (e) => {
+      if (!e.repeat && e.code === code) handler(e);
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }
+
+  _buildButtonWidget(id, cfg, cleanups) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const variantClass = cfg.variant ? `ink-btn--${cfg.variant}` : '';
+    btn.className = `ink-btn ui-widget--button ${variantClass}`.trim();
+    const aliasText = cfg.keyHint ? ` (${cfg.keyHint})` : '';
+    btn.textContent = `${cfg.label || 'PRESS'}${aliasText}`;
+    if (cfg.title) btn.title = cfg.title;
+    if (cfg.disabled) btn.disabled = true;
+
+    const trigger = () => {
+      if (btn.disabled) return;
+      this.audio.unlock();
+      if (cfg.silent !== true) this.audio.play(cfg.sound || 'click');
+      btn.blur();
+      const cb = cfg.onTrigger || cfg.onClick;
+      if (typeof cb === 'function') cb({ id, element: btn });
+    };
+
+    const onMouseDown = (e) => e.preventDefault();
+    const onClick = (e) => {
+      e.stopPropagation();
+      trigger();
+    };
+    btn.addEventListener('mousedown', onMouseDown);
+    btn.addEventListener('click', onClick);
+    cleanups.push(() => {
+      btn.removeEventListener('mousedown', onMouseDown);
+      btn.removeEventListener('click', onClick);
+    });
+
+    return {
+      id,
+      type: 'button',
+      element: btn,
+      trigger,
+      setLabel: (text) => {
+        btn.textContent = text;
+      },
+      setDisabled: (disabled) => {
+        btn.disabled = Boolean(disabled);
+      },
+      remove: () => this.removeWidget(id),
+    };
+  }
+
+  _buildSliderWidget(id, cfg, cleanups) {
+    const min = cfg.min ?? 0;
+    const max = cfg.max ?? 100;
+    const step = cfg.step ?? 1;
+    let value = Math.max(min, Math.min(max, cfg.value ?? min));
+
+    const panel = document.createElement('div');
+    panel.className = 'ui-widget-panel ui-widget--slider';
+    if (cfg.widthPx != null) {
+      panel.style.width = `${cfg.widthPx}px`;
+    }
+
+    const header = document.createElement('div');
+    header.className = 'ui-widget-header';
+    const titleWrap = document.createElement('span');
+    titleWrap.className = 'ui-widget-title-wrap';
+    const waveBadgeEl = document.createElement('span');
+    waveBadgeEl.className = 'ui-slider-wave-badge hidden';
+    const labelEl = document.createElement('span');
+    labelEl.className = 'ui-widget-label';
+    labelEl.textContent = cfg.label || 'SLIDER';
+    titleWrap.append(waveBadgeEl, labelEl);
+    const readoutEl = document.createElement('span');
+    readoutEl.className = 'ui-widget-readout';
+    header.append(titleWrap, readoutEl);
+    if (cfg.showValue === false) readoutEl.classList.add('hidden');
+
+    const track = document.createElement('div');
+    track.className = 'ui-slider-track';
+    track.setAttribute('role', 'slider');
+    track.setAttribute('aria-valuemin', String(min));
+    track.setAttribute('aria-valuemax', String(max));
+
+    let safeZoneEl = null;
+    let safeTickEl = null;
+    if (cfg.safeZone && typeof cfg.safeZone.min === 'number' && typeof cfg.safeZone.max === 'number') {
+      const span = Math.max(0.0001, max - min);
+      const leftPct = Math.max(0, Math.min(100, ((cfg.safeZone.min - min) / span) * 100));
+      const rightPct = Math.max(leftPct, Math.min(100, ((cfg.safeZone.max - min) / span) * 100));
+      safeZoneEl = document.createElement('div');
+      safeZoneEl.className = 'ui-slider-safezone';
+      safeZoneEl.style.left = `${leftPct}%`;
+      safeZoneEl.style.width = `${Math.max(4, rightPct - leftPct)}%`;
+
+      safeTickEl = document.createElement('span');
+      safeTickEl.className = 'ui-slider-safe-tick hidden';
+      safeTickEl.textContent = cfg.safeZone.tickLabel || 'SAFE';
+      safeZoneEl.appendChild(safeTickEl);
+
+      track.appendChild(safeZoneEl);
+    }
+
+    const fill = document.createElement('div');
+    fill.className = 'ui-slider-fill';
+    const thumb = document.createElement('div');
+    thumb.className = 'ui-slider-thumb';
+    track.append(fill, thumb);
+    panel.append(header, track);
+
+    let disabled = Boolean(cfg.disabled);
+
+    const syncVisual = () => {
+      const span = Math.max(0.0001, max - min);
+      const pct = Math.max(0, Math.min(100, ((value - min) / span) * 100));
+      fill.style.width = `${pct}%`;
+      thumb.style.left = `${pct}%`;
+      readoutEl.textContent = cfg.formatValue ? cfg.formatValue(value) : String(value);
+      track.setAttribute('aria-valuenow', String(value));
+      if (cfg.safeZone) {
+        const isSafe = value >= cfg.safeZone.min && value <= cfg.safeZone.max;
+        panel.classList.toggle('is-safe', isSafe);
+      }
+    };
+
+    const setValue = (next, silent = false) => {
+      const snapped = step > 0 ? min + Math.round((next - min) / step) * step : next;
+      const clamped = Math.max(min, Math.min(max, Number(snapped.toFixed(4))));
+      if (clamped === value) return;
+      value = clamped;
+      syncVisual();
+      if (!silent && typeof cfg.onInput === 'function') cfg.onInput(value);
+    };
+
+    const updateFromClientX = (clientX) => {
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      setValue(min + ratio * (max - min), false);
+    };
+
+    let dragging = false;
+    const onPointerDown = (e) => {
+      if (disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.audio.unlock();
+      dragging = true;
+      track.setPointerCapture?.(e.pointerId);
+      updateFromClientX(e.clientX);
+    };
+    const onPointerMove = (e) => {
+      if (!dragging || disabled) return;
+      updateFromClientX(e.clientX);
+    };
+    const onPointerUp = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      track.releasePointerCapture?.(e.pointerId);
+      if (typeof cfg.onChange === 'function') cfg.onChange(value);
+    };
+
+    track.addEventListener('pointerdown', onPointerDown);
+    track.addEventListener('pointermove', onPointerMove);
+    track.addEventListener('pointerup', onPointerUp);
+    track.addEventListener('pointercancel', onPointerUp);
+    cleanups.push(() => {
+      track.removeEventListener('pointerdown', onPointerDown);
+      track.removeEventListener('pointermove', onPointerMove);
+      track.removeEventListener('pointerup', onPointerUp);
+      track.removeEventListener('pointercancel', onPointerUp);
+    });
+
+    syncVisual();
+
+    return {
+      id,
+      type: 'slider',
+      element: panel,
+      getValue: () => value,
+      setValue: (v, silent = false) => setValue(v, silent),
+      trigger: () => {
+        if (disabled) return;
+        const delta = Math.max(step, (max - min) * 0.25);
+        const wrapped = value + delta > max ? min : value + delta;
+        setValue(wrapped, false);
+        if (typeof cfg.onChange === 'function') cfg.onChange(value);
+      },
+      setLabel: (text) => {
+        labelEl.textContent = text;
+      },
+      setBadgeHtml: (html) => {
+        if (!html) {
+          waveBadgeEl.innerHTML = '';
+          waveBadgeEl.classList.add('hidden');
+        } else {
+          waveBadgeEl.innerHTML = html;
+          waveBadgeEl.classList.remove('hidden');
+        }
+      },
+      setSafeHint: (hinted) => {
+        if (safeZoneEl) safeZoneEl.classList.toggle('is-hinted', Boolean(hinted));
+      },
+      setSafeTickVisible: (visible) => {
+        if (safeTickEl) {
+          safeTickEl.classList.toggle('hidden', !visible);
+          track.classList.toggle('has-safe-tick', Boolean(visible));
+        }
+      },
+      setDisabled: (b) => {
+        disabled = Boolean(b);
+      },
+      remove: () => this.removeWidget(id),
+    };
+  }
+
+  _buildToggleWidget(id, cfg, cleanups) {
+    let checked = Boolean(cfg.value);
+    const onLabel = cfg.onLabel || 'ON';
+    const offLabel = cfg.offLabel || 'OFF';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-toggle-btn ui-widget--toggle';
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'ui-widget-label';
+    labelEl.textContent = cfg.label || 'TOGGLE';
+
+    const pill = document.createElement('span');
+    pill.className = 'ui-toggle-pill';
+    btn.append(labelEl, pill);
+
+    const sync = () => {
+      btn.setAttribute('aria-pressed', String(checked));
+      pill.textContent = checked ? onLabel : offLabel;
+    };
+
+    const setValue = (val, silent = false) => {
+      checked = Boolean(val);
+      sync();
+      if (!silent) {
+        const cb = cfg.onChange || cfg.onToggle;
+        if (typeof cb === 'function') cb(checked, { id, element: btn });
+      }
+    };
+
+    const trigger = () => {
+      if (btn.disabled) return;
+      this.audio.unlock();
+      this.audio.play(cfg.sound || 'click');
+      btn.blur();
+      setValue(!checked, false);
+    };
+
+    const onMouseDown = (e) => e.preventDefault();
+    const onClick = (e) => {
+      e.stopPropagation();
+      trigger();
+    };
+    btn.addEventListener('mousedown', onMouseDown);
+    btn.addEventListener('click', onClick);
+    cleanups.push(() => {
+      btn.removeEventListener('mousedown', onMouseDown);
+      btn.removeEventListener('click', onClick);
+    });
+
+    if (cfg.disabled) btn.disabled = true;
+    sync();
+
+    return {
+      id,
+      type: 'toggle',
+      element: btn,
+      getValue: () => checked,
+      setValue,
+      trigger,
+      setLabel: (text) => {
+        labelEl.textContent = text;
+      },
+      setDisabled: (b) => {
+        btn.disabled = Boolean(b);
+      },
+      remove: () => this.removeWidget(id),
+    };
+  }
+
+  _buildBarWidget(id, cfg) {
+    const min = cfg.min ?? 0;
+    let max = cfg.max ?? 100;
+    let value = Math.max(min, Math.min(max, cfg.value ?? 0));
+
+    const panel = document.createElement('div');
+    panel.className = 'ui-widget-panel ui-widget--bar';
+    if (cfg.widthPx != null) {
+      panel.style.width = `${cfg.widthPx}px`;
+    }
+    if (cfg.hidden) {
+      panel.classList.add('hidden');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'ui-widget-header';
+    const titleWrap = document.createElement('span');
+    titleWrap.className = 'ui-widget-title-wrap';
+    if (cfg.iconSvg) {
+      const iconEl = document.createElement('span');
+      iconEl.className = 'ui-widget-icon';
+      iconEl.innerHTML = cfg.iconSvg;
+      titleWrap.appendChild(iconEl);
+    }
+    const labelEl = document.createElement('span');
+    labelEl.className = 'ui-widget-label';
+    labelEl.textContent = cfg.label || 'METER';
+    titleWrap.appendChild(labelEl);
+
+    const readoutEl = document.createElement('span');
+    readoutEl.className = 'ui-widget-readout';
+    header.append(titleWrap, readoutEl);
+    if (cfg.showValue === false) readoutEl.classList.add('hidden');
+
+    const track = document.createElement('div');
+    track.className = 'ui-bar-track';
+    const fill = document.createElement('div');
+    const variantClass = cfg.variant ? `ui-bar-fill--${cfg.variant}` : '';
+    fill.className = `ui-bar-fill ${variantClass}`.trim();
+    track.appendChild(fill);
+    panel.append(header, track);
+
+    const sync = () => {
+      const span = Math.max(0.0001, max - min);
+      const pct = Math.max(0, Math.min(100, ((value - min) / span) * 100));
+      fill.style.width = `${pct}%`;
+      readoutEl.textContent = cfg.formatValue
+        ? cfg.formatValue(value, max)
+        : `${Math.round(pct)}%`;
+    };
+    sync();
+
+    return {
+      id,
+      type: 'bar',
+      element: panel,
+      getValue: () => value,
+      setValue: (v, labelText = null) => {
+        value = Math.max(min, Math.min(max, Number(v) || 0));
+        if (typeof labelText === 'string') labelEl.textContent = labelText;
+        sync();
+      },
+      setMax: (m) => {
+        max = Math.max(min + 0.0001, Number(m) || 100);
+        sync();
+      },
+      setLabel: (text) => {
+        labelEl.textContent = text;
+      },
+      setVisible: (visible) => {
+        panel.classList.toggle('hidden', !visible);
+      },
+      setDangerShake: (active) => {
+        panel.classList.toggle('ui-widget--danger-shake', Boolean(active));
+      },
+      remove: () => this.removeWidget(id),
+    };
+  }
+
+  /**
+   * Generates a 420x620 Paper-Ink Dhaba thermal receipt PNG data URL strictly on demand.
+   */
+  generateReceiptDataUrl(summaryInput = null) {
+    const summary = summaryInput || summarizeProgress(this._levelsCache, this._activeIndexCache);
+    const W = 420;
+    const H = 620;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d');
+
+    const INK = '#1E1D1A';
+    const PAPER = '#FFFDF8';
+    const CREAM = '#F2EEE4';
+    const RED = '#F04E36';
+    const AMBER = '#F2A33A';
+
+    g.fillStyle = CREAM;
+    g.fillRect(0, 0, W, H);
+
+    // Thermal slip card with serrated top & bottom edges
+    const margin = 18;
+    const topY = 22;
+    const botY = H - 22;
+    const cardW = W - margin * 2;
+    g.fillStyle = PAPER;
+    g.beginPath();
+    g.moveTo(margin, topY);
+    for (let x = margin; x < margin + cardW; x += 14) {
+      g.lineTo(x + 7, topY - 8);
+      g.lineTo(Math.min(margin + cardW, x + 14), topY);
+    }
+    g.lineTo(margin + cardW, botY);
+    for (let x = margin + cardW; x > margin; x -= 14) {
+      g.lineTo(x - 7, botY + 8);
+      g.lineTo(Math.max(margin, x - 14), botY);
+    }
+    g.closePath();
+    g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.stroke();
+
+    // Header band
+    g.fillStyle = INK;
+    g.fillRect(margin + 12, topY + 14, cardW - 24, 52);
+    g.fillStyle = AMBER;
+    g.font = '800 22px "Space Grotesk", sans-serif';
+    g.textAlign = 'center';
+    g.fillText('KALESH DHABA // RECEIPT', W * 0.5, topY + 38);
+    g.fillStyle = PAPER;
+    g.font = '700 10px "JetBrains Mono", monospace';
+    g.fillText('SEASON 1 EMOTIONAL DAMAGE TAX INVOICE', W * 0.5, topY + 56);
+
+    const drawDash = (y) => {
+      g.save();
+      g.strokeStyle = INK;
+      g.lineWidth = 1.5;
+      g.setLineDash([5, 4]);
+      g.beginPath();
+      g.moveTo(margin + 16, y);
+      g.lineTo(W - margin - 16, y);
+      g.stroke();
+      g.restore();
+    };
+
+    const drawRow = (label, value, y, highlight = false) => {
+      g.textAlign = 'left';
+      g.fillStyle = '#5C584F';
+      g.font = '700 12px "JetBrains Mono", monospace';
+      g.fillText(label, margin + 18, y);
+
+      g.textAlign = 'right';
+      g.fillStyle = highlight ? RED : INK;
+      g.font = '800 13px "JetBrains Mono", monospace';
+      g.fillText(String(value).slice(0, 26), W - margin - 18, y);
+    };
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+
+    drawDash(topY + 80);
+    drawRow('DATE / TIME', dateStr, topY + 106);
+    drawRow('ROAST RANK', summary.rankTitle || 'FRESH BAKRA', topY + 140, true);
+    drawRow(
+      'CHAMBERS',
+      `${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT}`,
+      topY + 174
+    );
+    drawRow('TOTAL DEATHS', `${summary.careerDeaths}`, topY + 208, true);
+    drawRow('MOST HUMILIATING', summary.hardestLevelName || 'Free Trial Ended', topY + 242);
+    drawRow('CLUES USED', `${summary.cluesUsed || 0}`, topY + 276);
+    drawRow('SELF-RESPECT', '0.00%', topY + 310);
+
+    drawDash(topY + 332);
+
+    g.textAlign = 'left';
+    g.fillStyle = INK;
+    g.font = '800 15px "JetBrains Mono", monospace';
+    g.fillText('TOTAL AMOUNT DUE', margin + 18, topY + 362);
+    g.textAlign = 'right';
+    g.fillText('Rs. 0.00', W - margin - 18, topY + 362);
+
+    // Rotated PAID IN EMOTIONAL DAMAGE rubber stamp
+    g.save();
+    g.translate(W * 0.5, topY + 422);
+    g.rotate(-0.08);
+    g.fillStyle = 'rgba(240, 78, 54, 0.1)';
+    g.strokeStyle = RED;
+    g.lineWidth = 3.5;
+    g.fillRect(-156, -24, 312, 48);
+    g.strokeRect(-156, -24, 312, 48);
+    g.fillStyle = RED;
+    g.font = '800 15px "JetBrains Mono", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('PAID IN EMOTIONAL DAMAGE', 0, 1);
+    g.restore();
+
+    drawDash(topY + 474);
+
+    // Deterministic barcode aesthetic
+    const barcodeWidths = [3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 2, 1, 2, 3, 1, 2, 4, 1, 3, 2, 1, 2, 3];
+    let bx = margin + 44;
+    g.fillStyle = INK;
+    barcodeWidths.forEach((bw, idx) => {
+      if (idx % 2 === 0) {
+        g.fillRect(bx, topY + 490, bw * 4, 36);
+      }
+      bx += bw * 4 + 3;
+    });
+
+    g.textAlign = 'center';
+    g.fillStyle = '#5C584F';
+    g.font = '700 10px "JetBrains Mono", monospace';
+    g.fillText('THANK YOU // DOSTON KO BHI FASA!', W * 0.5, topY + 548);
+
+    return canvas.toDataURL('image/png');
+  }
+
+  openSeasonReceipt(summaryInput = null) {
+    this.audio.unlock();
+    const dataUrl = this.generateReceiptDataUrl(summaryInput);
+    if (this.receiptPreviewImg) {
+      this.receiptPreviewImg.src = dataUrl;
+    }
+    if (this.btnDownloadReceiptLink) {
+      this.btnDownloadReceiptLink.href = dataUrl;
+    }
+    try {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'kalesh-season1-receipt.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      // Fallback: modal download link remains clickable directly
+    }
+    this.audio.play('whatsapp_ping');
+    this.setReceiptOpen(true);
+    this.showToast('RECEIPT READY! 🧾', 2600);
+    return dataUrl;
+  }
+}

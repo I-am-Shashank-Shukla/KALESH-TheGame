@@ -1,0 +1,10 @@
+{
+  "siteName": "KALESH",
+  "title": "KALESH — Free Indian Rage-Bait Platformer",
+  "baseUrl": "https://kalesh.example.com",
+  "canonicalUrl": "https://kalesh.example.com/",
+  "ogImageUrl": "https://kalesh.example.com/assets/images/og-kalesh.png",
+  "sitemapUrl": "https://kalesh.example.com/sitemap.xml",
+  "contactEmail": "hello@kalesh.example.com",
+  "builtLevelCount": 15
+}

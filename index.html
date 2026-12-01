@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+  />
+  <title>KALESH — Free Indian Rage-Bait Platformer</title>
+  <meta
+    name="description"
+    content="Play KALESH free in your browser — 15 handcrafted Indian Paper-Ink rage-bait chambers built to test your trust issues on desktop and mobile."
+  />
+  <meta name="theme-color" content="#F2EEE4" />
+
+  <!-- Relative App Icons & Web App Manifest (Safe on Cloudflare Pages, GitHub Pages & itch.io) -->
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/images/icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/images/icon-180.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Social Share / OpenGraph / SEO (Absolute URLs synced with site.config.json) -->
+  <link rel="canonical" href="https://kalesh.example.com/" />
+  <meta property="og:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <meta
+    property="og:description"
+    content="15 handcrafted Paper-Ink puzzle traps. Trust nobody, beat Sharma Ji, and collect your emotional damage receipt."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_IN" />
+  <meta property="og:url" content="https://kalesh.example.com/" />
+  <meta property="og:image" content="https://kalesh.example.com/assets/images/og-kalesh.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <meta
+    name="twitter:description"
+    content="15 handcrafted Paper-Ink puzzle traps. Free to play in desktop and mobile browsers."
+  />
+  <meta name="twitter:image" content="https://kalesh.example.com/assets/images/og-kalesh.png" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "KALESH",
+      "description": "Free 15-chamber Indian Paper-Ink rage-bait puzzle platformer playable in desktop and mobile browsers.",
+      "url": "https://kalesh.example.com/",
+      "image": "https://kalesh.example.com/assets/images/og-kalesh.png",
+      "genre": ["Puzzle", "Platformer"],
+      "playMode": "SinglePlayer",
+      "applicationCategory": "Game",
+      "operatingSystem": "Web Browser",
+      "inLanguage": "en-IN",
+      "isAccessibleForFree": true,
+      "numberOfPlayers": 1
+    }
+  </script>
+
+  <link rel="stylesheet" href="css/fonts.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/vendor/confetti.browser.min.js" defer></script>
+</head>
+<body>
+  <div id="stage" class="app-shell">
+    <!-- Top Neobrutalist HUD -->
+    <header id="top-hud" class="hud-bar" role="banner">
+      <div class="hud-left">
+        <button
+          id="btn-home"
+          class="ink-btn ink-btn--icon hud-home-btn"
+          type="button"
+          title="Main Menu"
+          aria-label="Main Menu"
+        >
+          🏠
+        </button>
+        <button
+          id="hud-brand-home"
+          class="hud-brand-badge"
+          type="button"
+          title="KALESH — Back to Main Menu"
+        >
+          KALESH
+        </button>
+        <button
+          id="btn-level-select"
+          class="ink-btn ink-btn--yellow"
+          type="button"
+          aria-expanded="false"
+          aria-controls="level-drawer"
+          title="Open 3-Page Level Select"
+        >
+          <span id="hud-level-code">LVL 01</span>
+          <span class="caret" aria-hidden="true">▾</span>
+        </button>
+      </div>
+
+      <div id="hud-narrator-box" class="narrator-box" aria-live="polite">
+        <span class="narrator-tag">NARRATOR:</span>
+        <span id="hud-narrator-text">Calibration room. Try not to embarrass yourself.</span>
+      </div>
+
+      <div class="hud-right">
+        <div id="hud-clue-slot" class="hud-clue-slot hidden"></div>
+        <div id="hud-death-pill" class="death-pill" title="Deaths in current level">
+          <span class="death-label">DEATHS:</span>
+          <span class="death-skull" aria-hidden="true">💀</span>
+          <span id="hud-death-count">00</span>
+        </div>
+        <div id="hud-bp-pill" class="bp-pill bp-normal" title="Live Blood Pressure Monitor" aria-live="polite">
+          <span class="bp-ekg" aria-hidden="true">〰️</span>
+          <span id="hud-bp-text">120/80 NORMAL</span>
+        </div>
+        <button
+          id="btn-restart"
+          class="ink-btn ink-btn--icon"
+          type="button"
+          title="Restart Level (R)"
+          aria-label="Restart Level"
+        >
+          ↺
+        </button>
+        <button
+          id="btn-mute"
+          class="ink-btn ink-btn--icon"
+          type="button"
+          title="Toggle Audio (M)"
+          aria-label="Toggle Mute"
+          aria-pressed="false"
+        >
+          🔊
+        </button>
+        <button
+          id="btn-settings"
+          class="ink-btn ink-btn--icon"
+          type="button"
+          title="Settings"
+          aria-label="Open Settings"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+        >
+          ⚙️
+        </button>
+        <button
+          id="btn-roast-pill"
+          class="ink-btn ink-btn--icon hud-roast-btn"
+          type="button"
+          title="Roast Rank & Challenge Friend"
+          aria-label="Roast Rank and Challenge Friend"
+          aria-expanded="false"
+        >
+          🤡
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact HUD Roast Rank & Share Popover -->
+    <div id="roast-popover" class="roast-popover hidden" role="dialog" aria-label="Player Roast Rank">
+      <div class="roast-popover-head">
+        <span class="roast-popover-tag">CAREER RECORD</span>
+        <button id="btn-close-roast" class="ink-btn ink-btn--icon roast-close-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="roast-popover-rank">
+        <span class="rank-skull-pill">💀 <strong id="popover-career-deaths">0</strong></span>
+        <span id="popover-rank-title" class="rank-title-chip">FRESH BAKRA</span>
+      </div>
+      <button id="btn-popover-share" class="ink-btn ink-btn--yellow roast-popover-share" type="button">
+        📲 CHALLENGE A FRIEND
+      </button>
+      <button id="btn-popover-levels" class="ink-btn roast-popover-levels" type="button">
+        🗺 3 SEASONS LEVEL SELECT
+      </button>
+    </div>
+
+    <!-- 3-Page Tabbed & Swipeable Level Select ("3 SEASONS OF KALESH") -->
+    <aside id="level-drawer" class="level-drawer hidden" role="dialog" aria-modal="true" aria-label="3 Seasons of KALESH Level Select">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <span class="drawer-eyebrow">3 SEASONS OF KALESH</span>
+          <h2>SELECT YOUR TRAUMA</h2>
+        </div>
+        <div class="drawer-header-actions">
+          <button id="btn-drawer-share" class="ink-btn ink-btn--yellow drawer-share-btn" type="button">
+            📲 CHALLENGE A FRIEND
+          </button>
+          <button id="btn-close-drawer" class="ink-btn ink-btn--icon" type="button" aria-label="Close Level Select">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="level-tabs" role="tablist" aria-label="Seasons">
+        <button
+          id="tab-page-1"
+          class="ink-btn level-tab-btn is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-page="1"
+        >
+          <span>PAGE 1</span>
+          <small id="tab-page-1-meta" class="tab-meta">0 / --</small>
+        </button>
+        <button
+          id="tab-page-2"
+          class="ink-btn level-tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-page="2"
+        >
+          <span>PAGE 2 🔒</span>
+          <small class="tab-meta">16–30</small>
+        </button>
+        <button
+          id="tab-page-3"
+          class="ink-btn level-tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-page="3"
+        >
+          <span>PAGE 3 🔒</span>
+          <small class="tab-meta">31–45</small>
+        </button>
+      </div>
+
+      <div id="level-pages-viewport" class="level-pages-viewport">
+        <!-- PAGE 1: SEASON 1 -->
+        <section id="level-page-1" class="level-page" data-page="1">
+          <div class="season-banner season-banner--live">
+            <div>
+              <h3>SEASON 1: BHAROSA MAT KAR</h3>
+              <p>Simple sequential traps. Zero mercy.</p>
+            </div>
+            <span id="season1-status-pill" class="season-pill season-pill--live">PLAYABLE NOW</span>
+          </div>
+          <div id="level-list" class="level-list"></div>
+        </section>
+
+        <!-- PAGE 2: SEASON 2 COMING SOON -->
+        <section id="level-page-2" class="level-page hidden" data-page="2">
+          <div class="season-banner season-banner--soon">
+            <div>
+              <h3>SEASON 2: AI TERA BAAP</h3>
+              <p>Adaptive traps that read your playstyle + random live chaos events every attempt.</p>
+            </div>
+            <span class="season-pill season-pill--vermilion">LVL 16–30</span>
+          </div>
+          <div class="season-stage-wrap">
+            <div class="slanted-stamp slanted-stamp--vermilion">
+              COMING SOON — RAGE LOADING...
+            </div>
+            <div id="level-list-s2" class="level-list level-list--teaser"></div>
+          </div>
+          <div class="season-footer-bar">
+            <button id="btn-notify-s2" class="ink-btn ink-btn--amber notify-btn" type="button">
+              🔔 NOTIFY ME
+            </button>
+          </div>
+        </section>
+
+        <!-- PAGE 3: SEASON 3 COMING SOON -->
+        <section id="level-page-3" class="level-page hidden" data-page="3">
+          <div class="season-banner season-banner--boss">
+            <div>
+              <h3>SEASON 3: IQ TEST (FINAL BOSS)</h3>
+              <p>Maximum difficulty. Maximum roasting. Pure intelligence traps.</p>
+            </div>
+            <span class="season-pill season-pill--dark">LVL 31–45</span>
+          </div>
+          <div class="season-stage-wrap">
+            <div class="slanted-stamp slanted-stamp--dark">
+              COMING SOON — EXTRA PHONE LEKE AANA
+            </div>
+            <div id="level-list-s3" class="level-list level-list--teaser level-list--dark"></div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 16:9 Game Stage -->
+    <main id="stage-area">
+      <div id="stage-wrapper">
+        <canvas id="game-canvas" width="960" height="540"></canvas>
+
+        <!-- Fourth-Wall UI Trap Overlay (16:9 aligned) -->
+        <div id="ui-trap-layer" aria-live="polite"></div>
+
+        <!-- Non-blocking Hinglish Clue Pill -->
+        <div id="clue-hint-pill" class="clue-hint-pill hidden" role="status" aria-live="polite"></div>
+
+        <!-- Shame Replay Badge -->
+        <div id="shame-badge" class="shame-badge hidden" aria-live="polite">
+          SHAME REPLAY
+        </div>
+
+        <!-- Death #10+ Viral Share Pill -->
+        <button
+          id="death-share-pill"
+          class="ink-btn ink-btn--yellow death-share-pill hidden"
+          type="button"
+          aria-label="Challenge a friend after 10 deaths"
+        >
+          Apne dost ko bhi fasao 🤡 📲
+        </button>
+
+        <!-- Death #12+ Fake ₹50 Skip Trap -->
+        <button
+          id="btn-fake-skip"
+          class="ink-btn ink-btn--amber fake-skip-pill hidden"
+          type="button"
+          aria-label="Pay 50 rupees to skip level"
+        >
+          SKIP LEVEL (₹50)
+        </button>
+
+        <!-- Tactile SKIP Button for Long Memes / Shame Replay / Clear -->
+        <button id="btn-skip-meme" class="ink-btn ink-btn--yellow skip-meme-btn hidden" type="button" aria-label="Skip active clip">
+          <span>SKIP ⏭</span>
+          <span id="skip-key-tag" class="skip-key-tag">SPACE</span>
+        </button>
+
+        <!-- Level Clear / Season 1 Complete Banner -->
+        <div id="clear-banner" class="stage-banner hidden" role="dialog" aria-modal="false">
+          <div id="banner-card" class="banner-card">
+            <span id="banner-eyebrow" class="banner-eyebrow">STAGE COMPLETE</span>
+            <h2 id="banner-title">Sandbox Cleared — Ready for Real Levels</h2>
+            <p id="banner-stats" class="banner-stats">Deaths: 00 | Shame Ghosts: 00</p>
+            <div id="season-complete-box" class="season-complete-box hidden"></div>
+            <div class="banner-actions">
+              <button id="btn-banner-share" class="ink-btn ink-btn--amber hidden" type="button">
+                📲 CHALLENGE A FRIEND
+              </button>
+              <button id="btn-banner-receipt" class="ink-btn ink-btn--white hidden" type="button">
+                🧾 SAVE RECEIPT (PNG)
+              </button>
+              <button id="btn-banner-levels" class="ink-btn hidden" type="button">
+                🗺 LEVELS
+              </button>
+              <button id="btn-banner-replay" class="ink-btn ink-btn--yellow" type="button">
+                Replay Level
+              </button>
+              <button id="btn-banner-next" class="ink-btn ink-btn--emerald" type="button">
+                Next Level →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Portrait Rotate Hint Pill -->
+    <div id="rotate-hint-pill" class="rotate-hint-pill hidden" role="note">
+      <span>📱 Rotate for bigger view</span>
+      <button id="btn-dismiss-rotate-hint" class="rotate-hint-close" type="button" aria-label="Dismiss rotate hint">
+        ✕
+      </button>
+    </div>
+
+    <!-- Desktop Controls Hint -->
+    <footer id="controls-hint" class="controls-hint">
+      <span><strong>MOVE:</strong> A/D or ←/→</span>
+      <span><strong>JUMP:</strong> W / ↑ / SPACE (hold for high arc)</span>
+      <span><strong>RESET:</strong> R</span>
+      <span><strong>MUTE:</strong> M</span>
+      <span><strong>DEBUG:</strong> F3</span>
+    </footer>
+
+    <!-- Responsive Mobile Touch Controls -->
+    <nav id="touch-controls" class="touch-controls" aria-label="Touch Controls">
+      <div id="touch-dpad" class="touch-group-left">
+        <button id="btn-left" class="touch-btn touch-btn--dir" type="button" aria-label="Move Left">◀</button>
+        <button id="btn-right" class="touch-btn touch-btn--dir" type="button" aria-label="Move Right">▶</button>
+      </div>
+      <div class="touch-group-right">
+        <button id="btn-jump" class="touch-btn touch-btn--jump" type="button" aria-label="Jump">JUMP</button>
+      </div>
+    </nav>
+
+    <!-- KALESH Tactile Paper-Ink Editorial Main Menu -->
+    <section id="title-screen" class="title-screen main-menu-screen" role="dialog" aria-modal="true" aria-label="KALESH Main Menu">
+      <div class="menu-top-strip">
+        <span class="menu-issue-stamp">EDITORIAL // VOL. 01</span>
+        <div class="menu-rank-cluster">
+          <div id="menu-rank-badge" class="menu-rank-badge" title="Live Career Roast Rank">
+            <span class="rank-deaths-count">💀 <strong id="menu-career-deaths">0</strong></span>
+            <span id="menu-rank-title" class="rank-title-text">FRESH BAKRA</span>
+          </div>
+          <button
+            id="btn-menu-mute"
+            class="ink-btn ink-btn--icon menu-mini-btn"
+            type="button"
+            title="Toggle Audio"
+            aria-label="Toggle Mute"
+          >
+            🔊
+          </button>
+          <button
+            id="btn-menu-settings"
+            class="ink-btn ink-btn--icon menu-mini-btn"
+            type="button"
+            title="Settings"
+            aria-label="Open Settings"
+          >
+            ⚙️
+          </button>
+          <button
+            id="btn-menu-reset"
+            class="ink-btn ink-btn--icon menu-mini-btn menu-reset-btn"
+            type="button"
+            title="Reset Saved Progress (Tap twice)"
+            aria-label="Reset Save"
+          >
+            ↺
+          </button>
+        </div>
+      </div>
+
+      <div id="main-menu-card" class="title-card main-menu-card">
+        <div class="hero-masthead">
+          <!-- Animated Peeking Paper-Ink Blue Hero -->
+          <div class="peeking-hero-wrap" aria-hidden="true">
+            <svg class="peeking-hero-svg" viewBox="0 0 88 48" width="88" height="48">
+              <!-- Body peeking over the KALESH block -->
+              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3.5" />
+              <!-- Angry-cute brow creases -->
+              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#1E1D1A" stroke-width="2.5" stroke-linecap="round" />
+              <!-- Eyes container (animated blink / glance in CSS) -->
+              <g class="peeking-eyes">
+                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
+                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
+                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#1E1D1A" />
+                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#1E1D1A" />
+              </g>
+              <!-- Nervous smirk -->
+              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#1E1D1A" stroke-width="2.4" stroke-linecap="round" />
+              <!-- Left & Right ink hands gripping top of letters -->
+              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
+              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
+            </svg>
+          </div>
+          <h1 class="title-logo">KALESH</h1>
+        </div>
+
+        <div class="menu-ticker-box" aria-live="polite">
+          <p id="menu-ticker-text" class="menu-ticker-text">100% Honest Game. Promise.</p>
+        </div>
+
+        <div class="menu-primary-actions">
+          <button id="btn-start-game" class="ink-btn ink-btn--amber title-cta" type="button">
+            ▶ PLAY
+          </button>
+          <div class="menu-secondary-row">
+            <button id="btn-menu-levels" class="ink-btn ink-btn--white menu-sec-btn" type="button">
+              🗺 LEVELS
+            </button>
+            <button id="btn-menu-share" class="ink-btn ink-btn--vermilion menu-sec-btn" type="button">
+              📲 SEND TO A VICTIM
+            </button>
+          </div>
+        </div>
+
+        <div class="menu-troll-footer">
+          <button
+            id="btn-easy-mode"
+            class="easy-mode-switch"
+            type="button"
+            aria-pressed="false"
+            title="Toggle Easy Mode"
+          >
+            <span id="easy-mode-label" class="easy-mode-label">EASY MODE</span>
+            <span class="easy-mode-track">
+              <span class="easy-mode-thumb">OFF</span>
+            </span>
+          </button>
+
+          <button id="btn-report-bug" class="report-bug-link" type="button">
+            REPORT BUG
+          </button>
+        </div>
+      </div>
+
+      <p class="menu-bottom-note">Trust Nobody // Press SPACE or Tap ▶ to begin suffering</p>
+
+      <details id="about-kalesh-faq" class="menu-faq-details">
+        <summary class="menu-faq-summary">About KALESH / Controls / FAQ</summary>
+        <div class="menu-faq-body">
+          <p>
+            <strong>About:</strong> KALESH is a 15-chamber Indian Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.
+          </p>
+          <p>
+            <strong>Controls:</strong> Move with <code>A/D</code> or <code>←/→</code> (or Left/Right touch buttons), hold <code>W / ↑ / SPACE / JUMP</code> for higher arcs, <code>R</code> to restart, <code>M</code> to mute, and <code>H</code> for clues after 3 deaths.
+          </p>
+          <p>
+            <strong>FAQ:</strong> Progress saves automatically in your browser (<code>kalesh_save_v1</code>). Switch between Auto/Outside/Overlay touch controls or Left-Handed layout anytime via <strong>⚙️ Settings</strong>.
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Settings Modal (Touch Controls, Left-Handed, Reduced Motion) -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="settings-card">
+        <div class="settings-head">
+          <div>
+            <span class="settings-eyebrow">PREFERENCES</span>
+            <h2 id="settings-modal-title">KALESH SETTINGS</h2>
+          </div>
+          <button id="btn-close-settings" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Settings">
+            ✕
+          </button>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-row-info">
+            <span class="settings-label">LANDSCAPE TOUCH LAYOUT</span>
+            <small class="settings-sub">Auto places buttons outside 16:9 when >=85% canvas fits</small>
+          </div>
+          <div class="segmented-control" role="radiogroup" aria-label="Landscape Touch Layout">
+            <button id="btn-ctrl-auto" class="ink-btn seg-btn is-selected" type="button" data-control-mode="auto" aria-pressed="true">AUTO</button>
+            <button id="btn-ctrl-outside" class="ink-btn seg-btn" type="button" data-control-mode="outside" aria-pressed="false">OUTSIDE</button>
+            <button id="btn-ctrl-overlay" class="ink-btn seg-btn" type="button" data-control-mode="overlay" aria-pressed="false">OVERLAY</button>
+          </div>
+        </div>
+
+        <div class="settings-toggle-row">
+          <div class="settings-row-info">
+            <span class="settings-label">LEFT-HANDED CONTROLS</span>
+            <small class="settings-sub">Swap Jump to Left &amp; Arrows to Right</small>
+          </div>
+          <button id="btn-left-handed" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+
+        <div class="settings-toggle-row">
+          <div class="settings-row-info">
+            <span class="settings-label">REDUCED FLASH / MOTION</span>
+            <small class="settings-sub">Calms pulses &amp; subtle UI animations</small>
+          </div>
+          <button id="btn-reduced-motion" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KALESH Season 1 Thermal Receipt Modal -->
+    <div id="receipt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+      <div class="receipt-card-dialog">
+        <div class="settings-head">
+          <div>
+            <span class="settings-eyebrow">SEASON 1 BILL</span>
+            <h2 id="receipt-modal-title">DHABA RECEIPT</h2>
+          </div>
+          <button id="btn-close-receipt" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Receipt">
+            ✕
+          </button>
+        </div>
+        <div class="receipt-preview-wrap">
+          <img id="receipt-preview-img" class="receipt-preview-img" alt="KALESH Season 1 Thermal Receipt PNG" />
+        </div>
+        <div class="receipt-actions">
+          <a id="btn-download-receipt-link" class="ink-btn ink-btn--emerald" download="kalesh-season1-receipt.png" href="#">
+            ⬇ DOWNLOAD PNG
+          </a>
+          <button id="btn-receipt-done" class="ink-btn ink-btn--yellow" type="button">
+            CLOSE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global Crisp Roast / Share / Alert Toast -->
+    <div id="kalesh-toast" class="kalesh-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <noscript>
+    <div class="noscript-fallback">
+      <h1>KALESH — Free Indian Rage-Bait Platformer</h1>
+      <p>JavaScript is required to run KALESH's 15 interactive Canvas chambers and Web Audio engine. Enable JavaScript and reload to play.</p>
+    </div>
+  </noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

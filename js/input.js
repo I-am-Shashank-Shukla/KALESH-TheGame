@@ -1,0 +1,539 @@
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
+
+const KEY_ACTION_MAP = new Map([
+  ['ArrowLeft', 'left'],
+  ['KeyA', 'left'],
+  ['ArrowRight', 'right'],
+  ['KeyD', 'right'],
+  ['ArrowUp', 'jump'],
+  ['KeyW', 'jump'],
+  ['Space', 'jump'],
+]);
+
+export class InputManager {
+  constructor({ canvas, touchButtons = {} }) {
+    this.canvas = canvas;
+    this.touchButtons = touchButtons;
+
+    this.inputDelayMs = 0;
+
+    // Raw hardware sources
+    this._heldKeys = new Set();
+    this._virtualKeys = new Set();
+    this._touchPointers = {
+      left: new Set(),
+      right: new Set(),
+      jump: new Set(),
+    };
+    this._dpadPointers = new Map();
+
+    this._rawState = { left: false, right: false, jump: false };
+    this._delayedQueue = [];
+
+    // Committed state read by physics
+    this.left = false;
+    this.right = false;
+    this.jumpHeld = false;
+    this.jumpJustPressed = false;
+    this.jumpJustReleased = false;
+
+    // Input lock hooks for fourth-wall UI traps
+    this.jumpLocked = false;
+    this.lockedJumpJustPressed = false;
+    this._rawJumpPrev = false;
+
+    // Immediate meta edges (never delayed by input lag traps)
+    this.restartJustPressed = false;
+    this.muteJustPressed = false;
+    this.debugToggleJustPressed = false;
+    this.clueJustPressed = false;
+    this.skipJustPressed = false;
+    this._suppressSpaceJump = false;
+
+    this._keyAliases = new Map();
+    this._unlocked = false;
+    this._firstGestureCallbacks = [];
+    this._pointerClickCallbacks = [];
+
+    this._bindEvents();
+  }
+
+  onFirstGesture(callback) {
+    if (this._unlocked) {
+      callback();
+      return;
+    }
+    this._firstGestureCallbacks.push(callback);
+  }
+
+  onStageClick(callback) {
+    this._pointerClickCallbacks.push(callback);
+  }
+
+  setInputDelay(ms) {
+    this.inputDelayMs = Math.max(0, Number(ms) || 0);
+    if (this.inputDelayMs === 0) {
+      this._delayedQueue.length = 0;
+    }
+  }
+
+  setJumpLocked(locked) {
+    this.jumpLocked = Boolean(locked);
+    if (this.jumpLocked) {
+      this.jumpHeld = false;
+      this.jumpJustPressed = false;
+      this.jumpJustReleased = false;
+    }
+  }
+
+  clearAll() {
+    this._heldKeys.clear();
+    this._virtualKeys.clear();
+    this._touchPointers.left.clear();
+    this._touchPointers.right.clear();
+    this._touchPointers.jump.clear();
+    this._dpadPointers.clear();
+    this._delayedQueue.length = 0;
+
+    for (const btn of Object.values(this.touchButtons)) {
+      if (btn) btn.classList.remove('is-pressed');
+    }
+
+    const wasJump = this.jumpHeld;
+    this._rawState.left = false;
+    this._rawState.right = false;
+    this._rawState.jump = false;
+    this.left = false;
+    this.right = false;
+    this.jumpHeld = false;
+    this.jumpJustPressed = false;
+    this.jumpJustReleased = wasJump;
+    this.lockedJumpJustPressed = false;
+    this._rawJumpPrev = false;
+    this._suppressSpaceJump = false;
+  }
+
+  update(now = performance.now()) {
+    if (this.inputDelayMs <= 0) {
+      this._applyCommittedState(this._rawState);
+      return;
+    }
+
+    while (this._delayedQueue.length > 0 && this._delayedQueue[0].deliverAt <= now) {
+      const next = this._delayedQueue.shift();
+      this._applyCommittedState(next.state);
+    }
+  }
+
+  consumeStepEdges() {
+    this.jumpJustPressed = false;
+    this.jumpJustReleased = false;
+    this.lockedJumpJustPressed = false;
+  }
+
+  consumeGlobalEdges() {
+    this.restartJustPressed = false;
+    this.muteJustPressed = false;
+    this.debugToggleJustPressed = false;
+    this.clueJustPressed = false;
+    this.skipJustPressed = false;
+  }
+
+  suppressSpaceJumpUntilRelease() {
+    if (this._heldKeys.has('Space')) {
+      this._suppressSpaceJump = true;
+    }
+    this._rawState.jump = this._hasActionKey('jump') || this._touchPointers.jump.size > 0;
+    this.jumpJustPressed = false;
+    this.jumpJustReleased = false;
+    this.jumpHeld = this._rawState.jump;
+    this._rawJumpPrev = this._rawState.jump;
+  }
+
+  /** Set active bot/virtual actions ('left' | 'right' | 'jump'). */
+  setVirtualKeys(actions = []) {
+    this._virtualKeys.clear();
+    for (const a of actions) {
+      if (a === 'left' || a === 'right' || a === 'jump') {
+        this._virtualKeys.add(a);
+      }
+    }
+    this._recomputeRawState();
+  }
+
+  clearVirtualKeys() {
+    if (this._virtualKeys.size === 0) return;
+    this._virtualKeys.clear();
+    this._recomputeRawState();
+  }
+
+  /**
+   * Bind a non-blocking keyboard alias for accessible HUD/stage widgets.
+   * Refuses movement/system keys so platformer controls are never shadowed.
+   */
+  registerKeyAlias(code, handler) {
+    if (!code || typeof handler !== 'function') return () => {};
+    const reserved =
+      KEY_ACTION_MAP.has(code) ||
+      code === 'KeyR' ||
+      code === 'KeyM' ||
+      code === 'F3';
+    if (reserved) {
+      console.warn(`[INPUT] Ignoring keyAlias "${code}" because it is reserved.`);
+      return () => {};
+    }
+    if (!this._keyAliases.has(code)) {
+      this._keyAliases.set(code, new Set());
+    }
+    const set = this._keyAliases.get(code);
+    set.add(handler);
+    return () => {
+      set.delete(handler);
+      if (set.size === 0) {
+        this._keyAliases.delete(code);
+      }
+    };
+  }
+
+  triggerKey(code) {
+    if (code === 'KeyR') {
+      this.restartJustPressed = true;
+      return;
+    }
+    if (code === 'KeyM') {
+      this.muteJustPressed = true;
+      return;
+    }
+    if (code === 'F3') {
+      this.debugToggleJustPressed = true;
+      return;
+    }
+    if (code === 'KeyH') {
+      this.clueJustPressed = true;
+    }
+    if (code === 'Space' || code === 'Enter') {
+      this.skipJustPressed = true;
+      return;
+    }
+    const aliases = this._keyAliases.get(code);
+    if (aliases) {
+      for (const fn of [...aliases]) {
+        fn({ code, synthetic: true });
+      }
+    }
+  }
+
+  getStageCoordinates(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      return { x: 0, y: 0 };
+    }
+    return {
+      x: ((clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+    };
+  }
+
+  _notifyFirstGesture() {
+    if (this._unlocked) return;
+    this._unlocked = true;
+    while (this._firstGestureCallbacks.length > 0) {
+      const cb = this._firstGestureCallbacks.shift();
+      cb();
+    }
+  }
+
+  _recomputeRawState() {
+    const nextLeft =
+      this._hasActionKey('left') || this._touchPointers.left.size > 0;
+    const nextRight =
+      this._hasActionKey('right') || this._touchPointers.right.size > 0;
+    const nextJump =
+      this._hasActionKey('jump') || this._touchPointers.jump.size > 0;
+
+    if (
+      nextLeft === this._rawState.left &&
+      nextRight === this._rawState.right &&
+      nextJump === this._rawState.jump
+    ) {
+      return;
+    }
+
+    this._rawState = { left: nextLeft, right: nextRight, jump: nextJump };
+
+    if (this.inputDelayMs > 0) {
+      this._delayedQueue.push({
+        deliverAt: performance.now() + this.inputDelayMs,
+        state: { ...this._rawState },
+      });
+    } else {
+      this._applyCommittedState(this._rawState);
+    }
+  }
+
+  _applyCommittedState(nextState) {
+    const freshRawJump = nextState.jump && !this._rawJumpPrev;
+    this._rawJumpPrev = nextState.jump;
+
+    if (this.jumpLocked) {
+      if (freshRawJump) {
+        this.lockedJumpJustPressed = true;
+      }
+      this.jumpJustPressed = false;
+      this.jumpJustReleased = false;
+      this.jumpHeld = false;
+      this.left = nextState.left;
+      this.right = nextState.right;
+      return;
+    }
+
+    if (nextState.jump && !this.jumpHeld) {
+      this.jumpJustPressed = true;
+    } else if (!nextState.jump && this.jumpHeld) {
+      this.jumpJustReleased = true;
+    }
+    this.left = nextState.left;
+    this.right = nextState.right;
+    this.jumpHeld = nextState.jump;
+  }
+
+  _hasActionKey(action) {
+    if (this._virtualKeys.has(action)) return true;
+    for (const code of this._heldKeys) {
+      if (action === 'jump' && code === 'Space' && this._suppressSpaceJump) continue;
+      if (KEY_ACTION_MAP.get(code) === action) return true;
+    }
+    return false;
+  }
+
+  _bindEvents() {
+    window.addEventListener('keydown', (e) => {
+      this._notifyFirstGesture();
+
+      if (e.code === 'F3' && !e.repeat) {
+        e.preventDefault();
+        this.debugToggleJustPressed = true;
+        return;
+      }
+      if (e.code === 'KeyR' && !e.repeat) {
+        this.restartJustPressed = true;
+        return;
+      }
+      if (e.code === 'KeyM' && !e.repeat) {
+        this.muteJustPressed = true;
+        return;
+      }
+      if (e.code === 'KeyH' && !e.repeat) {
+        this.clueJustPressed = true;
+      }
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        this.skipJustPressed = true;
+        if (e.code === 'Enter') {
+          const active = document.activeElement;
+          if (!active || active.tagName !== 'BUTTON') {
+            e.preventDefault();
+          }
+        }
+      }
+
+      if (!e.repeat && this._keyAliases.has(e.code)) {
+        const aliases = this._keyAliases.get(e.code);
+        for (const fn of [...aliases]) {
+          fn(e);
+        }
+      }
+
+      if (KEY_ACTION_MAP.has(e.code)) {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (!this._heldKeys.has(e.code)) {
+          this._heldKeys.add(e.code);
+          this._recomputeRawState();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        this._suppressSpaceJump = false;
+      }
+      if (this._heldKeys.has(e.code)) {
+        this._heldKeys.delete(e.code);
+        this._recomputeRawState();
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      this.clearAll();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.clearAll();
+      }
+    });
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      this._notifyFirstGesture();
+      const coords = this.getStageCoordinates(e.clientX, e.clientY);
+      for (const cb of this._pointerClickCallbacks) {
+        cb(coords, e);
+      }
+    });
+
+    if (this.touchButtons.left && this.touchButtons.right) {
+      this._bindDpadSlide();
+    } else {
+      for (const action of ['left', 'right']) {
+        if (this.touchButtons[action]) {
+          this._bindTouchButton(action, this.touchButtons[action]);
+        }
+      }
+    }
+    if (this.touchButtons.jump) {
+      this._bindTouchButton('jump', this.touchButtons.jump);
+    }
+  }
+
+  _syncDpadPointers() {
+    this._touchPointers.left.clear();
+    this._touchPointers.right.clear();
+    for (const [pid, dir] of this._dpadPointers.entries()) {
+      if (dir === 'left' || dir === 'right') {
+        this._touchPointers[dir].add(pid);
+      }
+    }
+    if (this.touchButtons.left) {
+      this.touchButtons.left.classList.toggle('is-pressed', this._touchPointers.left.size > 0);
+    }
+    if (this.touchButtons.right) {
+      this.touchButtons.right.classList.toggle('is-pressed', this._touchPointers.right.size > 0);
+    }
+    this._recomputeRawState();
+  }
+
+  _vibrateTouch(e) {
+    try {
+      if (e && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+        navigator.vibrate?.(8);
+      }
+    } catch {
+      // Ignore platforms without Vibration API support
+    }
+  }
+
+  _resolveDpadDir(clientX, clientY) {
+    const leftBtn = this.touchButtons.left;
+    const rightBtn = this.touchButtons.right;
+    if (!leftBtn || !rightBtn) return null;
+
+    const lRect = leftBtn.getBoundingClientRect();
+    const rRect = rightBtn.getBoundingClientRect();
+    if (!lRect.width && !rRect.width) return null;
+
+    const top = Math.min(lRect.top, rRect.top) - 34;
+    const bottom = Math.max(lRect.bottom, rRect.bottom) + 34;
+    const leftEdge = lRect.left - 28;
+    const rightEdge = rRect.right + 28;
+
+    if (clientY < top || clientY > bottom || clientX < leftEdge || clientX > rightEdge) {
+      return null;
+    }
+
+    const midX = (lRect.right + rRect.left) * 0.5;
+    return clientX <= midX ? 'left' : 'right';
+  }
+
+  _bindDpadSlide() {
+    const container =
+      this.touchButtons.dpad ||
+      this.touchButtons.left.closest('#touch-dpad') ||
+      this.touchButtons.left.parentElement;
+    if (!container) return;
+
+    const onDown = (e) => {
+      e.preventDefault();
+      this._notifyFirstGesture();
+      if (typeof container.setPointerCapture === 'function') {
+        try {
+          container.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic pointer events in tests may not map to an active hardware pointerId
+        }
+      }
+      const dir =
+        e.target === this.touchButtons.left
+          ? 'left'
+          : e.target === this.touchButtons.right
+            ? 'right'
+            : this._resolveDpadDir(e.clientX, e.clientY);
+      if (dir) this._vibrateTouch(e);
+      this._dpadPointers.set(e.pointerId, dir);
+      this._syncDpadPointers();
+    };
+
+    const onMove = (e) => {
+      if (!this._dpadPointers.has(e.pointerId)) return;
+      const dir = this._resolveDpadDir(e.clientX, e.clientY);
+      if (this._dpadPointers.get(e.pointerId) !== dir) {
+        if (dir) this._vibrateTouch(e);
+        this._dpadPointers.set(e.pointerId, dir);
+        this._syncDpadPointers();
+      }
+    };
+
+    const onUp = (e) => {
+      if (!this._dpadPointers.has(e.pointerId)) return;
+      this._dpadPointers.delete(e.pointerId);
+      if (typeof container.releasePointerCapture === 'function') {
+        try {
+          container.releasePointerCapture(e.pointerId);
+        } catch {
+          // Capture already released
+        }
+      }
+      this._syncDpadPointers();
+    };
+
+    container.addEventListener('pointerdown', onDown);
+    container.addEventListener('pointermove', onMove);
+    container.addEventListener('pointerup', onUp);
+    container.addEventListener('pointercancel', onUp);
+    container.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  _bindTouchButton(action, btn) {
+    const activeSet = this._touchPointers[action];
+
+    const press = (e) => {
+      e.preventDefault();
+      this._notifyFirstGesture();
+      if (typeof btn.setPointerCapture === 'function') {
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointerId
+        }
+      }
+      activeSet.add(e.pointerId);
+      btn.classList.add('is-pressed');
+      this._vibrateTouch(e);
+      this._recomputeRawState();
+    };
+
+    const release = (e) => {
+      if (!activeSet.has(e.pointerId)) return;
+      activeSet.delete(e.pointerId);
+      if (activeSet.size === 0) {
+        btn.classList.remove('is-pressed');
+      }
+      this._recomputeRawState();
+    };
+
+    btn.addEventListener('pointerdown', press);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+}
