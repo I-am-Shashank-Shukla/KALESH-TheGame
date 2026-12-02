@@ -69,6 +69,7 @@ function createDefaultSave() {
     unlockedIndex: 0,
     lastPlayedIndex: 0,
     cluesUsed: 0,
+    introSeen_v1: false,
     cleared: {},
     deathsBySlug: {},
     cluesBySlug: {},
@@ -110,6 +111,7 @@ export function loadSaveData() {
     merged.unlockedIndex = Math.max(0, Math.floor(Number(merged.unlockedIndex) || 0));
     merged.lastPlayedIndex = Math.max(0, Math.floor(Number(merged.lastPlayedIndex) || 0));
     merged.cluesUsed = Math.max(0, Math.floor(Number(merged.cluesUsed) || 0));
+    merged.introSeen_v1 = Boolean(merged.introSeen_v1);
     merged.cleared = merged.cleared && typeof merged.cleared === 'object' ? merged.cleared : {};
     merged.deathsBySlug =
       merged.deathsBySlug && typeof merged.deathsBySlug === 'object' ? merged.deathsBySlug : {};
@@ -134,6 +136,7 @@ export function persistSaveData(nextSave) {
   const sanitized = {
     ...createDefaultSave(),
     ...nextSave,
+    introSeen_v1: Boolean(nextSave?.introSeen_v1),
     cleared: { ...(nextSave?.cleared || {}) },
     deathsBySlug: { ...(nextSave?.deathsBySlug || {}) },
     cluesBySlug: { ...(nextSave?.cluesBySlug || {}) },
@@ -166,6 +169,17 @@ export function resetSaveData() {
     }
   }
   return loaded;
+}
+
+export function isIntroSeen() {
+  return Boolean(loadSaveData().introSeen_v1);
+}
+
+export function markIntroSeen() {
+  const save = loadSaveData();
+  if (save.introSeen_v1) return save;
+  save.introSeen_v1 = true;
+  return persistSaveData(save);
 }
 
 export function recordCareerDeath(slug) {

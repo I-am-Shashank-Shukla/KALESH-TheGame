@@ -3,6 +3,8 @@ import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
 import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
+import { INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
+import { RoastDirector } from '../systems/roastDirector.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -2108,5 +2110,116 @@ export function registerDefaultBots(harness) {
       frames: bot.snapshot().frame,
       simSeconds: bot.snapshot().simSeconds,
     };
+  });
+
+  // ── System Tests: IntroCutscene & RoastDirector ────────────────────────────
+  harness.register('sandbox', 'introCutsceneSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`introCutsceneSystemTest failed: ${msg}`);
+    };
+    const playedCues = [];
+    const mockAudio = {
+      play: (key) => {
+        playedCues.push(key);
+        const resolved = harness.levelManager.audio.resolveSoundKey(key);
+        assert(Boolean(resolved), `Unresolved audio key: ${key}`);
+        assert(harness.levelManager.audio.hasSound(key), `Missing sound fallback for: ${key}`);
+      },
+    };
+
+    let completedCount = 0;
+    let skipCount = 0;
+    const cutscene = new IntroCutscene({
+      audio: mockAudio,
+      onComplete: () => {
+        completedCount += 1;
+      },
+      onSkip: () => {
+        skipCount += 1;
+      },
+    });
+
+    cutscene.start();
+    const ctx = harness.levelManager.renderer.ctx;
+    const actsSeen = new Set();
+    for (let i = 0; i < INTRO_TOTAL_TICKS; i++) {
+      const st = cutscene.step(1);
+      actsSeen.add(st.act);
+      if (i % 90 === 0 || i === 209 || i === 407 || i === 904 || i === 1070) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        cutscene.draw(ctx);
+        ctx.restore();
+      }
+    }
+
+    const endSt = cutscene.getState();
+    assert(actsSeen.size === 6, `Expected 6 acts, saw ${[...actsSeen].join(',')}`);
+    assert(endSt.completed === true && endSt.active === false, `Expected completed state, got ${JSON.stringify(endSt)}`);
+    assert(endSt.tick === INTRO_TOTAL_TICKS, `Expected tick=${INTRO_TOTAL_TICKS}, got ${endSt.tick}`);
+    assert(completedCount === 1, `Expected 1 onComplete callback, got ${completedCount}`);
+    assert(playedCues.includes('dramatic_serial_sting') && playedCues.includes('fake_win_rip') && playedCues.includes('eyebrow_slam_boom'), 'Expected key intro sound cues to fire');
+
+    cutscene.start();
+    cutscene.step(120);
+    const didSkip = cutscene.skip();
+    assert(didSkip === true && skipCount === 1, 'Expected SKIP >> to trigger onSkip cleanly');
+    assert(cutscene.getState().active === false && cutscene.getState().skipped === true, 'Expected skipped=true & inactive');
+
+    return { ok: true, slug: 'sandbox', botName: 'introCutsceneSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  harness.register('sandbox', 'roastDirectorSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`roastDirectorSystemTest failed: ${msg}`);
+    };
+    const rd = new RoastDirector();
+
+    // 1. Intro skipped
+    const skipRes = rd.onIntroSkipped();
+    assert(skipRes?.code === 'intro_skipped' && skipRes?.sfxKey === 'fake_ping_bait', 'Intro skip roast mismatch');
+
+    // 2. 99% fail takes priority over instant spawn death
+    const chokeRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 26.5, doorX: 27.5, attemptAgeSec: 0.5, deathCount: 1, localHour: 14 });
+    assert(chokeRes?.sfxKey === 'dramatic_serial_sting' && chokeRes?.code === 'choke_99', `Expected 99% choke, got ${JSON.stringify(chokeRes)}`);
+
+    // 3. Instant <= 1.1s spawn death
+    const fastRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 4.0, doorX: 27.5, attemptAgeSec: 0.85, deathCount: 1, localHour: 14 });
+    assert(fastRes?.sfxKey === 'abbe_yaar_sigh' && fastRes?.code === 'instant_spawn_death', `Expected instant death, got ${JSON.stringify(fastRes)}`);
+
+    // 4. 3x same-spot victim within 1.2 tiles
+    rd.resetLevel('trap_test');
+    const r1 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.1, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 14 });
+    const r2 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.6, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 14 });
+    const r3 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.3, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 3, localHour: 14 });
+    assert(!r1 && !r2 && r3?.code === 'repeat_spot' && r3?.sfxKey === 'abbe_yaar_sigh', `Expected repeat spot on 3rd hit, got ${JSON.stringify(r3)}`);
+
+    // 5. Late-night player roast on death #2 once per session
+    rd.resetSession();
+    rd.resetLevel('night_test');
+    rd.onDeath({ levelSlug: 'night_test', deathX: 5.0, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 2 });
+    const ln1 = rd.onDeath({ levelSlug: 'night_test', deathX: 8.0, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 2 });
+    assert(ln1?.code === 'late_night' && ln1?.sfxKey === 'fake_ping_bait', `Expected late night roast, got ${JSON.stringify(ln1)}`);
+
+    // 6. Idle >= 4.5s once per attempt
+    let idleRes = null;
+    for (let i = 0; i < 280; i++) {
+      const hit = rd.updateIdle(FIXED_DT, { isPlaying: true, isGrounded: true, isMoving: false });
+      if (hit) idleRes = hit;
+    }
+    assert(idleRes?.code === 'idle_stall', `Expected idle_stall roast at 4.5s, got ${JSON.stringify(idleRes)}`);
+
+    // 7. Manual restart & High-BP pulse rate limit
+    assert(rd.onManualRestart()?.code === 'manual_restart', 'Expected manual_restart');
+    const p1 = rd.onRespawn({ deathCount: 8, simSeconds: 10.0 });
+    const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
+    assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
+
+    // 8. Audio fallback keys have zero wishlist warnings
+    for (const k of ['fake_win_rip', 'dramatic_serial_sting', 'abbe_yaar_sigh', 'cartoon_tiptoe', 'fake_ping_bait', 'bp_thump_fast', 'vortex_suck_in', 'eyebrow_slam_boom']) {
+      assert(harness.levelManager.audio.hasSound(k), `Missing audio fallback for ${k}`);
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 }

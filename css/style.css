@@ -1936,14 +1936,15 @@ a:focus-visible,
 
 .menu-secondary-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: 8px;
 }
 
 .menu-sec-btn {
   min-height: 44px;
-  font-size: clamp(0.74rem, 1.8vw, 0.86rem);
-  padding: 8px 10px;
+  font-size: clamp(0.7rem, 1.65vw, 0.84rem);
+  padding: 8px 8px;
+  white-space: nowrap;
 }
 
 .menu-troll-footer {
@@ -3035,4 +3036,35 @@ body.is-landscape-touch #stage-area {
   transform: scale(0.84) translate(10px, 3px);
   opacity: 0.68;
   cursor: not-allowed;
+}
+
+/* =========================================================
+   CINEMATIC INTRO CUTSCENE SKIP BUTTON & CHROME HIDE
+   ========================================================= */
+.intro-skip-btn {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top), var(--safe-top));
+  right: max(14px, env(safe-area-inset-right), var(--safe-right));
+  z-index: 55;
+  min-width: 90px;
+  min-height: 38px;
+  padding: 7px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  box-shadow: 4px 4px 0 var(--ink);
+  touch-action: manipulation;
+}
+
+body.is-landscape-touch .intro-skip-btn {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top), var(--safe-top));
+  right: max(12px, env(safe-area-inset-right), var(--safe-right));
+}
+
+body.is-intro-active #top-hud,
+body.is-intro-active #touch-controls,
+body.is-intro-active #controls-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }

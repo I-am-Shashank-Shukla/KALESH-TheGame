@@ -29,6 +29,18 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   resize_snap_full: 'yaad_aya',
 });
 
+// Cinematic Intro & RoastDirector Sound Aliases -> existing Season 1 MP3s (zero 404s)
+export const CINEMATIC_SOUND_ALIASES = Object.freeze({
+  fake_win_rip: 'record_scratch',
+  dramatic_serial_sting: 'vine_boom',
+  abbe_yaar_sigh: 'wrong',
+  cartoon_tiptoe: 'click',
+  fake_ping_bait: 'whatsapp_ping',
+  bp_thump_fast: 'click',
+  vortex_suck_in: 'saw_gasp',
+  eyebrow_slam_boom: 'tehelka',
+});
+
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
@@ -272,7 +284,7 @@ export class AudioManager {
 
   resolveSoundKey(key) {
     if (!key) return key;
-    return CH2_SOUND_ALIASES[key] || key;
+    return CINEMATIC_SOUND_ALIASES[key] || CH2_SOUND_ALIASES[key] || key;
   }
 
   hasSound(key) {

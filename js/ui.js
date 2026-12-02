@@ -105,6 +105,8 @@ export class UIManager {
     onGoHome = null,
     onFakeSkip = null,
     onPortraitLockChange = null,
+    onReplayIntro = null,
+    onSkipIntro = null,
   }) {
     this.audio = audio;
     this.input = input;
@@ -114,6 +116,8 @@ export class UIManager {
     this.onGoHome = onGoHome;
     this.onFakeSkip = onFakeSkip;
     this.onPortraitLockChange = onPortraitLockChange;
+    this.onReplayIntro = onReplayIntro;
+    this.onSkipIntro = onSkipIntro;
 
     this.stageRoot = document.getElementById('stage');
     this.stageArea = document.getElementById('stage-area');
@@ -202,11 +206,13 @@ export class UIManager {
     this.btnStartGame = document.getElementById('btn-start-game');
     this.btnMenuLevels = document.getElementById('btn-menu-levels');
     this.btnMenuShare = document.getElementById('btn-menu-share');
+    this.btnMenuIntro = document.getElementById('btn-menu-intro');
     this.btnEasyMode = document.getElementById('btn-easy-mode');
     this.easyModeLabelEl = document.getElementById('easy-mode-label');
     this.btnReportBug = document.getElementById('btn-report-bug');
 
     this.btnSkipMeme = document.getElementById('btn-skip-meme');
+    this.btnIntroSkip = document.getElementById('btn-intro-skip');
     this.skipKeyTagEl = document.getElementById('skip-key-tag');
     this.toastEl = document.getElementById('kalesh-toast');
 
@@ -503,6 +509,30 @@ export class UIManager {
       this.btnMenuShare.addEventListener('click', (e) => {
         e.stopPropagation();
         this.shareRoast();
+      });
+    }
+
+    if (this.btnMenuIntro) {
+      this.btnMenuIntro.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        void tryForceLandscape();
+        if (this.syncPortraitLock()) return;
+        this.onReplayIntro?.();
+      });
+    }
+
+    if (this.btnIntroSkip) {
+      this.btnIntroSkip.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      this.btnIntroSkip.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.btnIntroSkip.blur();
+        this.audio.unlock();
+        this.onSkipIntro?.();
       });
     }
 
@@ -865,9 +895,23 @@ export class UIManager {
     return Boolean(this._portraitLocked);
   }
 
+  isIntroActive() {
+    return Boolean(this._introActive);
+  }
+
+  setIntroActive(active) {
+    this._introActive = Boolean(active);
+    document.body.classList.toggle('is-intro-active', this._introActive);
+    if (this.btnIntroSkip) {
+      this.btnIntroSkip.classList.toggle('hidden', !this._introActive);
+    }
+    this._syncModalOpenClass();
+  }
+
   isSkipBlockedByModal() {
     return Boolean(
       this.isPortraitLocked() ||
+        this.isIntroActive() ||
         this.isTitleScreenVisible() ||
         this.isDrawerOpen() ||
         this.isSettingsOpen() ||
