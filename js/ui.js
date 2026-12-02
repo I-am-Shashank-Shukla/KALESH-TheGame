@@ -487,7 +487,7 @@ export class UIManager {
         const total = summary.totalPlayable || BUILT_LEVEL_COUNT;
         if (summary.season1Cleared) {
           this.audio.play('alag_level');
-          this.showToast('Season 2 pakka aa raha hai. Tab tak doston ko torture kar!', 3200);
+          this.showToast('Chapter 2 — dropping in 5 days! Tab tak doston ko torture kar!', 3200);
         } else {
           this.audio.play('shakal_dekhi');
           this.showToast(`Pehle Page 1 ke ${total} levels toh paar kar le, legend.`, 3200);

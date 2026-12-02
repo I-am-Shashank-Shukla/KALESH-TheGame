@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kalesh.example.com/sitemap.xml
+Sitemap: https://kalesh-thegame.pages.dev/sitemap.xml

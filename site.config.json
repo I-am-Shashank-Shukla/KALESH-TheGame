@@ -1,10 +1,10 @@
 {
   "siteName": "KALESH",
   "title": "KALESH — Free Indian Rage-Bait Platformer",
-  "baseUrl": "https://kalesh.example.com",
-  "canonicalUrl": "https://kalesh.example.com/",
-  "ogImageUrl": "https://kalesh.example.com/assets/images/og-kalesh.png",
-  "sitemapUrl": "https://kalesh.example.com/sitemap.xml",
-  "contactEmail": "hello@kalesh.example.com",
+  "baseUrl": "https://kalesh-thegame.pages.dev",
+  "canonicalUrl": "https://kalesh-thegame.pages.dev/",
+  "ogImageUrl": "https://kalesh-thegame.pages.dev/assets/images/og-kalesh.png",
+  "sitemapUrl": "https://kalesh-thegame.pages.dev/sitemap.xml",
+  "repositoryUrl": "https://github.com/I-am-Shashank-Shukla/KALESH-TheGame",
   "builtLevelCount": 15
 }

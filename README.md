@@ -163,4 +163,4 @@ All runtime URLs inside [`index.html`](index.html), [`css/fonts.css`](css/fonts.
 - **Cloudflare Pages** (set build output directly to `.` with no build step)
 - **itch.io** HTML5 zip upload
 
-> Before going live on a custom domain, swap `https://kalesh.example.com` in [`site.config.json`](site.config.json), [`index.html`](index.html), [`sitemap.xml`](sitemap.xml), [`robots.txt`](robots.txt), and [`llms.txt`](llms.txt) with your production URL so OpenGraph previews (`og-kalesh.png`) resolve over HTTPS.
+> Production metadata (`canonical`, OpenGraph `og-kalesh.png`, Twitter cards, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`, and `site.config.json`) points live to **`https://kalesh-thegame.pages.dev`**.

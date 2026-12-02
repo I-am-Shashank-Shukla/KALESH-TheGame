@@ -1,9 +1,9 @@
 # KALESH
 > Trust Nobody — 100% Honest Troll Platformer
 
-- Canonical URL: https://kalesh.example.com/
+- Canonical URL: https://kalesh-thegame.pages.dev/
+- Repository: https://github.com/I-am-Shashank-Shukla/KALESH-TheGame
 - Language: en-IN
 - Type: Free HTML5 Canvas Browser Game (2D Puzzle / Troll Platformer)
 - Tech Stack: Vanilla ES6 modules, 960x540 deterministic 60Hz Canvas simulation, Web Audio API + 44 MP3 clips, no frameworks.
 - Playable Content: 15 handcrafted troll-puzzle chambers (LVL 01 Warmup? Trust Me through LVL 15 Darwaza Bhaag Gaya), desktop keyboard controls, responsive mobile portrait & landscape Outside/Overlay touch controls, thermal receipt export, and local-first static assets.
-- Contact: hello@kalesh.example.com
