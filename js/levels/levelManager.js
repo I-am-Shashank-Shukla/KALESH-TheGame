@@ -50,6 +50,7 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   jump_ka_emi: 16,
   budget_khatam: 17,
   darwaza_bhadak_gaya: 18,
+  chashma_laga_le: 19,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -72,6 +73,7 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [16, 'jump_ka_emi'],
   [17, 'budget_khatam'],
   [18, 'darwaza_bhadak_gaya'],
+  [19, 'chashma_laga_le'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([

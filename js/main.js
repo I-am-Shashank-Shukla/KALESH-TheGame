@@ -24,6 +24,7 @@ import levelAadatKaAadhaar from './levels/level_aadat_ka_aadhaar.js';
 import levelJumpKaEmi from './levels/level_jump_ka_emi.js';
 import levelBudgetKhatam from './levels/level_budget_khatam.js';
 import levelDarwazaBhadakGaya from './levels/level_darwaza_bhadak_gaya.js';
+import levelChashmaLagaLe from './levels/level_chashma_laga_le.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -106,6 +107,7 @@ function bootstrap() {
     levelJumpKaEmi,
     levelBudgetKhatam,
     levelDarwazaBhadakGaya,
+    levelChashmaLagaLe,
   ]);
   levelManager.load(0);
   ui.showTitleScreen({

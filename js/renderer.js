@@ -198,7 +198,15 @@ export class Renderer {
         ctx.rect(cr.x, cr.y, cr.w, cr.h);
         ctx.clip();
       }
-      if (arenaTf.angle) {
+      if (arenaTf.scale !== undefined && arenaTf.scale !== 1) {
+        const txPx = arenaTf.translateX ?? 0;
+        const tyPx = arenaTf.translateY ?? 0;
+        const cx = arenaTf.cx ?? 0;
+        const cy = arenaTf.cy ?? 0;
+        ctx.translate(txPx + cx, tyPx + cy);
+        ctx.scale(arenaTf.scale, arenaTf.scale);
+        ctx.translate(-cx, -cy);
+      } else if (arenaTf.angle) {
         ctx.translate(arenaTf.cx, arenaTf.cy);
         ctx.rotate(arenaTf.angle);
         ctx.translate(-arenaTf.cx, -arenaTf.cy);

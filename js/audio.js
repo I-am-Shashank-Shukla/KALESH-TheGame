@@ -23,6 +23,10 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   pencil_scribble_zip: 'whatsapp_ping',
   paint_bucket_splash: 'bonk',
   door_rage_roar: 'vine_boom',
+  viewport_shrink_zip: 'record_scratch',
+  magnifier_pop_ding: 'whatsapp_ping',
+  paint_flood_alarm: 'saw_gasp',
+  resize_snap_full: 'yaad_aya',
 });
 
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);

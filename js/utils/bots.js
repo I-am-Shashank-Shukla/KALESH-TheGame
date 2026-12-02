@@ -1972,4 +1972,141 @@ export function registerDefaultBots(harness) {
     await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
     return bot.assertOutcome('die:hunter_door_stab', 6);
   });
+
+  // ── Level 19 (slot 19 / LVL 20): chashma_laga_le ("CHASHMA LAGA LE") ───────
+
+  const chashmaCrossToStairs = async (bot) => {
+    // Jump Pit 1 [6.2..8.2t] -> triggers 1st shrink (1.0 -> 0.88)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.65 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 8.5 * 32, 90);
+
+    // Walk calmly beneath [ZOOM IN] bait [10.6..11.8t, y=2.1t] to STAIR_1 takeoff @ 14.5t
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.5 * 32, 120);
+  };
+
+  const chashmaClimbStair2 = async (bot) => {
+    // Hop onto STAIR_1 [15.4..17.8t, 1.6t] releasing right cleanly over center [16.2t]
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.2 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 366, 90);
+
+    // Hop onto STAIR_2 [18.8..21.4t, 3.1t]
+    if (bot.snapshot().hero.x < 17.0 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 17.1 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.4 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 318, 90);
+  };
+
+  // 1. Clean Win Bot: climbs to [100%] switch -> restores 1.0 scale -> enters full-size Exit Door
+  harness.register('chashma_laga_le', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await chashmaCrossToStairs(bot);
+    await chashmaClimbStair2(bot);
+
+    // Jump onto STAIR_3 [22.2..25.0t, 4.6t]
+    if (bot.snapshot().hero.x < 20.6 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.7 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 270, 90);
+
+    // Touch [ 100% ] switch @ 23.05..24.15t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.zoomResetDone), 90);
+    await bot.until(() => getSt()?.viewScale >= 0.99, 60);
+    const resetSt = getSt();
+    if (!resetSt?.zoomResetDone || resetSt.targetScale !== 1) {
+      throw new Error(`Expected targetScale 1.0 & zoomResetDone after [100%], got ${JSON.stringify(resetSt)}`);
+    }
+
+    // Walk straight right off STAIR_3 (25.0t) onto RIGHT_FLOOR & enter full-size Exit Door
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 150);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Over-Zoom 185% + Blind Spike Fail -> die:zoom_blind_spike
+  harness.register('chashma_laga_le', 'zoomBlindFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.65 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 9.9 * 32, 90);
+
+    // Small jump into [ZOOM IN] bait @ 10.45..11.95t so we land before BLIND_SPIKE (13.0..14.0t)
+    await bot.press(['right', 'jump'], 6);
+    await bot.until(() => Boolean(getSt()?.overZoomActive), 60);
+    await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    if (bot.snapshot().state === 'PLAYING') {
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    }
+    return bot.assertOutcome('die:zoom_blind_spike', 6);
+  });
+
+  // 3. Beat 2 Cyan Paint Flood Fail -> die:paint_flood
+  harness.register('chashma_laga_le', 'paintFloodFail', async (bot) => {
+    await chashmaCrossToStairs(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.5 * 32 || s.state !== 'PLAYING', 90);
+    await bot.until((s) => s.state !== 'PLAYING', 240);
+    return bot.assertOutcome('die:paint_flood', 6);
+  });
+
+  // 4. Beat 3 Microscopic Exit Door Bonk Fail -> die:tiny_door_bonk
+  harness.register('chashma_laga_le', 'tinyDoorBonkFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await chashmaCrossToStairs(bot);
+    await chashmaClimbStair2(bot);
+
+    // Reposition near 19.7t on STAIR_2 so 9-frame jump lands cleanly on STAIR_3 left side (~22.1t, < 23.8t)
+    if (bot.snapshot().hero.x > 19.75 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.75 * 32, 60);
+    } else if (bot.snapshot().hero.x < 19.5 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.55 * 32, 60);
+    }
+    await bot.wait(6);
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 270, 90);
+    if (getSt()?.zoomResetDone) {
+      throw new Error(`tinyDoorBonkFail accidentally touched [100%] at x=${bot.snapshot().hero.x}`);
+    }
+    // Full single continuous 16-frame jump (no JUMP_CUT) vaults high over [100%] past 25.3t, then drops onto RIGHT_FLOOR
+    await bot.press(['right', 'jump'], 16);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 25.3 * 32 || s.state !== 'PLAYING', 40);
+    await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    if (getSt()?.zoomResetDone) {
+      throw new Error(`tinyDoorBonkFail hit [100%] during vault at x=${bot.snapshot().hero.x}, y=${bot.snapshot().hero.y}`);
+    }
+    return bot.assertOutcome('die:tiny_door_bonk', 6);
+  });
+
+  // 5. Shrink Clamp 0.40 & Clean Reset Check
+  harness.register('chashma_laga_le', 'shrinkClampCheck', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    for (let i = 0; i < 8; i++) {
+      await bot.press(['jump'], 4);
+      await bot.until((s) => s.hero.grounded, 90);
+    }
+    await bot.until(() => getSt()?.viewScale <= 0.405, 60);
+    const clamped = getSt();
+    if (!clamped || clamped.targetScale !== 0.4 || clamped.viewScale < 0.399 || clamped.viewScale > 0.41) {
+      throw new Error(`Expected clamp at 0.40, got ${JSON.stringify(clamped)}`);
+    }
+
+    harness.levelManager.reset(false);
+    const afterReset = getSt();
+    if (!afterReset || afterReset.viewScale !== 1 || afterReset.targetScale !== 1) {
+      throw new Error(`Expected 1.0 reset on retry, got ${JSON.stringify(afterReset)}`);
+    }
+    return {
+      ok: true,
+      slug: 'chashma_laga_le',
+      botName: 'shrinkClampCheck',
+      actual: 'pass',
+      state: harness.levelManager.state,
+      frames: bot.snapshot().frame,
+      simSeconds: bot.snapshot().simSeconds,
+    };
+  });
 }
