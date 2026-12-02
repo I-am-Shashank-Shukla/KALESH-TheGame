@@ -21,6 +21,7 @@ import levelSayCheese from './levels/level_say_cheese.js';
 import levelSharmaJi from './levels/level_sharma_ji.js';
 import levelBhagDarwaza from './levels/level_bhag_darwaza.js';
 import levelAadatKaAadhaar from './levels/level_aadat_ka_aadhaar.js';
+import levelJumpKaEmi from './levels/level_jump_ka_emi.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -100,6 +101,7 @@ function bootstrap() {
     levelSharmaJi,
     levelBhagDarwaza,
     levelAadatKaAadhaar,
+    levelJumpKaEmi,
   ]);
   levelManager.load(0);
   ui.showTitleScreen({

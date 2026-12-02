@@ -12,6 +12,10 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   challan_whistle: 'vine_boom',
   kyc_rejected_buzzer: 'captcha_fail',
   vault_unlock_clank: 'yaad_aya',
+  emi_bounce_siren: 'wrong',
+  matka_crack_drop: 'bonk',
+  loan_chain_clang: 'vine_boom',
+  anvil_smash_free: 'tehelka',
 });
 
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);

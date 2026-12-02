@@ -1590,4 +1590,173 @@ export function registerDefaultBots(harness) {
     await bot.until((s) => s.state !== 'PLAYING', 180);
     return bot.assertOutcome('die:biometric_laser', 6);
   });
+
+  // ── Level 16 (slot 16 / LVL 17): jump_ka_emi ("JUMP KA EMI") ──────────────
+
+  const emiClimbToNoc = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Walk cleanly past fake chalk & overhead Matkas (0 jumps spent)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.85 * 32, 120);
+
+    // Jump #1 across Pit 1 [8.6..10.8t]
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.2 * 32, 90);
+
+    // Beat 2: Walk past +5 FREE JUMPS chest without grabbing loan, to Pit 2 takeoff
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.8 * 32, 90);
+
+    // Jump #2 across Pit 2 [15.5..17.8t], land cleanly on floorRight or directly onto LED_1
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.6 * 32, 90);
+
+    // Jump #3 straight up onto LED_1 [18.2..21.2t, top 2.1t] if still below LED_1
+    if (bot.snapshot().hero.y > 350) {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 350, 90);
+    }
+
+    // Walk under LED_2 [20.4..23.2t, top 4.1t] & Jump #4 straight up if still below LED_2
+    if (bot.snapshot().hero.y > 285) {
+      if (bot.snapshot().hero.x < 20.6 * 32) {
+        await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.6 * 32, 60);
+      }
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 285, 90);
+    }
+
+    // Jump #5 early BEFORE Processing Fee edge spike [22.2..22.9t] onto LED_3 [24.0..27.0t, top 5.6t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 21.45 * 32, 60);
+    await bot.press(['right', 'jump'], 15);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.4 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 236, 90);
+
+    // Collect NOC STAMP @ 25.85..26.75t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.nocGrabbed), 90);
+    return getSt();
+  };
+
+  const emiDropOffNocLeft = async (bot) => {
+    // Walk left off LED_3 edge (24.0t) cleanly down the 22.9..24.0t chimney to floorRight
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 390, 90);
+    if (bot.snapshot().hero.y < 390) {
+      await bot.until((s) => s.hero.grounded || s.hero.y >= 390, 90);
+      if (bot.snapshot().hero.grounded && bot.snapshot().hero.y < 390) {
+        await holdUntil(bot, ['right'], (s) => !s.hero.grounded || s.hero.y >= 390, 60);
+      }
+    }
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 390, 120);
+  };
+
+  // 1. Clean Win Bot (<= 7 jumps used, 0 deaths)
+  harness.register('jump_ka_emi', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await emiClimbToNoc(bot);
+    await emiDropOffNocLeft(bot);
+
+    // Wait safely well left of GST Stamp [26.0..27.1t] until stamp phase is OPEN & safe
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.3 * 32, 60);
+    await bot.until(() => {
+      const st = getSt();
+      return st?.gstPhase === 'OPEN' && !st?.gstDangerous;
+    }, 180);
+
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 29.2 * 32, 90);
+    const st = getSt();
+    if (!st || st.usedJumps > 7 || st.emiJumps < 0) {
+      throw new Error(`Invalid jump budget telemetry at finish: ${JSON.stringify(st)}`);
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. EMI Bounce / Jump Exhaustion -> die:emi_bounce
+  harness.register('jump_ka_emi', 'emiBounceFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Stay safely at x ~ 1.6t (clear of Beat 1 Matkas) and spend all 7 jumps
+    for (let j = 0; j < 7; j++) {
+      await bot.press(['jump'], 4);
+      await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 90);
+    }
+    const after7 = getSt();
+    if (!after7 || after7.emiJumps !== 0 || !after7.emiLocked) {
+      throw new Error(`Expected 0 jumps & emiLocked=true after 7 jumps, got ${JSON.stringify(after7)}`);
+    }
+    await bot.wait(2);
+    // Locked attempt #1 (warning) + locked attempt #2 (Bank Seizure)
+    await bot.press(['jump'], 3);
+    await bot.wait(3);
+    await bot.press(['jump'], 3);
+    return bot.assertOutcome('die:emi_bounce', 4);
+  });
+
+  // 3. Beat 1 Fake Chalk & Dropping Matka Bonk -> die:matka_bonk
+  harness.register('jump_ka_emi', 'matkaDropFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.75 * 32, 90);
+    for (let i = 0; i < 4; i++) {
+      const snap = bot.snapshot();
+      if (snap.state !== 'PLAYING') break;
+      await bot.press(['jump'], 10);
+      await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    }
+    return bot.assertOutcome('die:matka_bonk', 6);
+  });
+
+  // 4. +5 FREE JUMPS 36% APR Loan Chain Trap -> proves reduced jump fails LED_1 -> die:emi_pit
+  harness.register('jump_ka_emi', 'loanChainFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.85 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.2 * 32, 90);
+
+    // Deliberately position beneath "+5 FREE JUMPS" golden chest @ 13.75..15.0t (y=3.78t) and jump into it
+    if (bot.snapshot().hero.x > 14.35 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.1 * 32, 60);
+    } else if (bot.snapshot().hero.x < 13.8 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.0 * 32, 60);
+    }
+    await bot.press(['jump'], 18);
+    await bot.until((s) => s.hero.grounded && Boolean(getSt()?.loanChestGrabbed), 90);
+
+    const chainedSt = getSt();
+    if (!chainedSt?.loanChained || chainedSt.emiJumps <= 5) {
+      throw new Error(`Expected loanChained=true & bonus jumps, got ${JSON.stringify(chainedSt)}`);
+    }
+
+    // Cross Pit 2 while chained and attempt to climb LED_1 (2.1t) -> reduced 35% jump maxes ~1.54t
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.8 * 32, 60);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.2 * 32, 90);
+
+    // Hold full jump beneath LED_1 & measure exact peak pixel Y across every frame
+    let minY = 999;
+    let leftGround = false;
+    await holdUntil(bot, ['jump'], (s) => {
+      minY = Math.min(minY, s.hero.y);
+      if (!s.hero.grounded) leftGround = true;
+      return leftGround && s.hero.grounded;
+    }, 90);
+    if (minY <= 345) {
+      throw new Error(`36% APR chained jump unexpectedly reached LED_1 height (minY=${minY})`);
+    }
+
+    // Walk left off floorRight into Pit 2 without Foreclose -> die:emi_pit
+    await holdUntil(bot, ['left'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:emi_pit', 6);
+  });
+
+  // 5. Final +18% GST Stamp Slam -> die:gst_stamp
+  harness.register('jump_ka_emi', 'gstStampFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await emiClimbToNoc(bot);
+    await emiDropOffNocLeft(bot);
+    // Approach GST Stamp staging spot & walk right straight into active slammed stamp
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 25.0 * 32 || s.state !== 'PLAYING', 60);
+    if (bot.snapshot().state === 'PLAYING') {
+      await bot.until(() => Boolean(getSt()?.gstDangerous) || bot.snapshot().state !== 'PLAYING', 180);
+      if (bot.snapshot().state === 'PLAYING') {
+        await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+      }
+    }
+    return bot.assertOutcome('die:gst_stamp', 6);
+  });
 }
