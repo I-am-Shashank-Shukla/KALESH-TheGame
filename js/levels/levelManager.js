@@ -26,6 +26,7 @@ import {
 } from '../storage.js';
 import { chaosDirector } from '../systems/chaosDirector.js';
 import { playstyleProfiler } from '../systems/playstyleProfiler.js';
+import { themeDirector } from '../systems/themeDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
 import { TimerRegistry } from '../utils/timers.js';
 
@@ -47,6 +48,7 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   bhag_darwaza: 14,
   aadat_ka_aadhaar: 15,
   jump_ka_emi: 16,
+  budget_khatam: 17,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -67,6 +69,7 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [14, 'bhag_darwaza'],
   [15, 'aadat_ka_aadhaar'],
   [16, 'jump_ka_emi'],
+  [17, 'budget_khatam'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -175,6 +178,7 @@ export class LevelManager {
     this.playstyleProfiler = playstyleProfiler;
     this.playstyleProfiler.init({ loadSaveData, persistSaveData });
     this.chaosDirector = chaosDirector;
+    this.themeDirector = themeDirector;
     onSaveReset(() => {
       this.playstyleProfiler.syncFromStorage();
       this.playstyleProfiler.resetAttempt({
@@ -348,6 +352,7 @@ export class LevelManager {
     }
 
     this.chaosDirector.disarm();
+    this.themeDirector.reset();
     this.playstyleProfiler.syncFromStorage();
     this.playstyleProfiler.resetAttempt({
       slug: this.level.slug,
@@ -406,6 +411,7 @@ export class LevelManager {
 
     const wasManualRestart = this.state === GAME_STATE.PLAYING && this.elapsed > 0;
     this.chaosDirector.disarm();
+    this.themeDirector.reset();
     this.playstyleProfiler.resetAttempt({
       slug: this.level?.slug || '',
       isChapter2: this.activeIndex >= 15,
@@ -657,6 +663,7 @@ export class LevelManager {
       attempt: this.attempt,
       timers: this.timers.getActive(),
       chaosDirector: this.chaosDirector,
+      themeDirector: this.themeDirector,
     });
   }
 
@@ -1300,6 +1307,8 @@ export class LevelManager {
       playstyle: this.playstyleProfiler,
       chaos: this.chaosDirector,
       chaosDirector: this.chaosDirector,
+      theme: this.themeDirector,
+      themeDirector: this.themeDirector,
       get deaths() {
         return manager.deaths;
       },
@@ -1399,6 +1408,8 @@ export class LevelManager {
       playstyle: this.playstyleProfiler,
       chaos: this.chaosDirector,
       chaosDirector: this.chaosDirector,
+      theme: this.themeDirector,
+      themeDirector: this.themeDirector,
       gfx: null,
       canvasCtx: null,
       get attempt() {

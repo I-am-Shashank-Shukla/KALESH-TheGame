@@ -2,6 +2,7 @@ import { FIXED_DT, GAME_STATE } from '../config.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
+import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -1459,6 +1460,31 @@ export function registerDefaultBots(harness) {
     return { ok: true, slug: 'sandbox', botName: 'chaosDirectorSystemTest', actual: 'pass', simSeconds: 0.25 };
   });
 
+  harness.register('sandbox', 'themeDirectorSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`themeDirectorSystemTest failed: ${msg}`);
+    };
+    const td = new ThemeDirector();
+    assert(td.getEra() === THEME_ERAS.PAPER, 'default era must be paper');
+    assert(td.getPalette().shadowOffset === 4, 'paper era shadowOffset must be 4');
+
+    td.setEra('wireframe');
+    td.setDetailLevel(0.25);
+    assert(td.isWireframe() && td.getDetailLevel() === 0.25, 'wireframe state mismatch');
+    assert(td.getPalette().bg === '#FFFFFF' && td.getPalette().shadowOffset === 0, 'wireframe palette mismatch');
+
+    td.setEra('mspaint');
+    assert(td.isMsPaint() && td.getPalette().drawGrid === false, 'mspaint palette must disable drafting grid');
+
+    td.setEra('NON_EXISTENT_ERA');
+    assert(td.getEra() === THEME_ERAS.PAPER, 'invalid era must sanitize back to paper');
+
+    td.reset();
+    assert(td.getEra() === THEME_ERAS.PAPER && td.getDetailLevel() === 1, 'reset must restore paper + full detail');
+
+    return { ok: true, slug: 'sandbox', botName: 'themeDirectorSystemTest', actual: 'pass', simSeconds: 0.05 };
+  });
+
   // ── Level 15 (slot 15 / LVL 16): aadat_ka_aadhaar ("AADAT KA AADHAAR") ─────
 
   const withQueryArchetype = async (archetypeId, fn) => {
@@ -1758,5 +1784,88 @@ export function registerDefaultBots(harness) {
       }
     }
     return bot.assertOutcome('die:gst_stamp', 6);
+  });
+
+  // ── Level 17 (slot 17 / LVL 18): budget_khatam ("BUDGET KHATAM") ───────────
+
+  const budgetClimbToInvestor = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Cross x=4.2t -> artCutTriggered & wireframe, skip +₹50 bait, cross Pit 1 [9.6..11.8t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.3 * 32, 120);
+    const beat1St = getSt();
+    if (!beat1St?.artCutTriggered || beat1St.era !== 'wireframe') {
+      throw new Error(`Expected art cut wireframe era by x=8.3t, got ${JSON.stringify(beat1St)}`);
+    }
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 13.7 * 32, 100);
+
+    // Beat 2: Zero budget at 13.4t -> position safely before [TODO: SPIKES] [16.2..17.5t] and clear cleanly
+    if (bot.snapshot().hero.x > 14.9 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.6 * 32, 60);
+    } else if (bot.snapshot().hero.x < 14.3 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.6 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.8 * 32, 100);
+
+    // Cross Pit 2 [19.6..22.0t], land on FLOOR_R or PLAT_FUNDING [22.6..25.0t]
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 22.8 * 32, 100);
+
+    if (bot.snapshot().hero.y > 350) {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 350, 90);
+    }
+
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.fundingGrabbed), 90);
+    const fundedSt = getSt();
+    if (!fundedSt?.doorFixed || fundedSt.era !== 'paper') {
+      throw new Error(`Expected paper era & doorFixed after Investor, got ${JSON.stringify(fundedSt)}`);
+    }
+
+    // Drop cleanly off right edge of PLAT_FUNDING [25.0t] onto FLOOR_R safely left of Tax Audit [26.2t]
+    await holdUntil(bot, ['right'], (s) => !s.hero.grounded || s.hero.y >= 390, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 390, 90);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot
+  harness.register('budget_khatam', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await budgetClimbToInvestor(bot);
+    await bot.until(() => getSt()?.auditPhase === 'OPEN' && !getSt()?.auditDangerous, 180);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 90);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 +₹50 Coin Bait -> Dev Tax Crush
+  harness.register('budget_khatam', 'coinCrushFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.8 * 32, 90);
+    await bot.wait(8);
+    if (bot.snapshot().hero.x < 7.25 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.35 * 32, 30);
+    }
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:coin_tax_crush', 6);
+  });
+
+  // 3. Beat 2 Wireframe Spike Fail
+  harness.register('budget_khatam', 'wireframeSpikeFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.9 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 13.7 * 32, 100);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:wireframe_spike', 6);
+  });
+
+  // 4. Beat 3 Tax Audit Stamp Fail
+  harness.register('budget_khatam', 'taxAuditFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await budgetClimbToInvestor(bot);
+    await bot.until(() => Boolean(getSt()?.auditDangerous), 180);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:tax_audit', 6);
   });
 }

@@ -16,6 +16,9 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   matka_crack_drop: 'bonk',
   loan_chain_clang: 'vine_boom',
   anvil_smash_free: 'tehelka',
+  budget_cut_snap: 'wrong',
+  coin_tax_crush: 'bonk',
+  investor_saved: 'yaad_aya',
 });
 
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);

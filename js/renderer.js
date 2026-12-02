@@ -138,12 +138,14 @@ export class Renderer {
     attempt = 1,
     timers = [],
     chaosDirector = null,
+    themeDirector = null,
   }) {
     const ctx = this.ctx;
+    const palette = themeDirector?.getPalette?.() || null;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Clear with drafting paper cream
-    ctx.fillStyle = COLORS.BG_PAPER;
+    // Clear with active era background (defaults to Paper-Ink cream)
+    ctx.fillStyle = palette?.bg || COLORS.BG_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
     // Compute decaying screen shake offset
@@ -173,7 +175,9 @@ export class Renderer {
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    this._drawDraftingGrid(ctx);
+    if (!palette || palette.drawGrid) {
+      this._drawDraftingGrid(ctx, palette);
+    }
 
     if (level && typeof level.drawBackground === 'function' && ctxAdapter) {
       ctxAdapter.gfx = ctx;
@@ -202,9 +206,9 @@ export class Renderer {
     }
 
     if (level) {
-      this._drawPlatforms(ctx, level.platforms || []);
-      this._drawExitDoor(ctx, level.exit);
-      this._drawHazards(ctx, level.hazards || []);
+      this._drawPlatforms(ctx, level.platforms || [], palette);
+      this._drawExitDoor(ctx, level.exit, palette);
+      this._drawHazards(ctx, level.hazards || [], palette);
       this._drawEntities(ctx, level.entities || []);
 
       if (typeof level.onRender === 'function') {
@@ -287,9 +291,9 @@ export class Renderer {
     }
   }
 
-  _drawDraftingGrid(ctx) {
-    const step = 30;
-    ctx.strokeStyle = COLORS.GRID_LINE;
+  _drawDraftingGrid(ctx, palette = null) {
+    const step = palette?.wireframe ? 32 : 30;
+    ctx.strokeStyle = palette?.grid || COLORS.GRID_LINE;
     ctx.lineWidth = 1;
     ctx.beginPath();
 
@@ -304,14 +308,17 @@ export class Renderer {
     ctx.stroke();
   }
 
-  _drawPlatforms(ctx, platforms) {
+  _drawPlatforms(ctx, platforms, palette = null) {
+    const wireframe = Boolean(palette?.wireframe);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
     for (const p of platforms) {
       if (p.broken || p.invisible || p.customRender) continue;
 
       // Subtle dashed rail behind moving platforms
       if (p.type === 'moving' && p.startX !== undefined && p.endX !== undefined) {
         ctx.save();
-        ctx.strokeStyle = '#B8B2A6';
+        ctx.strokeStyle = wireframe ? inkColor : '#B8B2A6';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
@@ -321,20 +328,29 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Hard 4px offset shadow
-      ctx.fillStyle = COLORS.INK;
-      ctx.fillRect(p.x + 4, p.y + 4, p.w, p.h);
+      if (shadowOffset > 0) {
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(p.x + shadowOffset, p.y + shadowOffset, p.w, p.h);
+      }
 
       // Platform fill
-      ctx.fillStyle =
-        p.fill ||
-        (p.type === 'moving' ? COLORS.MOVING_FILL : COLORS.PLATFORM_FILL);
+      ctx.fillStyle = wireframe
+        ? palette.platformFill
+        : p.fill ||
+          (p.type === 'moving' ? (palette?.movingFill || COLORS.MOVING_FILL) : (palette?.platformFill || COLORS.PLATFORM_FILL));
       ctx.fillRect(p.x, p.y, p.w, p.h);
 
-      // Crisp 3px ink outline
-      ctx.strokeStyle = COLORS.INK;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(p.x, p.y, p.w, p.h);
+      // Crisp ink / wireframe outline
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = wireframe ? 2 : 3;
+      if (wireframe) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+        ctx.restore();
+      } else {
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+      }
 
       // Tactile surface detail
       if (p.type === 'moving') {
@@ -347,18 +363,23 @@ export class Renderer {
     }
   }
 
-  _drawHazards(ctx, hazards) {
+  _drawHazards(ctx, hazards, palette = null) {
+    const wireframe = Boolean(palette?.wireframe);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
     for (const h of hazards) {
       if (h.disabled || h.hidden || h.customRender) continue;
 
       if (h.type === 'spikes') {
         this._drawSpikes(ctx, h);
       } else {
-        ctx.fillStyle = COLORS.INK;
-        ctx.fillRect(h.x + 4, h.y + 4, h.w, h.h);
-        ctx.fillStyle = COLORS.HAZARD_VERMILION;
-        ctx.strokeStyle = COLORS.INK;
-        ctx.lineWidth = 3;
+        if (shadowOffset > 0) {
+          ctx.fillStyle = inkColor;
+          ctx.fillRect(h.x + shadowOffset, h.y + shadowOffset, h.w, h.h);
+        }
+        ctx.fillStyle = wireframe ? '#FFFFFF' : (palette?.hazardFill || COLORS.HAZARD_VERMILION);
+        ctx.strokeStyle = inkColor;
+        ctx.lineWidth = wireframe ? 2 : 3;
         ctx.fillRect(h.x, h.y, h.w, h.h);
         ctx.strokeRect(h.x, h.y, h.w, h.h);
       }
@@ -406,33 +427,39 @@ export class Renderer {
     ctx.closePath();
   }
 
-  _drawExitDoor(ctx, exit) {
+  _drawExitDoor(ctx, exit, palette = null) {
     if (!exit || exit.hidden || exit.customRender) return;
+    const wireframe = Boolean(palette?.wireframe);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
 
-    // Hard offset shadow
-    ctx.fillStyle = COLORS.INK;
-    ctx.beginPath();
-    ctx.roundRect(exit.x + 4, exit.y + 4, exit.w, exit.h, [8, 8, 0, 0]);
-    ctx.fill();
+    if (shadowOffset > 0) {
+      ctx.fillStyle = inkColor;
+      ctx.beginPath();
+      ctx.roundRect(exit.x + shadowOffset, exit.y + shadowOffset, exit.w, exit.h, [8, 8, 0, 0]);
+      ctx.fill();
+    }
 
     // Door frame
-    ctx.fillStyle = exit.fake ? COLORS.MOVING_FILL : COLORS.EXIT_EMERALD;
-    ctx.strokeStyle = COLORS.INK;
-    ctx.lineWidth = 3;
+    ctx.fillStyle = exit.fake
+      ? (palette?.movingFill || COLORS.MOVING_FILL)
+      : (palette?.exitFill || COLORS.EXIT_EMERALD);
+    ctx.strokeStyle = inkColor;
+    ctx.lineWidth = wireframe ? 2 : 3;
     ctx.beginPath();
     ctx.roundRect(exit.x, exit.y, exit.w, exit.h, [8, 8, 0, 0]);
     ctx.fill();
     ctx.stroke();
 
     // Inner recessed arch
-    ctx.fillStyle = '#065F46';
+    ctx.fillStyle = palette?.exitInner || '#065F46';
     ctx.beginPath();
     ctx.roundRect(exit.x + 8, exit.y + 9, exit.w - 16, exit.h - 14, [5, 5, 0, 0]);
     ctx.fill();
 
     // Door knob
-    ctx.fillStyle = COLORS.MOVING_FILL;
-    ctx.strokeStyle = COLORS.INK;
+    ctx.fillStyle = palette?.movingFill || COLORS.MOVING_FILL;
+    ctx.strokeStyle = inkColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(exit.x + exit.w - 12, exit.y + exit.h * 0.56, 3.5, 0, Math.PI * 2);
@@ -442,7 +469,7 @@ export class Renderer {
     // Small "EXIT" badge above door
     ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = COLORS.INK;
+    ctx.fillStyle = inkColor;
     ctx.fillText('EXIT', exit.x + exit.w * 0.5, exit.y - 7);
   }
 
