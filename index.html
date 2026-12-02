@@ -133,6 +133,16 @@
           🔊
         </button>
         <button
+          id="btn-fullscreen"
+          class="ink-btn ink-btn--icon hud-fullscreen-btn"
+          type="button"
+          title="Fullscreen Landscape"
+          aria-label="Toggle Fullscreen Landscape"
+          aria-pressed="false"
+        >
+          ⛶
+        </button>
+        <button
           id="btn-settings"
           class="ink-btn ink-btn--icon"
           type="button"
@@ -376,7 +386,10 @@
         <button id="btn-right" class="touch-btn touch-btn--dir" type="button" aria-label="Move Right">▶</button>
       </div>
       <div class="touch-group-right">
-        <button id="btn-jump" class="touch-btn touch-btn--jump" type="button" aria-label="Jump">JUMP</button>
+        <button id="btn-jump" class="touch-btn touch-btn--jump" type="button" aria-label="Jump">
+          <span class="jump-chevron" aria-hidden="true">▲</span>
+          <span class="jump-label">JUMP</span>
+        </button>
       </div>
     </nav>
 
@@ -572,6 +585,62 @@
 
     <!-- Global Crisp Roast / Share / Alert Toast -->
     <div id="kalesh-toast" class="kalesh-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Strict Mobile Portrait Lock & Troll Revenge Overlay -->
+    <div
+      id="portraitLockOverlay"
+      class="portrait-lock-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="portrait-lock-title"
+    >
+      <div id="portrait-lock-card" class="portrait-lock-card">
+        <div class="portrait-lock-visual" aria-hidden="true">
+          <svg
+            id="portrait-lock-mascot"
+            class="portrait-mascot-svg"
+            viewBox="0 0 64 64"
+            width="64"
+            height="64"
+            data-rage="0"
+          >
+            <rect x="6" y="6" width="52" height="52" rx="11" fill="#F04438" stroke="#111111" stroke-width="5.5" />
+            <g class="portrait-brows">
+              <path class="portrait-brow portrait-brow--left" d="M15 20 L29 25" stroke="#111111" stroke-width="4.5" stroke-linecap="round" />
+              <path class="portrait-brow portrait-brow--right" d="M49 20 L35 25" stroke="#111111" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+            <circle cx="23" cy="30" r="5" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+            <circle cx="41" cy="30" r="5" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+            <circle cx="24" cy="31" r="2.2" fill="#111111" />
+            <circle cx="40" cy="31" r="2.2" fill="#111111" />
+            <path d="M21 44 Q32 39 43 44" fill="none" stroke="#111111" stroke-width="3.6" stroke-linecap="round" />
+          </svg>
+          <span class="portrait-arrow-cue">↻</span>
+          <svg class="rotating-phone-svg" viewBox="0 0 48 48" width="46" height="46">
+            <rect x="13" y="5" width="22" height="38" rx="4" fill="#FFFDF8" stroke="#111111" stroke-width="3.2" />
+            <rect x="16.5" y="10" width="15" height="24" fill="#FFE853" stroke="#111111" stroke-width="2" />
+            <circle cx="24" cy="38.5" r="1.8" fill="#111111" />
+          </svg>
+        </div>
+
+        <span class="portrait-lock-badge">🚫 PORTRAIT MODE BLOCKED</span>
+        <h2 id="portrait-lock-title" class="portrait-lock-headline">REELS DEKH RAHA HAI KYA? 📱</h2>
+        <p class="portrait-lock-sub">
+          Phone <strong>TEDA (Landscape)</strong> kar! Seedhe phone mein KALESH nahi chalega.
+        </p>
+
+        <p id="portrait-lock-status" class="portrait-lock-status hidden" aria-live="polite"></p>
+
+        <div class="portrait-lock-actions">
+          <button id="btn-force-landscape" class="ink-btn ink-btn--yellow portrait-force-btn" type="button">
+            ⛶ FORCE LANDSCAPE MODE
+          </button>
+          <button id="btn-portrait-bait" class="ink-btn ink-btn--white portrait-bait-btn" type="button">
+            Main Portrait Mein Hi Khelunga 🤡
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <noscript>

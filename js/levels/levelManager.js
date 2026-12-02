@@ -475,6 +475,8 @@ export class LevelManager {
 
     this.renderer.update(dt);
 
+    this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
+
     switch (this.state) {
       case GAME_STATE.PLAYING:
         this._updatePlaying(dt);
@@ -501,23 +503,14 @@ export class LevelManager {
       case GAME_STATE.LEVEL_CLEAR:
         this.player.updateVisuals(dt);
         this._clearElapsed += dt;
-        if (!this._clearSkipShown && this._clearElapsed >= TIMING.CLEAR_SKIP_DELAY_S) {
-          this._clearSkipShown = true;
-          const hasNext = this.activeIndex < this.levels.length - 1;
-          if (hasNext || this.audio.isPlaying?.('theme')) {
-            this.ui.showSkipButton?.({
-              label: hasNext ? 'SKIP ⏭' : 'SKIP ⏭',
-              keyTag: 'SPACE',
-              onSkip: () => this.skipClearAndAdvance(),
-            });
-          }
-        }
+        this.ui.hideSkipButton?.();
         if (this._clearCanAutoAdvance && this._clearElapsed >= this._clearSafetyDuration) {
           this._autoAdvanceNextLevel();
         }
         break;
 
       case GAME_STATE.PAUSED:
+        this.ui.hideSkipButton?.();
         this.player.updateVisuals(dt);
         break;
 
