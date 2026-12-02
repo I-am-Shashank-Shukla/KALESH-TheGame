@@ -6,6 +6,14 @@ export const AUDIO_CHANNELS = Object.freeze({
   THEME: 'theme',
 });
 
+// Chapter 2 Wishlist Sound Aliases -> Season 1 MP3s (zero 404s / zero wishlist warnings)
+export const CH2_SOUND_ALIASES = Object.freeze({
+  aadhaar_scan_beep: 'whatsapp_ping',
+  challan_whistle: 'vine_boom',
+  kyc_rejected_buzzer: 'captcha_fail',
+  vault_unlock_clank: 'yaad_aya',
+});
+
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
@@ -247,8 +255,14 @@ export class AudioManager {
     this.setChannelGain(AUDIO_CHANNELS.THEME, 1);
   }
 
+  resolveSoundKey(key) {
+    if (!key) return key;
+    return CH2_SOUND_ALIASES[key] || key;
+  }
+
   hasSound(key) {
-    return REGISTERED_KEY_SET.has(key) && this.cache.get(key) !== 'missing';
+    const resolved = this.resolveSoundKey(key);
+    return REGISTERED_KEY_SET.has(resolved) && this.cache.get(resolved) !== 'missing';
   }
 
   warnWishlistOnce(key) {
@@ -267,7 +281,8 @@ export class AudioManager {
   }
 
   getChannelForKey(key) {
-    return SOUND_CHANNEL_MAP.get(key) || AUDIO_CHANNELS.SFX;
+    const resolved = this.resolveSoundKey(key);
+    return SOUND_CHANNEL_MAP.get(resolved) || AUDIO_CHANNELS.SFX;
   }
 
   /**
@@ -276,32 +291,35 @@ export class AudioManager {
    */
   getDuration(key) {
     if (!key) return 0;
-    const cached = this.cache.get(key);
+    const resolved = this.resolveSoundKey(key);
+    const cached = this.cache.get(resolved);
     if (cached && typeof cached === 'object' && typeof cached.duration === 'number') {
       return cached.duration;
     }
-    return AUDIO_DURATION_ESTIMATES[key] ?? 0.6;
+    return AUDIO_DURATION_ESTIMATES[resolved] ?? 0.6;
   }
 
   isPlaying(channel, key = null) {
+    const resolved = this.resolveSoundKey(key);
     const nodes = this.activeNodes[channel];
     if (nodes && nodes.size > 0) {
-      return key === null ? true : this.activeKeys[channel] === key;
+      return resolved === null ? true : this.activeKeys[channel] === resolved;
     }
     const pending = this._pendingChannelPlay.get(channel);
     if (pending) {
-      return key === null ? true : pending.key === key;
+      return resolved === null ? true : pending.key === resolved;
     }
     return false;
   }
 
   getActiveRemaining(channel, expectedKey = null) {
+    const resolved = this.resolveSoundKey(expectedKey);
     const pending = this._pendingChannelPlay.get(channel);
-    if (pending && (expectedKey === null || pending.key === expectedKey)) {
+    if (pending && (resolved === null || pending.key === resolved)) {
       return this.getDuration(pending.key);
     }
     const meta = this.activeMeta[channel];
-    if (!meta || (expectedKey !== null && meta.key !== expectedKey)) return 0;
+    if (!meta || (resolved !== null && meta.key !== resolved)) return 0;
     if (!this.activeNodes[channel] || this.activeNodes[channel].size === 0) return 0;
     if (meta.loop) return Infinity;
     const elapsed = (performance.now() - meta.startedAtMs) / 1000;
@@ -314,9 +332,10 @@ export class AudioManager {
    */
   attachOnEnded(channel, expectedKey, callback) {
     if (typeof callback !== 'function') return { attached: false, remaining: 0, duration: 0 };
+    const resolved = this.resolveSoundKey(expectedKey);
 
     const pending = this._pendingChannelPlay.get(channel);
-    if (pending && (!expectedKey || pending.key === expectedKey)) {
+    if (pending && (!resolved || pending.key === resolved)) {
       pending.callbacks.push(callback);
       const dur = this.getDuration(pending.key);
       return { attached: true, remaining: dur, duration: dur };
@@ -325,7 +344,7 @@ export class AudioManager {
     const meta = this.activeMeta[channel];
     if (
       meta &&
-      (!expectedKey || meta.key === expectedKey) &&
+      (!resolved || meta.key === resolved) &&
       this.activeNodes[channel]?.size > 0
     ) {
       const rec = this._playbackRecords.get(meta.playbackId);
@@ -343,9 +362,10 @@ export class AudioManager {
   }
 
   stopChannel(channel, onlyKey = null) {
-    if (onlyKey && this.activeKeys[channel] !== onlyKey) {
+    const resolvedOnly = this.resolveSoundKey(onlyKey);
+    if (resolvedOnly && this.activeKeys[channel] !== resolvedOnly) {
       const pending = this._pendingChannelPlay.get(channel);
-      if (pending && pending.key === onlyKey) {
+      if (pending && pending.key === resolvedOnly) {
         this._pendingChannelPlay.delete(channel);
       }
       return;
@@ -487,7 +507,8 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.THEME);
   }
 
-  play(key, options = {}) {
+  play(rawKey, options = {}) {
+    const key = this.resolveSoundKey(rawKey);
     const isRegistered = REGISTERED_KEY_SET.has(key);
     const isSynthOnly = SYNTH_ONLY_KEYS.has(key);
     const isOptionalWishlist = !isRegistered && !isSynthOnly;

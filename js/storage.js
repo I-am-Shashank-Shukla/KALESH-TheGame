@@ -236,6 +236,12 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     }
   }
 
+  const season1Levels = levels.slice(0, 15);
+  const s1TotalPlayable = season1Levels.length;
+  const s1ClearedCount = season1Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
+  const ch2Levels = levels.slice(15);
+  const s2ClearedCount = ch2Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
+
   const hardestLvl = levels.find((l) => l.slug === hardestSlug) || levels[activeIndex] || levels[1] || levels[0];
   const currentLvl = levels[activeIndex] || levels[0];
   const continueIndex = Math.min(maxIdx, Math.max(0, save.lastPlayedIndex || unlockedIndex));
@@ -250,7 +256,10 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     save,
     totalPlayable,
     clearedCount,
-    season1Cleared: totalPlayable > 0 && clearedCount >= totalPlayable,
+    s1TotalPlayable,
+    s1ClearedCount,
+    s2ClearedCount,
+    season1Cleared: s1TotalPlayable > 0 && s1ClearedCount >= s1TotalPlayable,
     careerDeaths: save.careerDeaths,
     cluesUsed: save.cluesUsed || 0,
     rankTitle: getRoastRankTitle(save.careerDeaths),

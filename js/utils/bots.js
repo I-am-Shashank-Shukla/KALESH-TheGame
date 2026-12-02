@@ -1458,4 +1458,136 @@ export function registerDefaultBots(harness) {
 
     return { ok: true, slug: 'sandbox', botName: 'chaosDirectorSystemTest', actual: 'pass', simSeconds: 0.25 };
   });
+
+  // ── Level 15 (slot 15 / LVL 16): aadat_ka_aadhaar ("AADAT KA AADHAAR") ─────
+
+  const withQueryArchetype = async (archetypeId, fn) => {
+    const prevHref = window.location.href;
+    window.history.replaceState(null, '', `?archetype=${encodeURIComponent(archetypeId)}`);
+    try {
+      harness.levelManager.loadBySlug('aadat_ka_aadhaar');
+      return await fn();
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+  };
+
+  const aadhaarClimbToKycKey = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1 (SPEED/BALANCED): cross 5.2t -> short hop at 5.8t cleanly over Challan bumper [7.6..9.0t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.8 * 32, 120);
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 9.6 * 32, 90);
+
+    // Jump cleanly across Lower Pit [12.5..15.0t] over "EASY" bait (13.75t, 1.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 60);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 15.6 * 32, 100);
+    if (harness.levelManager.player.x > 17.2 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 16.9 * 32, 60);
+    }
+
+    // Climb STEP_1 (17.5..20.5t, y=2.2t) -> UPPER_RIGHT (16.0..26.8t, y=4.4t) -> KYC KEY (25.0t)
+    await bot.press(['right', 'jump'], 13);
+    await holdUntil(
+      bot,
+      ['right'],
+      (s) => s.hero.grounded && s.hero.y + s.hero.h <= 376 && s.hero.x >= 19.6 * 32,
+      110
+    );
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.kycGrabbed), 140);
+  };
+
+  // 1. Full 4-Beat Clear
+  harness.register('aadat_ka_aadhaar', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await aadhaarClimbToKycKey(bot);
+
+    // Beat 3: Return left across Upper Balcony (25.0 -> 6.0t), jumping Biometric Laser & 16.0..13.5t gap
+    for (let step = 0; step < 320; step++) {
+      const st = getSt();
+      if (!st || st.overridePulled) break;
+      const s = bot.snapshot();
+      if (s.state !== 'PLAYING') {
+        throw new Error(`Unexpected state returning left in LVL 16: state=${s.state} lastDeath=${JSON.stringify(harness.levelManager.lastDeath)}`);
+      }
+      const hxT = s.hero.x / 32;
+      const hcT = (s.hero.x + s.hero.w * 0.5) / 32;
+      const nearUpperGap = s.hero.grounded && hxT >= 15.6 && hxT <= 16.7;
+      const teleNear = st.laserTelegraphing && hcT >= st.laserX - 0.8 && hcT <= st.laserX + 2.4;
+      const laserThreat = s.hero.grounded && st.laserActive && Math.abs(st.laserX - hcT) <= 2.3;
+      if (teleNear) {
+        await bot.wait(2);
+      } else if (laserThreat) {
+        await bot.press(['jump'], 12);
+        await bot.until((sn) => sn.hero.grounded || sn.state !== 'PLAYING', 60);
+      } else if (nearUpperGap) {
+        const landingUnsafe = st.laserActive && st.laserX >= 9.5 && st.laserX <= 15.2;
+        if (landingUnsafe) {
+          await bot.wait(4);
+        } else {
+          await bot.press(['left', 'jump'], 13);
+          await holdUntil(bot, ['left'], (sn) => sn.hero.grounded || sn.state !== 'PLAYING', 70);
+        }
+      } else {
+        await bot.press(['left'], 2);
+      }
+    }
+    if (!getSt()?.overridePulled) {
+      throw new Error(`Failed to reach Override Lever at x=6.0t: ${JSON.stringify(getSt())}`);
+    }
+
+    // Drop safely left off UPPER_LEFT (4.8t) to lower floor (Beat 1 traps now disabled)
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.x <= 4.3 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y + s.hero.h >= 430, 90);
+
+    // Sprint back right across Lower Pit [12.5..15.0t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 140);
+    await bot.press(['right', 'jump'], 16);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 16.5 * 32, 100);
+
+    // Beat 4: Trigger OTP trap (>= 20.4t) and jump cleanly over [24.2..25.4t] into Exit Door (27.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 120);
+    await bot.press(['right', 'jump'], 15);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 100);
+    return bot.assertOutcome('win', 8);
+  });
+
+  // 2. Speedrunner Challan Trap (?archetype=SPEEDRUNNER) -> die:challan_trap
+  harness.register('aadat_ka_aadhaar', 'speedrunnerChallanFail', async (bot) => {
+    return withQueryArchetype('SPEEDRUNNER', async () => {
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+      return bot.assertOutcome('die:challan_trap', 5);
+    });
+  });
+
+  // 3. Jump Addict Spike Canopy (?archetype=JUMP_ADDICT) -> die:canopy_spikes
+  harness.register('aadat_ka_aadhaar', 'jumpAddictCanopyFail', async (bot) => {
+    return withQueryArchetype('JUMP_ADDICT', async () => {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.6 * 32, 90);
+      await bot.press(['right', 'jump'], 12);
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 60);
+      return bot.assertOutcome('die:canopy_spikes', 5);
+    });
+  });
+
+  // 4. Overthinker Crumbling Floor (?archetype=OVERTHINKER) -> die:overthink_pit
+  harness.register('aadat_ka_aadhaar', 'overthinkerFloorFail', async (bot) => {
+    return withQueryArchetype('OVERTHINKER', async () => {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 3.6 * 32, 80);
+      await bot.until((s) => s.state !== 'PLAYING', 180);
+      return bot.assertOutcome('die:overthink_pit', 5);
+    });
+  });
+
+  // 5. KYC Biometric Laser Failure -> die:biometric_laser
+  harness.register('aadat_ka_aadhaar', 'kycLaserFail', async (bot) => {
+    await aadhaarClimbToKycKey(bot);
+    // Position cleanly at x ~ 17.0t on UPPER_RIGHT directly in the path of the sweeping Biometric Laser
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 17.0 * 32 || s.state !== 'PLAYING', 120);
+    await bot.until((s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:biometric_laser', 6);
+  });
 }

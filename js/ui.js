@@ -484,13 +484,12 @@ export class UIManager {
       this.btnNotifyS2.addEventListener('click', () => {
         this.audio.unlock();
         const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
-        const total = summary.totalPlayable || BUILT_LEVEL_COUNT;
-        if (summary.season1Cleared) {
+        if (summary.unlockedIndex >= 15 || summary.season1Cleared) {
           this.audio.play('alag_level');
-          this.showToast('Season 2 pakka aa raha hai. Tab tak doston ko torture kar!', 3200);
+          this.showToast('LVL 16 live hai! Baaki 17–30 jaldi aa rahe hain 🤖', 3200);
         } else {
           this.audio.play('shakal_dekhi');
-          this.showToast(`Pehle Page 1 ke ${total} levels toh paar kar le, legend.`, 3200);
+          this.showToast(`Pehle Page 1 ke ${summary.s1TotalPlayable || 15} levels toh paar kar le, legend.`, 3200);
         }
       });
     }
@@ -515,23 +514,7 @@ export class UIManager {
     if (this._teaserBuilt) return;
     this._teaserBuilt = true;
 
-    if (this.levelListS2El) {
-      this.levelListS2El.innerHTML = '';
-      SEASON2_TEASERS.forEach((name, idx) => {
-        const num = 16 + idx;
-        const card = document.createElement('div');
-        card.className = 'ink-btn level-item teaser-card';
-        card.innerHTML = `
-          <div class="level-item-top">
-            <span class="level-code-tag">LVL ${num}</span>
-            <span>🔒</span>
-          </div>
-          <span class="level-item-name">${name}</span>
-          <div class="level-item-meta"><span>COMING SOON</span><span>🤖</span></div>
-        `;
-        this.levelListS2El.appendChild(card);
-      });
-    }
+    this._renderPage2Grid();
 
     if (this.levelListS3El) {
       this.levelListS3El.innerHTML = '';
@@ -678,7 +661,7 @@ export class UIManager {
       this.btnMenuLevels.textContent = `🗺 LEVELS (${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT})`;
     }
     if (this.tabPage1MetaEl) {
-      this.tabPage1MetaEl.textContent = `${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT}`;
+      this.tabPage1MetaEl.textContent = `${summary.s1ClearedCount ?? summary.clearedCount} / ${summary.s1TotalPlayable || 15}`;
     }
     if (this.season1StatusPill) {
       this.season1StatusPill.textContent = summary.season1Cleared ? '100% CLEARED ✓' : 'PLAYABLE NOW';
@@ -881,83 +864,115 @@ export class UIManager {
     }
   }
 
+  _createPlayableLevelButton(lvl, idx, summary) {
+    const clearedInfo = summary.save.cleared?.[lvl.slug];
+    const isCleared = Boolean(clearedInfo);
+    const isLocked = idx > summary.unlockedIndex && !isCleared;
+    const isActive = idx === this._activeIndexCache;
+    const displayCode = lvl.code || `LVL ${String(idx + 1).padStart(2, '0')}`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = [
+      'ink-btn',
+      'level-item',
+      isActive ? 'is-active' : '',
+      isCleared ? 'is-cleared' : '',
+      isLocked ? 'is-locked' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    btn.dataset.levelIndex = String(idx);
+    btn.dataset.levelSlug = lvl.slug || `lvl_${idx}`;
+
+    let statusHtml = '';
+    if (isLocked) {
+      statusHtml = '<span class="check-stamp" style="background:#5C584F">🔒</span>';
+    } else if (isCleared && clearedInfo.bestDeaths === 0) {
+      statusHtml = '<span class="flawless-stamp">0💀 FLAWLESS</span>';
+    } else if (isCleared) {
+      statusHtml = '<span class="check-stamp">✓</span>';
+    }
+
+    const bestDeaths = typeof clearedInfo?.bestDeaths === 'number' ? clearedInfo.bestDeaths : null;
+    const rightMeta = isActive
+      ? 'ACTIVE'
+      : isLocked
+        ? 'LOCKED'
+        : isCleared
+          ? bestDeaths !== null
+            ? `BEST ${bestDeaths}💀`
+            : 'DONE ✓'
+          : 'PLAY';
+
+    btn.innerHTML = `
+      <div class="level-item-top">
+        <span class="level-code-tag">${displayCode}</span>
+        ${statusHtml}
+      </div>
+      <span class="level-item-name">${lvl.name}</span>
+      <div class="level-item-meta">
+        <span>${isCleared ? 'CLEARED' : isLocked ? 'STAGE LOCKED' : 'READY'}</span>
+        <span>${rightMeta}</span>
+      </div>
+    `;
+
+    btn.addEventListener('click', () => {
+      this.audio.unlock();
+      if (isLocked) {
+        this.audio.play('wrong');
+        this.showToast('Pehle pichhla level paar kar le, legend 🔒', 2400);
+        return;
+      }
+      this.audio.play('click');
+      this.setDrawerOpen(false);
+      this.hideTitleScreen();
+      if (typeof this.onSelectLevel === 'function') this.onSelectLevel(idx);
+    });
+    return btn;
+  }
+
+  _renderPage2Grid(summary = null) {
+    if (!this.levelListS2El) return;
+    const resolvedSummary = summary || summarizeProgress(this._levelsCache, this._activeIndexCache);
+    this.levelListS2El.innerHTML = '';
+
+    SEASON2_TEASERS.forEach((teaserName, offset) => {
+      const idx = 15 + offset;
+      const liveLvl = this._levelsCache?.[idx];
+      if (liveLvl) {
+        this.levelListS2El.appendChild(this._createPlayableLevelButton(liveLvl, idx, resolvedSummary));
+        return;
+      }
+      const num = 16 + offset;
+      const card = document.createElement('div');
+      card.className = 'ink-btn level-item teaser-card';
+      card.innerHTML = `
+        <div class="level-item-top">
+          <span class="level-code-tag">LVL ${num}</span>
+          <span>🔒</span>
+        </div>
+        <span class="level-item-name">${teaserName}</span>
+        <div class="level-item-meta"><span>COMING SOON</span><span>🤖</span></div>
+      `;
+      this.levelListS2El.appendChild(card);
+    });
+  }
+
   populateLevels(levels, activeIndex) {
     this._levelsCache = levels || [];
     this._activeIndexCache = activeIndex ?? 0;
 
     const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
 
-    if (!this.levelListEl) return;
-    this.levelListEl.innerHTML = '';
-
-    this._levelsCache.forEach((lvl, idx) => {
-      const clearedInfo = summary.save.cleared?.[lvl.slug];
-      const isCleared = Boolean(clearedInfo);
-      const isLocked = idx > summary.unlockedIndex && !isCleared;
-      const isActive = idx === this._activeIndexCache;
-      const displayCode = lvl.code || `LVL ${String(idx + 1).padStart(2, '0')}`;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = [
-        'ink-btn',
-        'level-item',
-        isActive ? 'is-active' : '',
-        isCleared ? 'is-cleared' : '',
-        isLocked ? 'is-locked' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      btn.dataset.levelIndex = String(idx);
-      btn.dataset.levelSlug = lvl.slug || `lvl_${idx}`;
-
-      let statusHtml = '';
-      if (isLocked) {
-        statusHtml = '<span class="check-stamp" style="background:#5C584F">🔒</span>';
-      } else if (isCleared && clearedInfo.bestDeaths === 0) {
-        statusHtml = '<span class="flawless-stamp">0💀 FLAWLESS</span>';
-      } else if (isCleared) {
-        statusHtml = '<span class="check-stamp">✓</span>';
-      }
-
-      const bestDeaths = typeof clearedInfo?.bestDeaths === 'number' ? clearedInfo.bestDeaths : null;
-      const rightMeta = isActive
-        ? 'ACTIVE'
-        : isLocked
-          ? 'LOCKED'
-          : isCleared
-            ? bestDeaths !== null
-              ? `BEST ${bestDeaths}💀`
-              : 'DONE ✓'
-            : 'PLAY';
-
-      btn.innerHTML = `
-        <div class="level-item-top">
-          <span class="level-code-tag">${displayCode}</span>
-          ${statusHtml}
-        </div>
-        <span class="level-item-name">${lvl.name}</span>
-        <div class="level-item-meta">
-          <span>${isCleared ? 'CLEARED' : isLocked ? 'STAGE LOCKED' : 'READY'}</span>
-          <span>${rightMeta}</span>
-        </div>
-      `;
-
-      btn.addEventListener('click', () => {
-        this.audio.unlock();
-        if (isLocked) {
-          this.audio.play('wrong');
-          this.showToast('Pehle pichhla level paar kar le, legend 🔒', 2400);
-          return;
-        }
-        this.audio.play('click');
-        this.setDrawerOpen(false);
-        this.hideTitleScreen();
-        if (typeof this.onSelectLevel === 'function') this.onSelectLevel(idx);
+    if (this.levelListEl) {
+      this.levelListEl.innerHTML = '';
+      this._levelsCache.slice(0, 15).forEach((lvl, idx) => {
+        this.levelListEl.appendChild(this._createPlayableLevelButton(lvl, idx, summary));
       });
-      this.levelListEl.appendChild(btn);
-    });
+    }
 
+    this._renderPage2Grid(summary);
     this.syncCareerUi();
   }
 
@@ -1184,7 +1199,17 @@ export class UIManager {
       this.btnBannerReceipt.onclick = null;
     }
     if (this.btnBannerLevels) {
-      this.btnBannerLevels.classList.add('hidden');
+      if (!hasNext) {
+        this.btnBannerLevels.classList.remove('hidden');
+        this.btnBannerLevels.onclick = () => {
+          this.audio.unlock();
+          this.audio.play('click');
+          this.hideClearBanner();
+          this.setDrawerOpen(true);
+        };
+      } else {
+        this.btnBannerLevels.classList.add('hidden');
+      }
     }
 
     this.btnBannerReplay.textContent = 'Replay Level';
@@ -1206,7 +1231,16 @@ export class UIManager {
     this.clearBanner.classList.remove('hidden');
   }
 
-  showSeasonComplete({ levels = [], deaths = 0, ghosts = 0, onReplay, onReplayKalesh, onOpenLevels }) {
+  showSeasonComplete({
+    levels = [],
+    deaths = 0,
+    ghosts = 0,
+    hasNext = false,
+    onNext = null,
+    onReplay,
+    onReplayKalesh,
+    onOpenLevels,
+  }) {
     const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = 'SEASON 1 COMPLETE 🎉';
@@ -1264,14 +1298,25 @@ export class UIManager {
 
     if (this.btnBannerNext) {
       this.btnBannerNext.classList.remove('hidden');
-      this.btnBannerNext.textContent = 'REPLAY KALESH';
-      this.btnBannerNext.onclick = () => {
-        this.audio.unlock();
-        this.audio.play('click');
-        this.hideClearBanner();
-        this.btnBannerNext.textContent = 'Next Level →';
-        if (typeof onReplayKalesh === 'function') onReplayKalesh();
-      };
+      if (hasNext && typeof onNext === 'function') {
+        this.btnBannerNext.textContent = 'ENTER CHAPTER 2 →';
+        this.btnBannerNext.onclick = () => {
+          this.audio.unlock();
+          this.audio.play('click');
+          this.hideClearBanner();
+          this.btnBannerNext.textContent = 'Next Level →';
+          onNext();
+        };
+      } else {
+        this.btnBannerNext.textContent = 'REPLAY KALESH';
+        this.btnBannerNext.onclick = () => {
+          this.audio.unlock();
+          this.audio.play('click');
+          this.hideClearBanner();
+          this.btnBannerNext.textContent = 'Next Level →';
+          if (typeof onReplayKalesh === 'function') onReplayKalesh();
+        };
+      }
     }
 
     this.clearBanner.classList.remove('hidden');

@@ -45,6 +45,7 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   say_cheese: 12,
   sharma_ji: 13,
   bhag_darwaza: 14,
+  aadat_ka_aadhaar: 15,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -63,6 +64,7 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [12, 'say_cheese'],
   [13, 'sharma_ji'],
   [14, 'bhag_darwaza'],
+  [15, 'aadat_ka_aadhaar'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -1015,6 +1017,7 @@ export class LevelManager {
 
     const clearToken = ++this._clearToken;
     const hasNext = this.activeIndex < this.levels.length - 1;
+    const isSeason1Finale = this.level?.slug === 'bhag_darwaza';
     const clearTrack = this.deaths <= 1 ? 'alag_level' : 'win_gta';
 
     this._clearElapsed = 0;
@@ -1027,12 +1030,12 @@ export class LevelManager {
         loop: false,
         onEnded: () => {
           this.ui.hideSkipButton?.();
-          if (hasNext && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
+          if (hasNext && !isSeason1Finale && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
             this._autoAdvanceNextLevel();
           }
         },
       });
-      if (hasNext && playRes?.started) {
+      if (hasNext && !isSeason1Finale && playRes?.started) {
         const clipDur =
           playRes.duration ||
           (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(clearTrack) : 2.0);
@@ -1041,11 +1044,18 @@ export class LevelManager {
       }
     }
 
-    if (!hasNext && typeof this.level.onCampaignClear === 'function') {
+    if (isSeason1Finale && typeof this.level.onCampaignClear === 'function') {
       const handled = this.level.onCampaignClear(this.ctxAdapter, {
         levels: this.levels,
         deaths: this.deaths,
         ghosts: this.failedAttempts.length,
+        hasNext,
+        onNext: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.removeTrap('campaign-complete');
+          this.load(this.activeIndex + 1);
+        },
         onReplayKalesh: () => {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();
@@ -1062,11 +1072,17 @@ export class LevelManager {
       if (handled === true) return;
     }
 
-    if (!hasNext && typeof this.ui.showSeasonComplete === 'function') {
+    if (isSeason1Finale && typeof this.ui.showSeasonComplete === 'function') {
       this.ui.showSeasonComplete({
         levels: this.levels,
         deaths: this.deaths,
         ghosts: this.failedAttempts.length,
+        hasNext,
+        onNext: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.load(this.activeIndex + 1);
+        },
         onReplay: () => {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();

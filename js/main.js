@@ -20,6 +20,7 @@ import levelRageQuit from './levels/level_rage_quit.js';
 import levelSayCheese from './levels/level_say_cheese.js';
 import levelSharmaJi from './levels/level_sharma_ji.js';
 import levelBhagDarwaza from './levels/level_bhag_darwaza.js';
+import levelAadatKaAadhaar from './levels/level_aadat_ka_aadhaar.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -98,6 +99,7 @@ function bootstrap() {
     levelSayCheese,
     levelSharmaJi,
     levelBhagDarwaza,
+    levelAadatKaAadhaar,
   ]);
   levelManager.load(0);
   ui.showTitleScreen({
