@@ -2526,10 +2526,10 @@ body.is-left-handed .touch-controls {
   }
 }
 
-/* Mobile Landscape (844x390, 932x430 and short coarse-pointer viewports):
+/* Mobile Landscape (844x390, 915x412, 932x430 and short/coarse-pointer landscape phones):
    100% edge-to-edge full-screen canvas + floating Paper-Ink HUD & corner touch controls */
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023px),
-       (pointer: coarse) and (orientation: landscape) and (max-width: 1023px) {
+@media (max-height: 540px) and (orientation: landscape),
+       (pointer: coarse) and (orientation: landscape) {
   .hud-brand-badge,
   .death-label,
   .controls-hint,

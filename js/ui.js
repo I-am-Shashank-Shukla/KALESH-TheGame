@@ -1290,9 +1290,9 @@ export class UIManager {
     const coarsePrimary = window.matchMedia?.('(pointer: coarse)')?.matches;
     const finePrimary = window.matchMedia?.('(pointer: fine)')?.matches;
     const isPortrait = vh > vw;
-    const isShortLandscape = !isPortrait && vh <= 520 && vw < 1024;
+    const isShortLandscape = !isPortrait && vh <= 540;
     const isPhoneSize = vw < 768 || isShortLandscape;
-    const showTouch = Boolean((coarsePrimary && vw < 1024) || (!finePrimary && isPhoneSize) || isShortLandscape);
+    const showTouch = Boolean(coarsePrimary || (!finePrimary && isPhoneSize) || isShortLandscape);
 
     document.body.classList.toggle('is-touch-enabled', showTouch);
     document.body.classList.toggle('is-touch-hidden', !showTouch);
