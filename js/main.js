@@ -2,7 +2,7 @@ import { FIXED_DT, MAX_FRAME_DT } from './config.js';
 import { AudioManager } from './audio.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
-import { UIManager } from './ui.js';
+import { UIManager, tryForceLandscape } from './ui.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
 import level0Sandbox from './levels/level0_sandbox.js';
@@ -61,13 +61,37 @@ function bootstrap() {
   });
 
   let levelManager = null;
+  let lastTime = performance.now();
+  let accumulator = 0;
+  let botBusy = false;
+  let portraitPaused = false;
+
+  const syncPortraitGate = (locked) => {
+    const nextLocked = typeof locked === 'boolean' ? locked : Boolean(ui?.syncPortraitLock?.());
+    if (nextLocked && !portraitPaused) {
+      input.clearAll();
+      accumulator = 0;
+    } else if (!nextLocked && portraitPaused) {
+      lastTime = performance.now();
+      accumulator = 0;
+    }
+    portraitPaused = nextLocked;
+    return portraitPaused;
+  };
 
   const ui = new UIManager({
     audio,
     input,
-    onSelectLevel: (index) => levelManager.load(index),
-    onRestart: () => levelManager.load(levelManager.activeIndex),
+    onSelectLevel: (index) => {
+      if (syncPortraitGate()) return;
+      levelManager.load(index);
+    },
+    onRestart: () => {
+      if (syncPortraitGate()) return;
+      levelManager.load(levelManager.activeIndex);
+    },
     onFakeSkip: () => levelManager.triggerFakeSkipPrank(),
+    onPortraitLockChange: (locked) => syncPortraitGate(locked),
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
@@ -78,6 +102,8 @@ function bootstrap() {
       audio.stopTheme();
       ui.showTitleScreen({
         onStart: (targetIndex) => {
+          void tryForceLandscape();
+          if (syncPortraitGate()) return;
           audio.unlock();
           input.suppressSpaceJumpUntilRelease?.();
           levelManager.load(targetIndex ?? 0);
@@ -110,17 +136,16 @@ function bootstrap() {
     levelChashmaLagaLe,
   ]);
   levelManager.load(0);
+  syncPortraitGate();
   ui.showTitleScreen({
     onStart: (targetIndex) => {
+      void tryForceLandscape();
+      if (syncPortraitGate()) return;
       audio.unlock();
       input.suppressSpaceJumpUntilRelease?.();
       levelManager.load(targetIndex ?? 0);
     },
   });
-
-  let lastTime = performance.now();
-  let accumulator = 0;
-  let botBusy = false;
 
   function processGlobalEdges() {
     if (input.skipJustPressed) {
@@ -177,6 +202,8 @@ function bootstrap() {
     renderer,
     playstyleProfiler: levelManager.playstyleProfiler,
     chaosDirector: levelManager.chaosDirector,
+    isPortraitPaused: () => portraitPaused,
+    tryForceLandscape,
   };
 
   input.onStageClick?.(() => {
@@ -195,6 +222,7 @@ function bootstrap() {
   const scheduleViewportSync = () => {
     clearTimeout(viewportSyncTimer);
     viewportSyncTimer = setTimeout(() => {
+      syncPortraitGate();
       renderer.syncSize();
       ui.syncStageLayout();
       ui.syncResponsiveHints();
@@ -211,6 +239,7 @@ function bootstrap() {
     if (document.hidden) {
       if (
         !botBusy &&
+        !portraitPaused &&
         !ui.isTitleScreenVisible() &&
         !ui.isDrawerOpen?.() &&
         !ui.isSettingsOpen?.()
@@ -222,6 +251,7 @@ function bootstrap() {
     if (
       leftMidLevel &&
       !botBusy &&
+      !portraitPaused &&
       !ui.isTitleScreenVisible() &&
       !ui.isDrawerOpen?.() &&
       !ui.isSettingsOpen?.()
@@ -237,6 +267,16 @@ function bootstrap() {
     if (botBusy) {
       lastTime = now;
       accumulator = 0;
+      levelManager.render();
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (portraitPaused || ui.isPortraitLocked?.()) {
+      lastTime = now;
+      accumulator = 0;
+      input.consumeGlobalEdges();
+      input.consumeStepEdges();
       levelManager.render();
       requestAnimationFrame(frame);
       return;
