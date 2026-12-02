@@ -1868,4 +1868,108 @@ export function registerDefaultBots(harness) {
     await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
     return bot.assertOutcome('die:tax_audit', 6);
   });
+
+  // ── Level 18 (slot 18 / LVL 19): darwaza_bhadak_gaya ("DARWAZA BHADAK GAYA") ──
+
+  const paintClimbToUpperDeck = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Outrun live MS Paint Eraser along FLOOR_LEFT & jump onto STEP_MID [10.6..14.2t, 1.8t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.35 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.y <= 355 && s.hero.x >= 10.6 * 32, 100);
+
+    // Jump from STEP_MID to UPPER_PAINT_DECK [15.6..22.6t, top 3.4t]
+    if (bot.snapshot().hero.x < 12.9 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.0 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.y <= 310, 110);
+    await bot.until(() => Boolean(getSt()?.lavaFilled), 30);
+    return getSt();
+  };
+
+  const paintDropOffUpperDeckToWakeDoor = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Run right off UPPER_PAINT_DECK onto BALCONY_ERASER, drop left onto FLOOR_RIGHT, then approach x >= 25.2t cleanly
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 345, 90);
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 395, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 395, 90);
+    await holdUntil(
+      bot,
+      ['right'],
+      () => {
+        const ds = getSt()?.doorState;
+        return ds === 'FREEZE' || ds === 'CHASING';
+      },
+      120
+    );
+  };
+
+  // 1. Clean Win Bot (Bait Hunter Door -> Climb BALCONY_ERASER -> Stomp ERASER -> Clear Stunned Door)
+  harness.register('darwaza_bhadak_gaya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await paintClimbToUpperDeck(bot);
+    await paintDropOffUpperDeckToWakeDoor(bot);
+
+    // Bait chasing Hunter Door leftward & climb onto BALCONY_ERASER [20.2..25.0t, 2.3t]
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.3 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 345, 90);
+
+    // Position onto [ERASER] stomp pad [22.0..23.4t] and wait until Hunter Door runs under to get stunned
+    if (bot.snapshot().hero.x < 22.3 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.4 * 32, 60);
+    } else if (bot.snapshot().hero.x > 23.0 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 22.8 * 32, 60);
+    }
+    await bot.until(() => Boolean(getSt()?.doorStunned), 180);
+
+    // Drop left off BALCONY_ERASER cleanly onto FLOOR_RIGHT and enter stunned legless Exit Door
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 395, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 395, 90);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Stall -> Erased Void Fail
+  harness.register('darwaza_bhadak_gaya', 'erasedVoidFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 2.5 * 32, 40);
+    await bot.until((s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:erased_void', 6);
+  });
+
+  // 3. Beat 1 Pale-Grey Fake Layer Step Fail
+  harness.register('darwaza_bhadak_gaya', 'fakeLayerFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.45 * 32, 90);
+    await bot.wait(8);
+    if (bot.snapshot().state === 'PLAYING') {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.state !== 'PLAYING', 140);
+    }
+    return bot.assertOutcome('die:fake_layer', 6);
+  });
+
+  // 4. Beat 2 CTRL + Z Self-Own Trap
+  harness.register('darwaza_bhadak_gaya', 'ctrlZSelfOwnFail', async (bot) => {
+    await paintClimbToUpperDeck(bot);
+    if (bot.snapshot().hero.x < 18.4 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 18.5 * 32, 60);
+    } else if (bot.snapshot().hero.x > 19.3 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.0 * 32, 60);
+    }
+    await bot.wait(8);
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:ctrl_z_self_own', 6);
+  });
+
+  // 5. Beat 3 Hunter Door Stab Fail
+  harness.register('darwaza_bhadak_gaya', 'hunterDoorStabFail', async (bot) => {
+    await paintClimbToUpperDeck(bot);
+    await paintDropOffUpperDeckToWakeDoor(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:hunter_door_stab', 6);
+  });
 }

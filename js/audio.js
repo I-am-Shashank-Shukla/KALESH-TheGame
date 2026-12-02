@@ -19,6 +19,10 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   budget_cut_snap: 'wrong',
   coin_tax_crush: 'bonk',
   investor_saved: 'yaad_aya',
+  eraser_rub_squeak: 'saw_gasp',
+  pencil_scribble_zip: 'whatsapp_ping',
+  paint_bucket_splash: 'bonk',
+  door_rage_roar: 'vine_boom',
 });
 
 const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
