@@ -2341,6 +2341,111 @@ export function registerDefaultBots(harness) {
     return bot.assertOutcome('die:battery_panic', 4);
   });
 
+  // ── Level 23 (slot 23 / LVL 24): breaking_kalesh ("BREAKING KALESH") ──────
+
+  const breakingCrossTickerToMid = async (bot) => {
+    // Jump BACK_SPIKE_TRAP (2.2..3.0t) cleanly from spawn (x = 1.2t) onto ~3.8t of TICKER_CONVEYOR
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 3.1 * 32, 60);
+
+    // Hop Mic Spike 1 (6.0..6.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.9 * 32, 90);
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 6.8 * 32, 90);
+
+    // Hop Mic Spike 2 (9.0..9.6t) & land cleanly around 10.8..11.6t before CRUSHER_1 trigger (12.3t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.95 * 32, 90);
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 9.9 * 32, 90);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.8 * 32, 60);
+  };
+
+  const breakingPassCrushersToVolBtn = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    const getC = (idx) => getSt()?.crushers?.[idx];
+    await breakingCrossTickerToMid(bot);
+
+    // Bait CRUSHER_1 (trigger @ 12.3t), step back onto 11.9t, wait until RISE >= 1.6t
+    await holdUntil(bot, ['right'], () => getC(0)?.phase === 'SHAKE', 60);
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 11.9 * 32, 45);
+    await bot.until(() => getC(0)?.phase === 'RISE' && getC(0).bottomT >= 1.6, 120);
+
+    // Cross into pocket (15.0..16.0t), trigger CRUSHER_2 (@ 15.8t), step back cleanly into pocket center, wait for RISE >= 1.6t
+    await holdUntil(bot, ['right'], () => getC(1)?.phase === 'SHAKE', 120);
+    if (bot.snapshot().hero.x > 15.38 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 15.38 * 32, 45);
+    }
+    await bot.until(() => getC(1)?.phase === 'RISE' && getC(1).bottomT >= 1.6, 120);
+
+    // Position calmly below [ 🔊 VOL + ] button (18.4..19.6t center ~18.7t after decel)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 18.3 * 32, 120);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot: Cross ticker + crushers + hit [VOL+] 4x -> cross VOL 100% bridge -> WIN
+  harness.register('breaking_kalesh', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await breakingPassCrushersToVolBtn(bot);
+
+    // Trigger [ 🔊 VOL + ] 4 times cleanly (2x headbutt + 2x click, or 4x headbutt with >= 0.20s debounce)
+    for (let hit = 1; hit <= 4; hit++) {
+      await bot.until(() => !getSt()?.volDebounceActive, 30);
+      await bot.press(['jump'], 9);
+      await bot.until((s) => getSt()?.volLevel === hit && s.hero.grounded, 90);
+    }
+
+    const bridgeSt = getSt();
+    if (bridgeSt?.volLevel !== 4 || bridgeSt.bridgeWidthTiles < 5.1) {
+      throw new Error(`Expected VOL 100% full bridge (5.2t), got ${JSON.stringify(bridgeSt)}`);
+    }
+
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 160);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Step onto TICKER_CONVEYOR (x = 4.2t) & stop until shoved into BACK_SPIKE_TRAP -> die:ticker_shred
+  harness.register('breaking_kalesh', 'tickerShredFail', async (bot) => {
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 3.1 * 32, 60);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.2 * 32, 60);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:ticker_shred', 4);
+  });
+
+  // 3. Stand still at x = 13.6t under CRUSHER_1 until flattened -> die:breaking_crushed
+  harness.register('breaking_kalesh', 'breakingCrushedFail', async (bot) => {
+    await breakingCrossTickerToMid(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.5 * 32, 60);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:breaking_crushed', 4);
+  });
+
+  // 4. Skip [VOL+] and jump straight into 5.2t PIT_TRP_VOID -> die:trp_pit
+  harness.register('breaking_kalesh', 'trpPitFail', async (bot) => {
+    await breakingPassCrushersToVolBtn(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:trp_pit', 4);
+  });
+
+  // 5. Hit [ 🔊 VOL + ] 5 times (using real canvas pointer tap) -> die:volume_overload
+  harness.register('breaking_kalesh', 'volumeOverloadFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await breakingPassCrushersToVolBtn(bot);
+    const vb = getSt()?.volBtn;
+    if (!vb) throw new Error('Missing volBtn layout');
+    for (let hit = 1; hit <= 5; hit++) {
+      await bot.until(() => !getSt()?.volDebounceActive, 30);
+      dispatchLogicalPointer('pointerdown', vb.x + vb.w * 0.5, vb.y + vb.h * 0.5);
+      dispatchLogicalPointer('pointerup', vb.x + vb.w * 0.5, vb.y + vb.h * 0.5);
+      await bot.wait(14);
+    }
+    if (getSt()?.volLevel !== 5) {
+      throw new Error(`Expected volLevel=5 overload, got ${JSON.stringify(getSt())}`);
+    }
+    await bot.until((s) => s.state !== 'PLAYING', 60);
+    return bot.assertOutcome('die:volume_overload', 4);
+  });
+
   // ── System Tests: IntroCutscene & RoastDirector ────────────────────────────
   harness.register('sandbox', 'introCutsceneSystemTest', async () => {
     const assert = (cond, msg) => {
@@ -2603,12 +2708,13 @@ export function registerDefaultBots(harness) {
     assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
     realAudio.stopLongMemeStings?.();
 
-    // 11. Verify BUILT_LEVEL_COUNT === 23, slot 20 stub, slot 21 signal_gaya, slot 22 rang_badalta_duniya, & Era 3 transition
+    // 11. Verify BUILT_LEVEL_COUNT === 24, slots 20..23, & Era 3 brokentv transition
     const lvls = harness.levelManager.levels;
-    assert(lvls.length === 23, `Expected 23 built levels, got ${lvls.length}`);
+    assert(lvls.length === 24, `Expected 24 built levels, got ${lvls.length}`);
     assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
     assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
     assert(lvls[22]?.slug === 'rang_badalta_duniya' && lvls[22]?.code === 'LVL 23', `Expected LVL 23 rang_badalta_duniya at slot 22, got ${lvls[22]?.slug}`);
+    assert(lvls[23]?.slug === 'breaking_kalesh' && lvls[23]?.code === 'LVL 24', `Expected LVL 24 breaking_kalesh at slot 23, got ${lvls[23]?.slug}`);
 
     const td = new ThemeDirector();
     td.setEra(THEME_ERAS.MSPAINT);

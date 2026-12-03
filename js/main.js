@@ -31,6 +31,7 @@ import levelChashmaLagaLe from './levels/level_chashma_laga_le.js';
 import { createStubLevel } from './levels/stubFactory.js';
 import levelSignalGaya from './levels/level_signal_gaya.js';
 import levelRangBadaltaDuniya from './levels/level_rang_badalta_duniya.js';
+import levelBreakingKalesh from './levels/level_breaking_kalesh.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -220,6 +221,7 @@ function bootstrap() {
     level21Stub,
     levelSignalGaya,
     levelRangBadaltaDuniya,
+    levelBreakingKalesh,
   ]);
   levelManager.load(0);
   syncPortraitGate();
