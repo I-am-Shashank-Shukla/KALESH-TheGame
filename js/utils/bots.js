@@ -1,5 +1,5 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
-import { INTRO_VOICE_PATHS } from '../audio.js';
+import { INTRO_VOICE_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
@@ -2306,6 +2306,7 @@ export function registerDefaultBots(harness) {
     const assert = (cond, msg) => {
       if (!cond) throw new Error(`roastDirectorSystemTest failed: ${msg}`);
     };
+    const realAudio = harness.levelManager.audio;
     const rd = new RoastDirector();
 
     // 1. Intro skipped
@@ -2316,16 +2317,22 @@ export function registerDefaultBots(harness) {
     const chokeRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 26.5, doorX: 27.5, attemptAgeSec: 0.5, deathCount: 1, localHour: 14 });
     assert(chokeRes?.sfxKey === 'dramatic_serial_sting' && chokeRes?.code === 'choke_99', `Expected 99% choke, got ${JSON.stringify(chokeRes)}`);
 
-    // 3. Instant <= 1.1s spawn death
+    // 3. Instant <= 1.1s spawn death -> sarcastic_claps
     const fastRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 4.0, doorX: 27.5, attemptAgeSec: 0.85, deathCount: 1, localHour: 14 });
-    assert(fastRes?.sfxKey === 'abbe_yaar_sigh' && fastRes?.code === 'instant_spawn_death', `Expected instant death, got ${JSON.stringify(fastRes)}`);
+    assert(
+      fastRes?.sfxKey === 'sarcastic_claps' && fastRes?.code === 'instant_spawn_death',
+      `Expected sarcastic_claps instant death, got ${JSON.stringify(fastRes)}`
+    );
 
-    // 4. 3x same-spot victim within 1.2 tiles
+    // 4. 3x same-spot victim within 1.2 tiles -> meri_jung_sad
     rd.resetLevel('trap_test');
     const r1 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.1, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 14 });
     const r2 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.6, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 14 });
     const r3 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.3, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 3, localHour: 14 });
-    assert(!r1 && !r2 && r3?.code === 'repeat_spot' && r3?.sfxKey === 'abbe_yaar_sigh', `Expected repeat spot on 3rd hit, got ${JSON.stringify(r3)}`);
+    assert(
+      !r1 && !r2 && r3?.code === 'repeat_spot' && r3?.sfxKey === 'meri_jung_sad',
+      `Expected repeat spot meri_jung_sad on 3rd hit, got ${JSON.stringify(r3)}`
+    );
 
     // 5. Late-night player roast on death #2 once per session
     rd.resetSession();
@@ -2342,16 +2349,51 @@ export function registerDefaultBots(harness) {
     }
     assert(idleRes?.code === 'idle_stall', `Expected idle_stall roast at 4.5s, got ${JSON.stringify(idleRes)}`);
 
-    // 7. Manual restart & High-BP pulse rate limit
-    assert(rd.onManualRestart()?.code === 'manual_restart', 'Expected manual_restart');
+    // 7. Manual restart -> meri_jung_sad & High-BP pulse rate limit
+    const mrRes = rd.onManualRestart();
+    assert(mrRes?.code === 'manual_restart' && mrRes?.sfxKey === 'meri_jung_sad', `Expected meri_jung_sad on manual_restart, got ${JSON.stringify(mrRes)}`);
     const p1 = rd.onRespawn({ deathCount: 8, simSeconds: 10.0 });
     const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
     assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
 
-    // 8. Audio fallback keys have zero wishlist warnings
-    for (const k of ['fake_win_rip', 'dramatic_serial_sting', 'abbe_yaar_sigh', 'cartoon_tiptoe', 'fake_ping_bait', 'bp_thump_fast', 'vortex_suck_in', 'eyebrow_slam_boom']) {
-      assert(harness.levelManager.audio.hasSound(k), `Missing audio fallback for ${k}`);
+    // 8. Verify all 13 new Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
+    const pack3Entries = Object.entries(PACK3_SOUND_PATHS);
+    assert(pack3Entries.length === 13, `Expected 13 Pack 3 MP3 entries, got ${pack3Entries.length}`);
+    for (const [key, url] of pack3Entries) {
+      assert(!url.startsWith('/'), `Asset path must be relative: ${url}`);
+      assert(realAudio.resolveSoundKey(key) === key, `Real Pack 3 sound "${key}" shadowed by alias: ${realAudio.resolveSoundKey(key)}`);
+      assert(realAudio.hasSound(key), `Missing Pack 3 registration for ${key}`);
+      const resp = await fetch(url);
+      assert(resp.status === 200, `Expected HTTP 200 for ${url}, got ${resp.status}`);
     }
+
+    // 9. Verify upgraded wishlist aliases resolve cleanly with zero warnings
+    const upgradedAliases = {
+      eyebrow_slam_boom: 'title_slam_hit',
+      budget_expired_stamp: 'title_slam_hit',
+      door_rage_roar: 'kanchana_jumpscare',
+      abbe_yaar_sigh: 'meri_jung_sad',
+      browser_popup_ding: 'glitch_error_pop',
+      windows_freeze_buzz: 'glitch_error_pop',
+      emi_bounce_siren: 'kyc_rejected_buzzer',
+      loan_chain_clang: 'vault_unlock_clank',
+      paint_flood_alarm: 'paint_bucket_splash',
+      magnifier_pop_ding: 'aadhaar_scan_beep',
+    };
+    for (const [alias, target] of Object.entries(upgradedAliases)) {
+      assert(realAudio.resolveSoundKey(alias) === target, `Expected alias "${alias}" -> "${target}", got "${realAudio.resolveSoundKey(alias)}"`);
+      assert(realAudio.hasSound(alias), `Missing audio target for upgraded alias ${alias}`);
+    }
+
+    // 10. Existing roast & meme channel helpers work cleanly
+    for (const k of ['fake_win_rip', 'dramatic_serial_sting', 'abbe_yaar_sigh', 'cartoon_tiptoe', 'fake_ping_bait', 'bp_thump_fast', 'vortex_suck_in', 'eyebrow_slam_boom']) {
+      assert(realAudio.hasSound(k), `Missing audio fallback for ${k}`);
+    }
+    assert(realAudio.getChannelForKey('dramatic_serial_sting') === 'meme', 'dramatic_serial_sting should use meme channel');
+    assert(realAudio.getChannelForKey('kanchana_jumpscare') === 'meme', 'kanchana_jumpscare should use meme channel');
+    assert(realAudio.getChannelForKey('meri_jung_sad') === 'meme', 'meri_jung_sad should use meme channel');
+    assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
+    realAudio.stopLongMemeStings?.();
 
     return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
   });

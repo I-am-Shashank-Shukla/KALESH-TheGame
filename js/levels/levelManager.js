@@ -328,6 +328,7 @@ export class LevelManager {
 
     this.input.setInputDelay(0);
     this.input.setJumpLocked(false);
+    this.audio.stopLongMemeStings?.();
     this.audio.stopMeme();
     this.audio.stopTheme();
     this.audio.stopVoice?.();
@@ -404,6 +405,7 @@ export class LevelManager {
 
     this.input.setInputDelay(0);
     this.input.setJumpLocked(false);
+    this.audio.stopLongMemeStings?.();
     this.ui.clearTraps();
     this.ui.hideSkipButton?.();
     this.ui.setShameReplayVisible(false);

@@ -17,46 +17,83 @@ export const INTRO_VOICE_PATHS = Object.freeze({
   vo_skip: 'assets/sounds/intro/vo_skip.mp3',
 });
 
-// Chapter 2 Wishlist Sound Aliases -> Season 1 MP3s (zero 404s / zero wishlist warnings)
+export const PACK3_SOUND_PATHS = Object.freeze({
+  aadhaar_scan_beep: 'assets/sounds/aadhaar_scan_beep.mp3',
+  title_slam_hit: 'assets/sounds/title_slam_hit.mp3',
+  glitch_error_pop: 'assets/sounds/glitch_error_pop.mp3',
+  vault_unlock_clank: 'assets/sounds/vault_unlock_clank.mp3',
+  goofy_clown_horn: 'assets/sounds/goofy_clown_horn.mp3',
+  challan_whistle: 'assets/sounds/challan_whistle.mp3',
+  dramatic_serial_sting: 'assets/sounds/dramatic_serial_sting.mp3',
+  kanchana_jumpscare: 'assets/sounds/kanchana_jumpscare.mp3',
+  meri_jung_sad: 'assets/sounds/meri_jung_sad.mp3',
+  sarcastic_claps: 'assets/sounds/sarcastic_claps.mp3',
+  kyc_rejected_buzzer: 'assets/sounds/kyc_rejected_buzzer.mp3',
+  paint_bucket_splash: 'assets/sounds/paint_bucket_splash.mp3',
+  cartoon_tiptoe: 'assets/sounds/cartoon_tiptoe.mp3',
+});
+
+export const PACK3_DURATION_ESTIMATES = Object.freeze({
+  aadhaar_scan_beep: 0.83,
+  title_slam_hit: 2.02,
+  glitch_error_pop: 1.32,
+  vault_unlock_clank: 1.89,
+  goofy_clown_horn: 2.62,
+  challan_whistle: 0.80,
+  dramatic_serial_sting: 2.42,
+  kanchana_jumpscare: 2.22,
+  meri_jung_sad: 2.62,
+  sarcastic_claps: 2.22,
+  kyc_rejected_buzzer: 2.57,
+  paint_bucket_splash: 2.42,
+  cartoon_tiptoe: 2.42,
+});
+
+const LONG_MEME_STING_KEYS = new Set([
+  'dramatic_serial_sting',
+  'kanchana_jumpscare',
+  'meri_jung_sad',
+  'sarcastic_claps',
+]);
+
+// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s (zero 404s)
 export const CH2_SOUND_ALIASES = Object.freeze({
-  aadhaar_scan_beep: 'whatsapp_ping',
-  challan_whistle: 'vine_boom',
-  kyc_rejected_buzzer: 'captcha_fail',
-  vault_unlock_clank: 'yaad_aya',
-  emi_bounce_siren: 'wrong',
+  emi_bounce_siren: 'kyc_rejected_buzzer',
   matka_crack_drop: 'bonk',
-  loan_chain_clang: 'vine_boom',
+  loan_chain_clang: 'vault_unlock_clank',
   anvil_smash_free: 'tehelka',
   budget_cut_snap: 'wrong',
+  budget_expired_stamp: 'title_slam_hit',
   coin_tax_crush: 'bonk',
   investor_saved: 'yaad_aya',
   eraser_rub_squeak: 'saw_gasp',
   pencil_scribble_zip: 'whatsapp_ping',
-  paint_bucket_splash: 'bonk',
-  door_rage_roar: 'vine_boom',
+  door_rage_roar: 'kanchana_jumpscare',
   viewport_shrink_zip: 'record_scratch',
-  magnifier_pop_ding: 'whatsapp_ping',
-  paint_flood_alarm: 'saw_gasp',
+  magnifier_pop_ding: 'aadhaar_scan_beep',
+  paint_flood_alarm: 'paint_bucket_splash',
   resize_snap_full: 'yaad_aya',
+  browser_popup_ding: 'glitch_error_pop',
+  windows_freeze_buzz: 'glitch_error_pop',
 });
 
-// Cinematic Intro & RoastDirector Sound Aliases -> existing Season 1 MP3s (zero 404s)
+// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s (zero 404s)
 export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   mouse_click_bait: 'click',
-  dramatic_serial_sting: 'vine_boom',
   vortex_suck_in: 'saw_gasp',
-  glitch_error_pop: 'wrong',
   bp_thump_fast: 'click',
   whip_pan_whoosh: 'record_scratch',
-  cartoon_tiptoe: 'click',
   fake_win_rip: 'record_scratch',
-  eyebrow_slam_boom: 'tehelka',
-  title_slam_hit: 'vine_boom',
-  abbe_yaar_sigh: 'wrong',
+  eyebrow_slam_boom: 'title_slam_hit',
+  abbe_yaar_sigh: 'meri_jung_sad',
   fake_ping_bait: 'whatsapp_ping',
 });
 
-const REGISTERED_KEY_SET = new Set([...SOUND_KEYS, ...Object.keys(INTRO_VOICE_PATHS)]);
+const REGISTERED_KEY_SET = new Set([
+  ...SOUND_KEYS,
+  ...Object.keys(PACK3_SOUND_PATHS),
+  ...Object.keys(INTRO_VOICE_PATHS),
+]);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
 const SYNTH_ONLY_KEYS = new Set(['fake_win', 'footstep']);
@@ -111,6 +148,21 @@ const SOUND_CHANNEL_MAP = new Map([
   ['curb_credits', AUDIO_CHANNELS.THEME],
   ['win_gta', AUDIO_CHANNELS.THEME],
   ['alag_level', AUDIO_CHANNELS.THEME],
+
+  // Pack 3 real SFX & meme stings
+  ['aadhaar_scan_beep', AUDIO_CHANNELS.SFX],
+  ['title_slam_hit', AUDIO_CHANNELS.SFX],
+  ['glitch_error_pop', AUDIO_CHANNELS.SFX],
+  ['vault_unlock_clank', AUDIO_CHANNELS.SFX],
+  ['goofy_clown_horn', AUDIO_CHANNELS.SFX],
+  ['challan_whistle', AUDIO_CHANNELS.SFX],
+  ['kyc_rejected_buzzer', AUDIO_CHANNELS.SFX],
+  ['paint_bucket_splash', AUDIO_CHANNELS.SFX],
+  ['cartoon_tiptoe', AUDIO_CHANNELS.SFX],
+  ['dramatic_serial_sting', AUDIO_CHANNELS.MEME],
+  ['kanchana_jumpscare', AUDIO_CHANNELS.MEME],
+  ['meri_jung_sad', AUDIO_CHANNELS.MEME],
+  ['sarcastic_claps', AUDIO_CHANNELS.MEME],
 
   // voice: dedicated single-instance AI narrator clips (zero overlap)
   ...Object.keys(INTRO_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
@@ -310,6 +362,7 @@ export class AudioManager {
 
   resolveSoundKey(key) {
     if (!key) return key;
+    if (REGISTERED_KEY_SET.has(key)) return key;
     return CINEMATIC_SOUND_ALIASES[key] || CH2_SOUND_ALIASES[key] || key;
   }
 
@@ -349,7 +402,7 @@ export class AudioManager {
     if (cached && typeof cached === 'object' && typeof cached.duration === 'number') {
       return cached.duration;
     }
-    return AUDIO_DURATION_ESTIMATES[resolved] ?? 0.6;
+    return AUDIO_DURATION_ESTIMATES[resolved] ?? PACK3_DURATION_ESTIMATES[resolved] ?? 0.6;
   }
 
   isPlaying(channel, key = null) {
@@ -544,6 +597,17 @@ export class AudioManager {
 
   stopMeme(onlyKey = null) {
     this.stopChannel(AUDIO_CHANNELS.MEME, onlyKey);
+  }
+
+  stopLongMemeStings() {
+    const activeMeme = this.activeKeys[AUDIO_CHANNELS.MEME];
+    const pendingMeme = this._pendingChannelPlay.get(AUDIO_CHANNELS.MEME)?.key;
+    if (
+      (activeMeme && LONG_MEME_STING_KEYS.has(activeMeme)) ||
+      (pendingMeme && LONG_MEME_STING_KEYS.has(pendingMeme))
+    ) {
+      this.stopMeme();
+    }
   }
 
   stopTheme(onlyKey = null) {
@@ -881,7 +945,7 @@ export class AudioManager {
   _probeAndDecode(key) {
     if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
-    const url = INTRO_VOICE_PATHS[key] || `assets/sounds/${key}.mp3`;
+    const url = INTRO_VOICE_PATHS[key] || PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {

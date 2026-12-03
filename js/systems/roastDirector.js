@@ -10,11 +10,13 @@ const CHOKE_ROASTS = Object.freeze([
 ]);
 
 const INSTANT_ROASTS = Object.freeze([
+  'Waah bhai waah! Respawn hote hi marne ka talent! 👏🤡',
   'Speedrun kar raha hai ya suicide run? 💀',
   'Respawn hote hi marne ka world record tod diya.',
 ]);
 
 const REPEAT_SPOT_ROASTS = Object.freeze([
+  'Meri Jung chal rahi hai kya? Ek hi gaddhe mein 3 baar! 🎻😭',
   'Uss trap ko ab tera naam aur pata dono yaad ho gaya hai.',
   'Ek hi gaddhe mein 3 baar? Bhai tu bot se bhi zyada predictable hai.',
 ]);
@@ -27,7 +29,7 @@ const SKIP_INTRO_RESULT = Object.freeze({
 
 const MANUAL_RESTART_RESULT = Object.freeze({
   text: 'Khud hi haar maan li? Zero respect. 🏳️',
-  sfxKey: 'abbe_yaar_sigh',
+  sfxKey: 'meri_jung_sad',
   code: 'manual_restart',
 });
 
@@ -111,7 +113,7 @@ export class RoastDirector {
     if (Number.isFinite(attemptAgeSec) && attemptAgeSec <= 1.1) {
       const text = INSTANT_ROASTS[this._instantIdx % INSTANT_ROASTS.length];
       this._instantIdx += 1;
-      return { text, sfxKey: 'abbe_yaar_sigh', code: 'instant_spawn_death' };
+      return { text, sfxKey: 'sarcastic_claps', code: 'instant_spawn_death' };
     }
 
     // Priority 3: Same-Spot Repeat Victim (>= 3 deaths within 1.2 tiles of deathX)
@@ -125,7 +127,7 @@ export class RoastDirector {
       if (sameSpotCount >= 3) {
         const text = REPEAT_SPOT_ROASTS[this._repeatIdx % REPEAT_SPOT_ROASTS.length];
         this._repeatIdx += 1;
-        return { text, sfxKey: 'abbe_yaar_sigh', code: 'repeat_spot' };
+        return { text, sfxKey: 'meri_jung_sad', code: 'repeat_spot' };
       }
     }
 
