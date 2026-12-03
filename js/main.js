@@ -28,6 +28,8 @@ import levelJumpKaEmi from './levels/level_jump_ka_emi.js';
 import levelBudgetKhatam from './levels/level_budget_khatam.js';
 import levelDarwazaBhadakGaya from './levels/level_darwaza_bhadak_gaya.js';
 import levelChashmaLagaLe from './levels/level_chashma_laga_le.js';
+import { createStubLevel } from './levels/stubFactory.js';
+import levelSignalGaya from './levels/level_signal_gaya.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -182,6 +184,16 @@ function bootstrap() {
     },
   });
 
+  const level21Stub = {
+    ...createStubLevel({
+      slug: 'chhod_de_bhai',
+      id: 20,
+      code: 'LVL 21',
+      title: 'CHHOD DE BHAI',
+    }),
+    slot: 20,
+  };
+
   levelManager = new LevelManager({ input, audio, renderer, ui });
   levelManager.registerLevels([
     level0Sandbox,
@@ -204,6 +216,8 @@ function bootstrap() {
     levelBudgetKhatam,
     levelDarwazaBhadakGaya,
     levelChashmaLagaLe,
+    level21Stub,
+    levelSignalGaya,
   ]);
   levelManager.load(0);
   syncPortraitGate();

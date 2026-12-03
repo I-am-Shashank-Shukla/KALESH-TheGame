@@ -2135,6 +2135,123 @@ export function registerDefaultBots(harness) {
     };
   });
 
+  // ── Level 21 (slot 21 / LVL 22): signal_gaya ("SIGNAL GAYA") ───────────────
+
+  const signalClimbOverRoof = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Run to x = 4.75t and jump cleanly up onto CLOWN_TUNNEL_ROOF (6.2..9.6t, yUp = 1.9t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.75 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 6.4 * 32 && s.hero.y <= 355, 90);
+
+    // Drop off right side of CLOWN_TUNNEL_ROOF (9.6t) onto FLOOR_1 and trigger Mummy Calling @ 11.2t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.callActive) && s.hero.grounded && s.hero.y >= 395, 120);
+    await bot.wait(10); // Let card finish quick drop settle
+    return getSt();
+  };
+
+  const signalCrossBarsToFloorTv = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Approach PIT_SIGNAL takeoff (14.15t)
+    if (bot.snapshot().hero.x < 14.0 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.05 * 32, 90);
+    } else if (bot.snapshot().hero.x > 14.35 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.25 * 32, 60);
+    }
+
+    // Jump onto BAR_1 (15.8..17.4t, top 1.3t) & coast squarely onto center (~16.3t)
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 15.8 * 32 && s.hero.y <= 400, 90);
+
+    // Jump onto BAR_2 (18.4..20.0t, top 2.2t) & coast squarely onto center (~18.9t)
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 18.2 * 32 && s.hero.y <= 372, 90);
+
+    // Walk right off BAR_2 (20.0t) onto FLOOR_TV (20.6..29.8t, y = 0)
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 20.8 * 32 && s.hero.y >= 395, 120);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot: Roof jump -> headbutt ACCEPT -> brokentv + bars -> [CH+] -> CH-02 Exit -> WIN
+  harness.register('signal_gaya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+
+    // Position on FLOOR_1 directly under [ 🟢 ACCEPT ] (12.6..15.1t) and jump headbutt it
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.3 * 32, 90);
+    await bot.press(['jump'], 10);
+    await bot.until((s) => Boolean(getSt()?.callChoice === 'ACCEPT') && s.hero.grounded, 90);
+
+    const acceptedSt = getSt();
+    if (!acceptedSt?.signalBarsActive || acceptedSt.era !== 'brokentv') {
+      throw new Error(`Expected brokentv era & signalBarsActive after ACCEPT, got ${JSON.stringify(acceptedSt)}`);
+    }
+
+    await signalCrossBarsToFloorTv(bot);
+    if (getSt()?.channel !== 1 || !getSt()?.exitFake) {
+      throw new Error(`Expected initial CH-01 Horror Door on FLOOR_TV, got ${JSON.stringify(getSt())}`);
+    }
+
+    // Position under [ 📺 CH+ ] (23.4..24.6t, y = 2.1t) and jump to flip channel to CH-02
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 23.55 * 32, 90);
+    await bot.press(['jump'], 10);
+    await bot.until(() => getSt()?.channel === 2 && !getSt()?.exitFake, 60);
+    await bot.until((s) => s.hero.grounded, 90);
+
+    // Confirm Movie Transition #2 finishes cleanly & walk into CH-02 Exit Door -> WIN
+    await bot.until(() => !getSt()?.transitionActive, 60);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 120);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Walk under CLOWN_TUNNEL_ROOF into "100% SAFE SHORTCUT" -> die:clown_shortcut
+  harness.register('signal_gaya', 'clownShortcutFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:clown_shortcut', 4);
+  });
+
+  // 3. Beat 2 Trigger Mummy's Call & Click [ 🔴 DECLINE ] -> die:mummy_chappal
+  harness.register('signal_gaya', 'mummyDeclineFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    const btn = getSt()?.declineBtn;
+    if (!btn) throw new Error('Missing declineBtn layout');
+    dispatchLogicalPointer('pointerdown', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    dispatchLogicalPointer('pointerup', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    if (getSt()?.callChoice !== 'DECLINE') {
+      throw new Error(`Expected DECLINE via pointer tap, got ${JSON.stringify(getSt())}`);
+    }
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:mummy_chappal', 4);
+  });
+
+  // 4. Beat 2 Ignore Mummy's Call & drop straight into PIT_SIGNAL -> die:static_void
+  harness.register('signal_gaya', 'staticVoidFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 150);
+    if (getSt()?.signalBarsActive) {
+      throw new Error('staticVoidFail should not activate signal bars');
+    }
+    return bot.assertOutcome('die:static_void', 4);
+  });
+
+  // 5. Beat 3 Click ACCEPT, cross Signal Bars, skip [ CH+ ] & walk into CH-01 Door -> die:wrong_channel_ghost
+  harness.register('signal_gaya', 'wrongChannelGhostFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    const btn = getSt()?.acceptBtn;
+    if (!btn) throw new Error('Missing acceptBtn layout');
+    dispatchLogicalPointer('pointerdown', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    dispatchLogicalPointer('pointerup', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    if (getSt()?.callChoice !== 'ACCEPT' || getSt()?.era !== 'brokentv') {
+      throw new Error(`Expected brokentv after clicking ACCEPT, got ${JSON.stringify(getSt())}`);
+    }
+    await signalCrossBarsToFloorTv(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:wrong_channel_ghost', 6);
+  });
+
   // ── System Tests: IntroCutscene & RoastDirector ────────────────────────────
   harness.register('sandbox', 'introCutsceneSystemTest', async () => {
     const assert = (cond, msg) => {
@@ -2379,6 +2496,8 @@ export function registerDefaultBots(harness) {
       loan_chain_clang: 'vault_unlock_clank',
       paint_flood_alarm: 'paint_bucket_splash',
       magnifier_pop_ding: 'aadhaar_scan_beep',
+      phone_ring_mummy: 'whatsapp_ping',
+      tv_static_snap: 'record_scratch',
     };
     for (const [alias, target] of Object.entries(upgradedAliases)) {
       assert(realAudio.resolveSoundKey(alias) === target, `Expected alias "${alias}" -> "${target}", got "${realAudio.resolveSoundKey(alias)}"`);
@@ -2394,6 +2513,20 @@ export function registerDefaultBots(harness) {
     assert(realAudio.getChannelForKey('meri_jung_sad') === 'meme', 'meri_jung_sad should use meme channel');
     assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
     realAudio.stopLongMemeStings?.();
+
+    // 11. Verify BUILT_LEVEL_COUNT === 22, slot 20 stub, slot 21 signal_gaya, & Era 3 brokentv transition
+    const lvls = harness.levelManager.levels;
+    assert(lvls.length === 22, `Expected 22 built levels, got ${lvls.length}`);
+    assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
+    assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
+
+    const td = new ThemeDirector();
+    td.setEra(THEME_ERAS.MSPAINT);
+    td.setEra(THEME_ERAS.BROKENTV, { transition: true, fromEra: THEME_ERAS.MSPAINT, durationTicks: 45 });
+    assert(td.getEra() === 'brokentv' && td.isBrokenTv() && td.isTransitioning(), 'Expected active 45-tick brokentv transition');
+    assert(td.getPalette().bg === '#111318' && td.getPalette().ink === '#22FF66' && td.getPalette().innerShade === '#0B3D1A', 'Broken TV palette mismatch');
+    for (let i = 0; i < 45; i++) td.update(FIXED_DT);
+    assert(!td.isTransitioning(), 'Expected Movie Transition #2 to finish at tick 45');
 
     return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
   });

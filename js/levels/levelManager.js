@@ -51,6 +51,8 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   budget_khatam: 17,
   darwaza_bhadak_gaya: 18,
   chashma_laga_le: 19,
+  chhod_de_bhai: 20,
+  signal_gaya: 21,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -74,6 +76,8 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [17, 'budget_khatam'],
   [18, 'darwaza_bhadak_gaya'],
   [19, 'chashma_laga_le'],
+  [20, 'chhod_de_bhai'],
+  [21, 'signal_gaya'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -196,9 +200,20 @@ export class LevelManager {
     this.ctxAdapter = this._buildAdapterContext();
 
     if (typeof this.input.onStageClick === 'function') {
-      this.input.onStageClick(() => {
+      this.input.onStageClick((coords, e) => {
         if (this.state === GAME_STATE.SHAME_REPLAY && this.replayElapsed >= 0.35) {
           this._shameClickSkip = true;
+          return;
+        }
+        if (
+          this.state === GAME_STATE.PLAYING &&
+          !this.ui?.isTitleScreenVisible?.() &&
+          !this.ui?.isDrawerOpen?.() &&
+          !this.ui?.isPortraitLocked?.() &&
+          !this.ui?.isSettingsOpen?.() &&
+          typeof this.level?.onPointerDown === 'function'
+        ) {
+          this.level.onPointerDown(this.ctxAdapter, coords, e);
         }
       });
     }
@@ -524,6 +539,7 @@ export class LevelManager {
     if (!this.level) return;
 
     this.renderer.update(dt);
+    this.themeDirector?.update?.(dt);
 
     this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 

@@ -75,6 +75,8 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   resize_snap_full: 'yaad_aya',
   browser_popup_ding: 'glitch_error_pop',
   windows_freeze_buzz: 'glitch_error_pop',
+  phone_ring_mummy: 'whatsapp_ping',
+  tv_static_snap: 'record_scratch',
 });
 
 // Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s (zero 404s)

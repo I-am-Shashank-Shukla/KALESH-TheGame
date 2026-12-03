@@ -177,6 +177,8 @@ export class Renderer {
 
     if (!palette || palette.drawGrid) {
       this._drawDraftingGrid(ctx, palette);
+    } else if (themeDirector?.isBrokenTv?.()) {
+      themeDirector.drawBackdrop?.(ctx, { width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
     }
 
     if (level && typeof level.drawBackground === 'function' && ctxAdapter) {
@@ -288,6 +290,15 @@ export class Renderer {
       this._drawDebugHudOverlay(ctx, { state, level, player, attempt, timers, ctxAdapter });
     }
 
+    // Chapter 2 Era CRT Scanline / OSD / Movie Transition #2 overlay (zero ctx.filter)
+    if (themeDirector?.drawScreenOverlay) {
+      themeDirector.drawScreenOverlay(ctx, {
+        width: LOGICAL_WIDTH,
+        height: LOGICAL_HEIGHT,
+        showOsd: !level?.hideThemeOsd,
+      });
+    }
+
     // Chapter 2 ChaosDirector top-center Paper-Ink telegraph pill (inert unless armed)
     if (chaosDirector?.armed) {
       chaosDirector.drawTelegraph(ctx);
@@ -318,6 +329,7 @@ export class Renderer {
 
   _drawPlatforms(ctx, platforms, palette = null) {
     const wireframe = Boolean(palette?.wireframe);
+    const crtGlow = Boolean(palette?.crtGlow);
     const inkColor = palette?.ink || COLORS.INK;
     const shadowOffset = palette ? palette.shadowOffset : 4;
     for (const p of platforms) {
@@ -326,7 +338,7 @@ export class Renderer {
       // Subtle dashed rail behind moving platforms
       if (p.type === 'moving' && p.startX !== undefined && p.endX !== undefined) {
         ctx.save();
-        ctx.strokeStyle = wireframe ? inkColor : '#B8B2A6';
+        ctx.strokeStyle = wireframe || crtGlow ? inkColor : '#B8B2A6';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
@@ -336,7 +348,10 @@ export class Renderer {
         ctx.restore();
       }
 
-      if (shadowOffset > 0) {
+      if (crtGlow) {
+        ctx.fillStyle = 'rgba(34, 255, 102, 0.22)';
+        ctx.fillRect(p.x - 3, p.y - 3, p.w + 6, p.h + 6);
+      } else if (shadowOffset > 0) {
         ctx.fillStyle = inkColor;
         ctx.fillRect(p.x + shadowOffset, p.y + shadowOffset, p.w, p.h);
       }
@@ -348,9 +363,14 @@ export class Renderer {
           (p.type === 'moving' ? (palette?.movingFill || COLORS.MOVING_FILL) : (palette?.platformFill || COLORS.PLATFORM_FILL));
       ctx.fillRect(p.x, p.y, p.w, p.h);
 
-      // Crisp ink / wireframe outline
+      if (crtGlow && palette.innerShade && p.w >= 14 && p.h >= 12) {
+        ctx.fillStyle = palette.innerShade;
+        ctx.fillRect(p.x + 4, p.y + 4, p.w - 8, p.h - 8);
+      }
+
+      // Crisp ink / wireframe / CRT outline
       ctx.strokeStyle = inkColor;
-      ctx.lineWidth = wireframe ? 2 : 3;
+      ctx.lineWidth = wireframe ? 2 : crtGlow ? 2.5 : 3;
       if (wireframe) {
         ctx.save();
         ctx.setLineDash([6, 4]);
