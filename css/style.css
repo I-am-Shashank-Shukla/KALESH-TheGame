@@ -114,11 +114,6 @@ body {
   min-width: 36px;
 }
 
-#btn-fullscreen.hud-fullscreen-btn {
-  display: none;
-  min-width: 36px;
-}
-
 .hud-brand-badge {
   appearance: none;
   background: var(--ink);
@@ -2624,7 +2619,7 @@ body.is-left-handed .touch-controls {
     z-index: 40;
     pointer-events: none;
     display: grid;
-    grid-template-columns: auto auto 1fr auto auto;
+    grid-template-columns: auto auto 1fr 78px;
     grid-template-rows: auto auto;
     column-gap: 6px;
     row-gap: 4px;
@@ -2689,33 +2684,8 @@ body.is-left-handed .touch-controls {
     pointer-events: auto;
   }
 
-  #btn-mute {
-    grid-column: 4;
-    grid-row: 1;
-    justify-self: end;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0;
-  }
-
-  #btn-fullscreen.hud-fullscreen-btn {
-    display: inline-flex;
-    grid-column: 5;
-    grid-row: 1;
-    justify-self: end;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0;
-  }
-
   #btn-home,
-  #btn-restart,
-  #btn-mute,
-  #btn-fullscreen.hud-fullscreen-btn {
+  #btn-restart {
     pointer-events: auto;
     align-items: center;
     justify-content: center;
@@ -2726,17 +2696,15 @@ body.is-left-handed .touch-controls {
   }
 
   #btn-home:active,
-  #btn-restart:active,
-  #btn-mute:active,
-  #btn-fullscreen.hud-fullscreen-btn:active {
+  #btn-restart:active {
     background: rgba(255, 214, 10, 0.88);
     box-shadow: 1px 1px 0 var(--ink);
   }
 
-  /* SKIP button sits top-right cleanly directly under Mute & Fullscreen */
+  /* SKIP button sits cleanly in the now-unobstructed top-right corner during Shame Replay */
   .skip-meme-btn {
     position: fixed;
-    top: calc(max(8px, env(safe-area-inset-top), var(--safe-top)) + 44px);
+    top: max(8px, env(safe-area-inset-top), var(--safe-top));
     right: max(10px, env(safe-area-inset-right), var(--safe-right));
     bottom: auto;
     left: auto;

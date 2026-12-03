@@ -146,8 +146,6 @@ export class UIManager {
     this.btnNotifyS2 = document.getElementById('btn-notify-s2');
 
     this.btnRestart = document.getElementById('btn-restart');
-    this.btnMute = document.getElementById('btn-mute');
-    this.btnFullscreen = document.getElementById('btn-fullscreen');
     this.btnSettings = document.getElementById('btn-settings');
     this.btnRoastPill = document.getElementById('btn-roast-pill');
     this.roastPopover = document.getElementById('roast-popover');
@@ -294,16 +292,11 @@ export class UIManager {
       if (typeof this.onRestart === 'function') this.onRestart();
     });
 
-    const toggleMuteHandler = () => {
-      this.audio.unlock();
-      if (typeof this.onToggleMute === 'function') this.onToggleMute();
-    };
-    this.btnMute.addEventListener('click', toggleMuteHandler);
     if (this.btnMenuMute) {
-      this.btnMenuMute.addEventListener('click', toggleMuteHandler);
-    }
-    if (this.btnFullscreen) {
-      this.btnFullscreen.addEventListener('click', () => this._handleFullscreenToggle());
+      this.btnMenuMute.addEventListener('click', () => {
+        this.audio.unlock();
+        if (typeof this.onToggleMute === 'function') this.onToggleMute();
+      });
     }
 
     if (this.btnRoastPill) {
@@ -465,9 +458,6 @@ export class UIManager {
       this.syncResponsiveHints();
     });
     document.addEventListener('fullscreenchange', () => {
-      if (this.btnFullscreen) {
-        this.btnFullscreen.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
-      }
       this.syncPortraitLock();
       this.syncStageLayout();
     });
@@ -934,34 +924,6 @@ export class UIManager {
     this.portraitLockCard.classList.add('is-shaking');
   }
 
-  async _handleFullscreenToggle() {
-    this.audio.unlock();
-    this.audio.play('click');
-    try {
-      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fsEl) {
-        if (typeof document.exitFullscreen === 'function') {
-          await document.exitFullscreen().catch(() => {});
-        } else if (typeof document.webkitExitFullscreen === 'function') {
-          try {
-            document.webkitExitFullscreen();
-          } catch {
-            // Ignore Safari exit error
-          }
-        }
-        this.btnFullscreen?.setAttribute('aria-pressed', 'false');
-      } else {
-        await tryForceLandscape();
-        const activeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-        this.btnFullscreen?.setAttribute('aria-pressed', String(activeFs));
-      }
-    } catch {
-      // Never throw on restricted browsers
-    }
-    this.syncPortraitLock();
-    this.syncStageLayout();
-  }
-
   async _handleForceLandscapeClick() {
     this.audio.unlock();
     await tryForceLandscape();
@@ -1383,8 +1345,6 @@ export class UIManager {
 
   setMutedState(muted) {
     const icon = muted ? '🔇' : '🔊';
-    this.btnMute.textContent = icon;
-    this.btnMute.setAttribute('aria-pressed', String(muted));
     if (this.btnMenuMute) {
       this.btnMenuMute.textContent = icon;
       this.btnMenuMute.setAttribute('aria-pressed', String(muted));
