@@ -34,6 +34,7 @@ const DROP_H = 52;  // rests at y = 388..440
 const DROP_START_Y = 40;
 const DROP_TELEGRAPH_S = 0.55;
 const DROP_FALL_VY = 1150;
+const REAL_X_REVEAL_TICKS = 180; // 3.0s @ 60Hz deterministic fixed sim ticks
 
 // UPI FAILED stamp (Twist 3)
 const STAMP_W = 184;
@@ -63,15 +64,16 @@ function makeState() {
     hatchOpen: false,
     jumpLocked: false,
     paywallActive: false,
+    paywallTicks: 0,
+    countdownSeconds: 9,
+    realXRevealed: false,
     paywallEl: null,
     cardEl: null,
     realCloseBtn: null,
     countdownEl: null,
     toastEl: null,
-    countdownIntervalId: null,
-    realXTimeoutId: null,
-    toastTimeoutId: null,
-    shakeTimeoutId: null,
+    toastTicks: 0,
+    shakeTicks: 0,
 
     // Fixed-position CLOSED AD drop
     dropActive: false,
@@ -107,24 +109,11 @@ function removePaywallWalls(platforms) {
 function cleanupPaywall(api, s, { keepJumpLocked = false } = {}) {
   if (!s) return;
 
-  if (s.countdownIntervalId !== null) {
-    clearInterval(s.countdownIntervalId);
-    s.countdownIntervalId = null;
-  }
-  if (s.realXTimeoutId !== null) {
-    clearTimeout(s.realXTimeoutId);
-    s.realXTimeoutId = null;
-  }
-  if (s.toastTimeoutId !== null) {
-    clearTimeout(s.toastTimeoutId);
-    s.toastTimeoutId = null;
-  }
-  if (s.shakeTimeoutId !== null) {
-    clearTimeout(s.shakeTimeoutId);
-    s.shakeTimeoutId = null;
-  }
-
   s.paywallActive = false;
+  s.paywallTicks = 0;
+  s.realXRevealed = false;
+  s.toastTicks = 0;
+  s.shakeTicks = 0;
   api?.audio?.stopTheme('sheru_money');
   if (api?.ui) {
     api.ui.removeTrap('paywall');
@@ -288,6 +277,41 @@ const level1FreeTrial = {
     const s = this._state;
     if (!s) return;
     const player = api.player;
+
+    // ── Deterministic Paywall Timers (180 ticks / 3.0s real [X] reveal, countdown, toast) ──
+    if (s.paywallActive) {
+      s.paywallTicks += 1;
+
+      if (s.countdownEl && s.paywallTicks % 60 === 0) {
+        s.countdownSeconds = s.countdownSeconds <= 1 ? 9 : s.countdownSeconds - 1;
+        s.countdownEl.textContent = `Offer expires in 00:0${s.countdownSeconds}`;
+      }
+
+      if (!s.realXRevealed && s.paywallTicks >= REAL_X_REVEAL_TICKS) {
+        s.realXRevealed = true;
+        if (s.realCloseBtn) {
+          s.realCloseBtn.classList.remove('is-concealed');
+          s.realCloseBtn.classList.add('is-revealed', 'pw-pulse');
+          s.realCloseBtn.removeAttribute('aria-hidden');
+          s.realCloseBtn.tabIndex = 0;
+        }
+        api.audio?.play?.('click');
+      }
+
+      if (s.shakeTicks > 0) {
+        s.shakeTicks -= 1;
+        if (s.shakeTicks === 0 && s.cardEl) {
+          s.cardEl.classList.remove('pw-shaking');
+        }
+      }
+
+      if (s.toastTicks > 0) {
+        s.toastTicks -= 1;
+        if (s.toastTicks === 0 && s.toastEl) {
+          s.toastEl.classList.remove('is-visible');
+        }
+      }
+    }
 
     // ── Paywall jump-lock feedback (keyboard & mobile Jump button) ──
     if (s.paywallActive && api.input.lockedJumpJustPressed) {
@@ -498,6 +522,11 @@ const level1FreeTrial = {
 // ─── Full-Screen Paywall Builder ─────────────────────────────────
 function showFullPaywall(api, s) {
   s.paywallActive = true;
+  s.paywallTicks = 0;
+  s.countdownSeconds = 9;
+  s.realXRevealed = false;
+  s.toastTicks = 0;
+  s.shakeTicks = 0;
 
   const overlay = document.createElement('div');
   overlay.id = 'paywall-full';
@@ -512,25 +541,28 @@ function showFullPaywall(api, s) {
   ticker.textContent = '⚠️ JUMP LICENSE EXPIRED • FREE TRIAL ENDED ⚠️';
   overlay.appendChild(ticker);
 
-  // Real [X] escape button in outer top-right corner of the full-screen overlay
-  const realCloseBtn = document.createElement('button');
-  realCloseBtn.id = 'paywall-outer-close';
-  realCloseBtn.type = 'button';
-  realCloseBtn.className = 'paywall-real-close';
-  realCloseBtn.textContent = '✕';
-  realCloseBtn.setAttribute('aria-label', 'Close Paywall');
-  realCloseBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    api.audio.unlock();
-    api.audio.play('click');
-    handleRealClose(api, s);
-  });
-  overlay.appendChild(realCloseBtn);
-
   // Centered inner promo card
   const card = document.createElement('div');
   card.id = 'paywall-card';
   card.className = 'paywall-card';
+
+  // Real [X] inside top-left corner of center banner (opposite fake [X]), concealed for first 3.0s (180 ticks)
+  const realCloseBtn = document.createElement('button');
+  realCloseBtn.id = 'paywall-outer-close';
+  realCloseBtn.type = 'button';
+  realCloseBtn.className = 'paywall-real-close is-concealed';
+  realCloseBtn.textContent = '✕';
+  realCloseBtn.setAttribute('aria-label', 'Close Paywall');
+  realCloseBtn.setAttribute('aria-hidden', 'true');
+  realCloseBtn.tabIndex = -1;
+  realCloseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!s.paywallActive || !s.realXRevealed) return;
+    api.audio.unlock();
+    api.audio.play('click');
+    handleRealClose(api, s);
+  });
+  card.appendChild(realCloseBtn);
 
   // Fake [X] bait inside top-right corner of inner card
   const fakeCloseBtn = document.createElement('button');
@@ -576,7 +608,6 @@ function showFullPaywall(api, s) {
   const countdownBadge = document.createElement('span');
   countdownBadge.id = 'paywall-countdown';
   countdownBadge.className = 'paywall-countdown';
-  let countdownSeconds = 9;
   countdownBadge.textContent = 'Offer expires in 00:09';
 
   pricing.appendChild(oldPrice);
@@ -620,49 +651,22 @@ function showFullPaywall(api, s) {
   s.realCloseBtn = realCloseBtn;
   s.countdownEl = countdownBadge;
   s.toastEl = toast;
-
-  // Fake countdown interval: 00:09 -> ... -> 00:01 -> resets to 00:09
-  s.countdownIntervalId = setInterval(() => {
-    if (!s.paywallActive || !countdownBadge.isConnected) return;
-    countdownSeconds = countdownSeconds <= 1 ? 9 : countdownSeconds - 1;
-    countdownBadge.textContent = `Offer expires in 00:0${countdownSeconds}`;
-  }, 1000);
-
-  // Gentle pulse on real outer [X] after 2.5s so players can spot it cleanly
-  s.realXTimeoutId = setTimeout(() => {
-    if (!s.paywallActive || !realCloseBtn.isConnected) return;
-    realCloseBtn.classList.add('pw-pulse');
-  }, 2500);
 }
 
 function flashPaywallWarning(s, message) {
   if (!s.paywallActive) return;
 
   if (s.cardEl) {
-    if (s.shakeTimeoutId !== null) {
-      clearTimeout(s.shakeTimeoutId);
-      s.shakeTimeoutId = null;
-    }
     s.cardEl.classList.remove('pw-shaking');
     void s.cardEl.offsetWidth;
     s.cardEl.classList.add('pw-shaking');
-    s.shakeTimeoutId = setTimeout(() => {
-      if (s.cardEl) s.cardEl.classList.remove('pw-shaking');
-      s.shakeTimeoutId = null;
-    }, 360);
+    s.shakeTicks = 22;
   }
 
   if (s.toastEl) {
-    if (s.toastTimeoutId !== null) {
-      clearTimeout(s.toastTimeoutId);
-      s.toastTimeoutId = null;
-    }
     s.toastEl.textContent = message;
     s.toastEl.classList.add('is-visible');
-    s.toastTimeoutId = setTimeout(() => {
-      if (s.toastEl) s.toastEl.classList.remove('is-visible');
-      s.toastTimeoutId = null;
-    }, 1450);
+    s.toastTicks = 87;
   }
 }
 
