@@ -2252,6 +2252,95 @@ export function registerDefaultBots(harness) {
     return bot.assertOutcome('die:wrong_channel_ghost', 6);
   });
 
+  // ── Level 22 (slot 22 / LVL 23): rang_badalta_duniya ───────────────────────
+
+  const rangCrossToCyan = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.3 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.4 * 32, 90);
+  };
+
+  const rangCrossToMagenta = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossToCyan(bot);
+
+    // Walk safely past SPIKE_CEIL_CYAN (11.8..14.2t) then super-bounce onto MAGENTA_LEDGE (16.4..21.4t, 2.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.7 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.5 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 16.4 * 32 && s.hero.y <= 360, 120);
+    await bot.until(() => Boolean(getSt()?.magentaZoneActive), 10);
+
+    const magSt = getSt();
+    if (!magSt?.cyanBoostApplied || !magSt?.magentaZoneActive) {
+      throw new Error(`Expected Cyan boost & Magenta invert active, got ${JSON.stringify(magSt)}`);
+    }
+    return magSt;
+  };
+
+  const rangCrossMagentaToRed = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossToMagenta(bot);
+
+    // Inverted controls on Magenta: hold LEFT to move RIGHT toward PIT_MAGENTA (21.4..23.4t)
+    await holdUntil(bot, ['left'], (s) => s.hero.x >= 20.1 * 32, 120);
+    await bot.press(['left', 'jump'], 10);
+    await holdUntil(bot, ['left'], (s) => s.hero.x >= 22.85 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 23.4 * 32 && s.hero.y >= 395, 90);
+
+    const redSt = getSt();
+    if (!redSt?.magentaRestored || redSt?.magentaZoneActive) {
+      throw new Error(`Expected controls restored past x=22.8t, got ${JSON.stringify(redSt)}`);
+    }
+    return redSt;
+  };
+
+  // 1. Clean Win Bot: Yellow jump -> Cyan bounce -> Magenta inverse LEFT -> sprint through 1% Battery -> WIN
+  harness.register('rang_badalta_duniya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossMagentaToRed(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 140);
+    if (!getSt()?.batteryAmbushActive) {
+      throw new Error('Expected fake 1% Low Battery ambush to trigger along RED_MELT_FLOOR run');
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Skid on Yellow Oil floor into PIT_OIL without early jump -> die:oil_slide
+  harness.register('rang_badalta_duniya', 'oilSlideFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:oil_slide', 4);
+  });
+
+  // 3. Jump early at x = 12.6 on Cyan into SPIKE_CEIL_CYAN -> die:moon_bonk
+  harness.register('rang_badalta_duniya', 'moonBonkFail', async (bot) => {
+    await rangCrossToCyan(bot);
+    if (bot.snapshot().hero.x > 13.5 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 12.8 * 32, 90);
+    } else if (bot.snapshot().hero.x < 12.4 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 12.6 * 32, 60);
+    }
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:moon_bonk', 4);
+  });
+
+  // 4. Hold Right on Magenta inverted ledge (walks left off edge into spikes) -> die:magenta_brain_lag
+  harness.register('rang_badalta_duniya', 'magentaReverseFail', async (bot) => {
+    await rangCrossToMagenta(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+    return bot.assertOutcome('die:magenta_brain_lag', 4);
+  });
+
+  // 5. Stop at x = 24.5 when Fake 1% Battery hits & fall through melting red tile -> die:battery_panic
+  harness.register('rang_badalta_duniya', 'batteryPanicFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossMagentaToRed(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.4 * 32 && Boolean(getSt()?.batteryAmbushActive), 90);
+    await bot.wait(65);
+    return bot.assertOutcome('die:battery_panic', 4);
+  });
+
   // ── System Tests: IntroCutscene & RoastDirector ────────────────────────────
   harness.register('sandbox', 'introCutsceneSystemTest', async () => {
     const assert = (cond, msg) => {
@@ -2514,11 +2603,12 @@ export function registerDefaultBots(harness) {
     assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
     realAudio.stopLongMemeStings?.();
 
-    // 11. Verify BUILT_LEVEL_COUNT === 22, slot 20 stub, slot 21 signal_gaya, & Era 3 brokentv transition
+    // 11. Verify BUILT_LEVEL_COUNT === 23, slot 20 stub, slot 21 signal_gaya, slot 22 rang_badalta_duniya, & Era 3 transition
     const lvls = harness.levelManager.levels;
-    assert(lvls.length === 22, `Expected 22 built levels, got ${lvls.length}`);
+    assert(lvls.length === 23, `Expected 23 built levels, got ${lvls.length}`);
     assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
     assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
+    assert(lvls[22]?.slug === 'rang_badalta_duniya' && lvls[22]?.code === 'LVL 23', `Expected LVL 23 rang_badalta_duniya at slot 22, got ${lvls[22]?.slug}`);
 
     const td = new ThemeDirector();
     td.setEra(THEME_ERAS.MSPAINT);
