@@ -729,8 +729,30 @@ export function registerDefaultBots(harness) {
   harness.register('free_trial', 'winBot', async (bot) => {
     // Walk right past fake pit until Twist 2 full-screen paywall opens (avoiding sign jump at x=210..330)
     await holdUntil(bot, ['right'], () => Boolean(document.getElementById('paywall-full')), 180);
-    // Dismiss via real outer [X], then dodge left out from under the falling CLOSED AD block (x=500..610)
+    const levelState = () => harness.levelManager.level?._state;
+    const earlyCloseBtn = document.getElementById('paywall-outer-close');
+    if (!earlyCloseBtn) {
+      throw new Error('LVL 02 real [X] element missing inside paywall card.');
+    }
+    if (levelState()?.realXRevealed) {
+      throw new Error('LVL 02 real [X] should start concealed for 3.0s.');
+    }
+    // Wait 1.0s (60 fixed ticks) and confirm an early click cannot dismiss the paywall before 3.0s
+    await bot.wait(60);
+    if (levelState()?.realXRevealed) {
+      throw new Error('LVL 02 real [X] revealed prematurely before 3.0s.');
+    }
+    earlyCloseBtn.click();
+    if (!document.getElementById('paywall-full') || !levelState()?.paywallActive) {
+      throw new Error('LVL 02 early click before 3.0s must not dismiss paywall.');
+    }
+    // Wait deterministically until 3.0s (180 fixed ticks) reveals the top-left real [X]
+    await bot.until(() => Boolean(levelState()?.realXRevealed), 160);
     bot.click('#paywall-outer-close');
+    if (document.getElementById('paywall-full') || levelState()?.paywallActive || levelState()?.jumpLocked) {
+      throw new Error('LVL 02 real [X] click after 3.0s did not dismiss paywall and unlock Jump.');
+    }
+    // Dodge left out from under the falling CLOSED AD block (x=500..610)
     await holdUntil(bot, ['left'], (s) => s.hero.x <= 452, 90);
     // Wait until the CLOSED AD block lands solidly on the floor
     await bot.until(() => Boolean(harness.levelManager.level?._state?.dropLanded), 120);

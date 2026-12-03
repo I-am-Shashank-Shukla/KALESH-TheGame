@@ -851,7 +851,7 @@ a:focus-visible,
   left: 0;
   right: 0;
   border-bottom: 3px solid var(--ink);
-  padding: clamp(3px, 1.1cqh, 7px) 44px clamp(3px, 1.1cqh, 7px) 10px;
+  padding: clamp(3px, 1.1cqh, 7px) 14px;
   font-family: var(--font-mono);
   font-size: clamp(8.5px, 2.3cqh, 13px);
   font-weight: 700;
@@ -876,25 +876,38 @@ a:focus-visible,
 
 .paywall-real-close {
   position: absolute;
-  top: clamp(3px, 1cqh, 7px);
-  right: 6px;
+  top: clamp(4px, 1.1cqh, 8px);
+  left: clamp(4px, 1.1cqh, 8px);
   z-index: 6;
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   appearance: none;
   background: var(--card-white);
   color: var(--ink);
   border: 3px solid var(--ink);
   box-shadow: 2px 2px 0 var(--ink);
   font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 800;
   line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.paywall-real-close.is-concealed {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.45);
+}
+
+.paywall-real-close.is-revealed {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
 }
 
 .paywall-real-close:hover {
@@ -904,7 +917,22 @@ a:focus-visible,
 }
 
 .paywall-real-close.pw-pulse {
-  animation: paywallRealXPulse 1.3s ease-in-out infinite;
+  animation: paywallRealXPop 0.34s cubic-bezier(0.22, 1.4, 0.36, 1) both, paywallRealXPulse 1.3s ease-in-out 0.35s infinite;
+}
+
+@keyframes paywallRealXPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.42) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.14) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
 }
 
 @keyframes paywallRealXPulse {
@@ -976,8 +1004,8 @@ a:focus-visible,
 
 .paywall-title {
   margin: 0;
-  padding-inline: 18px;
-  font-size: clamp(13px, 4.5cqh, 25px);
+  padding-inline: 46px;
+  font-size: clamp(13px, 4.5cqh, 24px);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.02em;
