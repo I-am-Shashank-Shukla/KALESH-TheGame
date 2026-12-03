@@ -330,6 +330,7 @@ export class LevelManager {
     this.input.setJumpLocked(false);
     this.audio.stopMeme();
     this.audio.stopTheme();
+    this.audio.stopVoice?.();
     this.audio.resetChannelGains?.();
     if (typeof this.ui.clearLevelUi === 'function') {
       this.ui.clearLevelUi();
@@ -945,6 +946,7 @@ export class LevelManager {
     this.ui.clearTraps();
     this.audio.stopMeme();
     this.audio.stopTheme();
+    this.audio.stopVoice?.();
     this.audio.resetChannelGains?.();
     this.input.clearAll();
     if (typeof this.renderer.resetCameraInstant === 'function') {

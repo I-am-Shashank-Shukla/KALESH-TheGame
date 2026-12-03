@@ -1,4 +1,5 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
+import { INTRO_VOICE_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
@@ -2139,8 +2140,10 @@ export function registerDefaultBots(harness) {
     const assert = (cond, msg) => {
       if (!cond) throw new Error(`introCutsceneSystemTest failed: ${msg}`);
     };
+    const realAudio = harness.levelManager.audio;
     assert(INTRO_TOTAL_TICKS === 1200, `Expected INTRO_TOTAL_TICKS=1200, got ${INTRO_TOTAL_TICKS}`);
     assert(INTRO_PANEL_PATHS.length === 6, `Expected 6 intro panels, got ${INTRO_PANEL_PATHS.length}`);
+    assert(typeof realAudio.playVoice === 'function' && typeof realAudio.stopVoice === 'function', 'Expected AudioManager playVoice & stopVoice API');
 
     for (const src of INTRO_PANEL_PATHS) {
       assert(!src.startsWith('/'), `Asset path must be relative: ${src}`);
@@ -2148,13 +2151,45 @@ export function registerDefaultBots(harness) {
       assert(resp.status === 200, `Expected HTTP 200 for ${src}, got ${resp.status}`);
     }
 
+    const voiceKeys = Object.keys(INTRO_VOICE_PATHS);
+    assert(voiceKeys.length === 7, `Expected 7 intro voice paths, got ${voiceKeys.length}`);
+    for (const [vk, vUrl] of Object.entries(INTRO_VOICE_PATHS)) {
+      assert(!vUrl.startsWith('/'), `Voice path must be relative: ${vUrl}`);
+      assert(realAudio.hasSound(vk), `AudioManager missing registered voice key: ${vk}`);
+      const resp = await fetch(vUrl);
+      assert(resp.status === 200, `Expected HTTP 200 for ${vUrl}, got ${resp.status}`);
+    }
+
     const playedCues = [];
+    const cueTicks = {};
+    const playedVoices = [];
+    const voiceTicks = {};
+    let stopVoiceCalls = 0;
+    let preloadVoiceCalls = 0;
+    let currentTick = 0;
+    const eventSeq = [];
+
     const mockAudio = {
       play: (key) => {
         playedCues.push(key);
-        const resolved = harness.levelManager.audio.resolveSoundKey(key);
+        cueTicks[key] = cueTicks[key] || [];
+        cueTicks[key].push(currentTick);
+        const resolved = realAudio.resolveSoundKey(key);
         assert(Boolean(resolved), `Unresolved audio key: ${key}`);
-        assert(harness.levelManager.audio.hasSound(key), `Missing sound fallback for: ${key}`);
+        assert(realAudio.hasSound(key), `Missing sound fallback for: ${key}`);
+      },
+      playVoice: (key) => {
+        playedVoices.push(key);
+        voiceTicks[key] = currentTick;
+        eventSeq.push(`playVoice:${key}`);
+        assert(realAudio.hasSound(key), `Missing registered voice key: ${key}`);
+      },
+      stopVoice: () => {
+        stopVoiceCalls += 1;
+        eventSeq.push('stopVoice');
+      },
+      preloadIntroVoices: () => {
+        preloadVoiceCalls += 1;
       },
     };
 
@@ -2174,9 +2209,11 @@ export function registerDefaultBots(harness) {
     assert(preloaded === true, 'Expected all 6 WebP panels to preload cleanly');
 
     cutscene.start();
+    assert(preloadVoiceCalls === 1 && stopVoiceCalls === 1, 'Expected start() to stop old voice & preload voiceovers');
     const ctx = harness.levelManager.renderer.ctx;
     const actsSeen = new Set();
     for (let i = 0; i < INTRO_TOTAL_TICKS; i++) {
+      currentTick = i;
       const st = cutscene.step(1);
       assert(Number.isFinite(st.tick) && Number.isFinite(st.act) && Number.isFinite(st.seconds), `NaN state at tick ${i}`);
       actsSeen.add(st.act);
@@ -2210,29 +2247,57 @@ export function registerDefaultBots(harness) {
     assert(endSt.completed === true && endSt.active === false, `Expected completed state, got ${JSON.stringify(endSt)}`);
     assert(endSt.tick === INTRO_TOTAL_TICKS, `Expected tick=${INTRO_TOTAL_TICKS}, got ${endSt.tick}`);
     assert(completedCount === 1, `Expected 1 onComplete callback, got ${completedCount}`);
-    for (const cue of [
-      'fake_ping_bait',
-      'click',
+
+    // Verify all 6 voiceover cues fired on exact choreography ticks
+    const expectedVoiceTicks = {
+      vo_act1: 12,
+      vo_act2: 240,
+      vo_act3: 456,
+      vo_act4: 654,
+      vo_act5: 849,
+      vo_act6: 1052,
+    };
+    for (const [vk, expectedTick] of Object.entries(expectedVoiceTicks)) {
+      assert(voiceTicks[vk] === expectedTick, `Expected "${vk}" at tick ${expectedTick}, got ${voiceTicks[vk]}`);
+    }
+
+    // Verify all 10 Intro SFX cues fired deterministically on expected ticks
+    const expectedSfx = [
+      'mouse_click_bait',
       'dramatic_serial_sting',
       'vortex_suck_in',
+      'glitch_error_pop',
       'bp_thump_fast',
+      'whip_pan_whoosh',
       'cartoon_tiptoe',
       'fake_win_rip',
       'eyebrow_slam_boom',
-      'vine_boom',
-    ]) {
-      assert(playedCues.includes(cue), `Expected intro cue "${cue}" to fire`);
+      'title_slam_hit',
+    ];
+    for (const cue of expectedSfx) {
+      assert(playedCues.includes(cue), `Expected intro SFX cue "${cue}" to fire`);
     }
+    assert(cueTicks.glitch_error_pop?.join(',') === '264,306,348', `Unexpected glitch_error_pop ticks: ${cueTicks.glitch_error_pop}`);
+    assert(cueTicks.bp_thump_fast?.join(',') === '480,540,600', `Unexpected bp_thump_fast ticks: ${cueTicks.bp_thump_fast}`);
 
+    // Test mid-cutscene SKIP >> stops previous voice then plays vo_skip cleanly
+    eventSeq.length = 0;
     cutscene.start();
     cutscene.step(120);
     const didSkip = cutscene.skip();
     assert(didSkip === true && skipCount === 1, 'Expected SKIP >> to trigger onSkip cleanly');
     assert(cutscene.getState().active === false && cutscene.getState().skipped === true, 'Expected skipped=true & inactive');
+    const skipStopIdx = eventSeq.lastIndexOf('stopVoice');
+    const skipPlayIdx = eventSeq.lastIndexOf('playVoice:vo_skip');
+    assert(skipStopIdx >= 0 && skipPlayIdx > skipStopIdx, `Expected stopVoice before playVoice:vo_skip, got ${JSON.stringify(eventSeq)}`);
 
     cutscene.start();
     cutscene.step(60);
     assert(cutscene.handlePointerDown(900, 24) === true && skipCount === 2, 'Expected top-right bar tap to trigger skip');
+
+    // Smoke-check real AudioManager voice API cleanly even under headless/muted state
+    realAudio.playVoice('vo_act1', 1.0);
+    realAudio.stopVoice();
 
     return { ok: true, slug: 'sandbox', botName: 'introCutsceneSystemTest', actual: 'pass', simSeconds: 0.1 };
   });

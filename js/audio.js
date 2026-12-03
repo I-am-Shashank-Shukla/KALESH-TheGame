@@ -4,6 +4,17 @@ export const AUDIO_CHANNELS = Object.freeze({
   SFX: 'sfx',
   MEME: 'meme',
   THEME: 'theme',
+  VOICE: 'voice',
+});
+
+export const INTRO_VOICE_PATHS = Object.freeze({
+  vo_act1: 'assets/sounds/intro/vo_act1.mp3',
+  vo_act2: 'assets/sounds/intro/vo_act2.mp3',
+  vo_act3: 'assets/sounds/intro/vo_act3.mp3',
+  vo_act4: 'assets/sounds/intro/vo_act4.mp3',
+  vo_act5: 'assets/sounds/intro/vo_act5.mp3',
+  vo_act6: 'assets/sounds/intro/vo_act6.mp3',
+  vo_skip: 'assets/sounds/intro/vo_skip.mp3',
 });
 
 // Chapter 2 Wishlist Sound Aliases -> Season 1 MP3s (zero 404s / zero wishlist warnings)
@@ -31,17 +42,21 @@ export const CH2_SOUND_ALIASES = Object.freeze({
 
 // Cinematic Intro & RoastDirector Sound Aliases -> existing Season 1 MP3s (zero 404s)
 export const CINEMATIC_SOUND_ALIASES = Object.freeze({
-  fake_win_rip: 'record_scratch',
+  mouse_click_bait: 'click',
   dramatic_serial_sting: 'vine_boom',
-  abbe_yaar_sigh: 'wrong',
-  cartoon_tiptoe: 'click',
-  fake_ping_bait: 'whatsapp_ping',
-  bp_thump_fast: 'click',
   vortex_suck_in: 'saw_gasp',
+  glitch_error_pop: 'wrong',
+  bp_thump_fast: 'click',
+  whip_pan_whoosh: 'record_scratch',
+  cartoon_tiptoe: 'click',
+  fake_win_rip: 'record_scratch',
   eyebrow_slam_boom: 'tehelka',
+  title_slam_hit: 'vine_boom',
+  abbe_yaar_sigh: 'wrong',
+  fake_ping_bait: 'whatsapp_ping',
 });
 
-const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
+const REGISTERED_KEY_SET = new Set([...SOUND_KEYS, ...Object.keys(INTRO_VOICE_PATHS)]);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
 const SYNTH_ONLY_KEYS = new Set(['fake_win', 'footstep']);
@@ -96,6 +111,9 @@ const SOUND_CHANNEL_MAP = new Map([
   ['curb_credits', AUDIO_CHANNELS.THEME],
   ['win_gta', AUDIO_CHANNELS.THEME],
   ['alag_level', AUDIO_CHANNELS.THEME],
+
+  // voice: dedicated single-instance AI narrator clips (zero overlap)
+  ...Object.keys(INTRO_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -114,11 +132,13 @@ export class AudioManager {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
+      [AUDIO_CHANNELS.VOICE]: null,
     };
     this._channelGainValues = {
       [AUDIO_CHANNELS.SFX]: 1,
       [AUDIO_CHANNELS.MEME]: 1,
       [AUDIO_CHANNELS.THEME]: 1,
+      [AUDIO_CHANNELS.VOICE]: 1,
     };
 
     this.muted = false;
@@ -132,26 +152,31 @@ export class AudioManager {
       [AUDIO_CHANNELS.SFX]: new Set(),
       [AUDIO_CHANNELS.MEME]: new Set(),
       [AUDIO_CHANNELS.THEME]: new Set(),
+      [AUDIO_CHANNELS.VOICE]: new Set(),
     };
     this._nodeOutGains = {
       [AUDIO_CHANNELS.SFX]: new Map(),
       [AUDIO_CHANNELS.MEME]: new Map(),
       [AUDIO_CHANNELS.THEME]: new Map(),
+      [AUDIO_CHANNELS.VOICE]: new Map(),
     };
     this.activeKeys = {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
+      [AUDIO_CHANNELS.VOICE]: null,
     };
     this.activeMeta = {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
+      [AUDIO_CHANNELS.VOICE]: null,
     };
     this._channelTokens = {
       [AUDIO_CHANNELS.SFX]: 0,
       [AUDIO_CHANNELS.MEME]: 0,
       [AUDIO_CHANNELS.THEME]: 0,
+      [AUDIO_CHANNELS.VOICE]: 0,
     };
     // Map<playbackId, { cancelled: boolean, callbacks: Array<Function>, resolved: boolean }>
     this._playbackRecords = new Map();
@@ -280,6 +305,7 @@ export class AudioManager {
     this.setChannelGain(AUDIO_CHANNELS.SFX, 1);
     this.setChannelGain(AUDIO_CHANNELS.MEME, 1);
     this.setChannelGain(AUDIO_CHANNELS.THEME, 1);
+    this.setChannelGain(AUDIO_CHANNELS.VOICE, 1);
   }
 
   resolveSoundKey(key) {
@@ -524,6 +550,10 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.THEME, onlyKey);
   }
 
+  stopVoice(onlyKey = null) {
+    this.stopChannel(AUDIO_CHANNELS.VOICE, onlyKey);
+  }
+
   stopDeathChannel() {
     this.stopMeme();
   }
@@ -532,6 +562,7 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.SFX);
     this.stopChannel(AUDIO_CHANNELS.MEME);
     this.stopChannel(AUDIO_CHANNELS.THEME);
+    this.stopChannel(AUDIO_CHANNELS.VOICE);
   }
 
   play(rawKey, options = {}) {
@@ -554,9 +585,11 @@ export class AudioManager {
         ? 3.2
         : channel === AUDIO_CHANNELS.MEME
           ? 1.15
-          : channel === AUDIO_CHANNELS.THEME
-            ? 2.0
-            : 0.35;
+          : channel === AUDIO_CHANNELS.VOICE
+            ? 2.8
+            : channel === AUDIO_CHANNELS.THEME
+              ? 2.0
+              : 0.35;
     const estDuration = isOptionalWishlist
       ? options.duration ?? fallbackEst
       : this.getDuration(key);
@@ -575,7 +608,11 @@ export class AudioManager {
     }
 
     // Single-instance channels replace whatever was playing on that channel
-    if (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) {
+    if (
+      channel === AUDIO_CHANNELS.MEME ||
+      channel === AUDIO_CHANNELS.THEME ||
+      channel === AUDIO_CHANNELS.VOICE
+    ) {
       this.stopChannel(channel);
     }
 
@@ -630,6 +667,9 @@ export class AudioManager {
     }
 
     if (cached === 'missing') {
+      if (channel === AUDIO_CHANNELS.VOICE) {
+        return { key, channel, duration: estDuration, started: false };
+      }
       this._playSynth(key, channel, volume, playbackId, callbacks);
       return { key, channel, duration: estDuration, started: true };
     }
@@ -669,6 +709,20 @@ export class AudioManager {
 
   theme(tag, options = {}) {
     return this.play(tag, { ...options, channel: AUDIO_CHANNELS.THEME });
+  }
+
+  playVoice(key, volume = 1.0) {
+    this.stopVoice();
+    return this.play(key, { channel: AUDIO_CHANNELS.VOICE, volume });
+  }
+
+  preloadIntroVoices() {
+    if (!this.ctx) return;
+    for (const key of Object.keys(INTRO_VOICE_PATHS)) {
+      if (this.cache.get(key) === undefined) {
+        this._probeAndDecode(key);
+      }
+    }
   }
 
   _playOptionalFallbackSynth(key, channel, volume, playbackId, callbacks, estDuration) {
@@ -827,7 +881,7 @@ export class AudioManager {
   _probeAndDecode(key) {
     if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
-    const url = `assets/sounds/${key}.mp3`;
+    const url = INTRO_VOICE_PATHS[key] || `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {
@@ -863,7 +917,8 @@ export class AudioManager {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
       if (this.muted || this._channelTokens[channel] !== pending.token) continue;
-      const maxWaitMs = channel === AUDIO_CHANNELS.THEME ? 5000 : 1200;
+      const maxWaitMs =
+        channel === AUDIO_CHANNELS.THEME ? 5000 : channel === AUDIO_CHANNELS.VOICE ? 2500 : 1200;
       if (performance.now() - pending.queuedAt <= maxWaitMs) {
         this._playBuffer(buffer, key, channel, {
           loop: pending.loop,
@@ -879,6 +934,7 @@ export class AudioManager {
     for (const [channel, pending] of this._pendingChannelPlay.entries()) {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
+      if (channel === AUDIO_CHANNELS.VOICE) continue;
       if (!this.muted && this._channelTokens[channel] === pending.token) {
         this._playSynth(
           key,

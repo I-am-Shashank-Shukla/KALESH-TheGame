@@ -175,6 +175,7 @@ function bootstrap() {
       }
       audio.stopMeme();
       audio.stopTheme();
+      audio.stopVoice?.();
       ui.showTitleScreen({
         onStart: (targetIndex) => handlePlayStart(targetIndex),
       });

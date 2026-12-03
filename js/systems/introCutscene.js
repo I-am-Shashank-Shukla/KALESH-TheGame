@@ -264,6 +264,8 @@ export class IntroCutscene {
     this.completed = false;
     this.skipped = false;
     this._firedCues.clear();
+    this.audio?.stopVoice?.();
+    this.audio?.preloadIntroVoices?.();
   }
 
   getAct(t = this.tick) {
@@ -295,39 +297,59 @@ export class IntroCutscene {
     return false;
   }
 
-  _playCueOnce(cueId, soundKey) {
+  _playCueOnce(cueId, soundKey, volume = 1.0) {
     if (this._firedCues.has(cueId)) return;
     this._firedCues.add(cueId);
-    this.audio?.play?.(soundKey);
+    if (volume !== 1.0) {
+      this.audio?.play?.(soundKey, { volume });
+    } else {
+      this.audio?.play?.(soundKey);
+    }
+  }
+
+  _playVoiceOnce(cueId, voiceKey, volume = 1.0) {
+    if (this._firedCues.has(cueId)) return;
+    this._firedCues.add(cueId);
+    this.audio?.playVoice?.(voiceKey, volume);
   }
 
   _evaluateAudioCues(t) {
-    // Act 1: popup & cursor slam
-    if (t === 66) this._playCueOnce('act1_popup', 'fake_ping_bait');
-    if (t === 189) this._playCueOnce('act1_click', 'click');
+    // Act 1: 02:14 AM narration -> cursor slams DOWNLOAD NOW
+    if (t === 12) this._playVoiceOnce('vo_act1', 'vo_act1', 1.0);
+    if (t === 189) this._playCueOnce('act1_click', 'mouse_click_bait', 0.85);
 
-    // Act 2: breach sting, vortex & blinding crunch flash
-    if (t === 228) this._playCueOnce('act2_sting', 'dramatic_serial_sting');
-    if (t === 260) this._playCueOnce('act2_vortex', 'vortex_suck_in');
-    if (t === 435) this._playCueOnce('act2_crunch', 'eyebrow_slam_boom');
+    // Act 2: breach sting, vortex & narration, 3 error pops, white crunch flash
+    if (t === 228) this._playCueOnce('act2_sting', 'dramatic_serial_sting', 0.8);
+    if (t === 240) {
+      this._playCueOnce('act2_vortex', 'vortex_suck_in', 0.42);
+      this._playVoiceOnce('vo_act2', 'vo_act2', 1.0);
+    }
+    if (t === 264) this._playCueOnce('act2_err1', 'glitch_error_pop', 0.44);
+    if (t === 306) this._playCueOnce('act2_err2', 'glitch_error_pop', 0.44);
+    if (t === 348) this._playCueOnce('act2_err3', 'glitch_error_pop', 0.44);
+    if (t === 435) this._playCueOnce('act2_crunch', 'eyebrow_slam_boom', 0.85);
 
-    // Act 3: heartbeat pulses
-    if (t === 456) this._playCueOnce('act3_bp_1', 'bp_thump_fast');
-    if (t === 516) this._playCueOnce('act3_bp_2', 'bp_thump_fast');
-    if (t === 576) this._playCueOnce('act3_bp_3', 'bp_thump_fast');
+    // Act 3: Rage Engine narration + soft ECG heartbeat thumps
+    if (t === 456) this._playVoiceOnce('vo_act3', 'vo_act3', 1.0);
+    if (t === 480) this._playCueOnce('act3_bp_1', 'bp_thump_fast', 0.36);
+    if (t === 540) this._playCueOnce('act3_bp_2', 'bp_thump_fast', 0.36);
+    if (t === 600) this._playCueOnce('act3_bp_3', 'bp_thump_fast', 0.36);
 
-    // Act 4: whip pan & hopeful hops
-    if (t === 636) this._playCueOnce('act4_whip', 'cartoon_tiptoe');
-    if (t === 690) this._playCueOnce('act4_hop1', 'cartoon_tiptoe');
-    if (t === 744) this._playCueOnce('act4_hop2', 'cartoon_tiptoe');
+    // Act 4: whip-pan whoosh, Exit Door narration, soft tiptoe hop
+    if (t === 636) this._playCueOnce('act4_whip', 'whip_pan_whoosh', 0.72);
+    if (t === 654) this._playVoiceOnce('vo_act4', 'vo_act4', 1.0);
+    if (t === 672) this._playCueOnce('act4_tiptoe', 'cartoon_tiptoe', 0.38);
 
-    // Act 5: abrupt cutoff, impact boom & rage stamp
-    if (t === 828) this._playCueOnce('act5_rip', 'fake_win_rip');
-    if (t === 834) this._playCueOnce('act5_slam', 'eyebrow_slam_boom');
-    if (t === 912) this._playCueOnce('act5_stamp', 'vine_boom');
+    // Act 5: abrupt door-snatch cutoff, impact flash + eyebrows slam & narration
+    if (t === 828) this._playCueOnce('act5_rip', 'fake_win_rip', 0.8);
+    if (t === 849) {
+      this._playCueOnce('act5_slam', 'eyebrow_slam_boom', 0.62);
+      this._playVoiceOnce('vo_act5', 'vo_act5', 1.0);
+    }
 
-    // Act 6: title slam
-    if (t === 1044) this._playCueOnce('act6_title', 'vine_boom');
+    // Act 6: KALESH title slam + final sting narration
+    if (t === 1044) this._playCueOnce('act6_title', 'title_slam_hit', 0.88);
+    if (t === 1052) this._playVoiceOnce('vo_act6', 'vo_act6', 1.0);
   }
 
   step(ticks = 1) {
@@ -352,6 +374,8 @@ export class IntroCutscene {
     if (!this.active) return false;
     this.active = false;
     this.skipped = true;
+    this.audio?.stopVoice?.();
+    this.audio?.playVoice?.('vo_skip', 1.0);
     this.onSkip?.();
     return true;
   }
@@ -828,8 +852,8 @@ export class IntroCutscene {
     }
 
     // Glowing red ECG tracer synchronized over the right-side drawn ECG wave (x: 525..930, baseline y: 243)
-    const sweepPeriod = 60; // matches bp_thump_fast 60-tick interval (456, 516, 576)
-    const sweepU = ((local + 48) % sweepPeriod) / sweepPeriod;
+    const sweepPeriod = 60; // matches bp_thump_fast 60-tick interval (t = 480, 540, 600)
+    const sweepU = ((local + 46) % sweepPeriod) / sweepPeriod;
     const sampleEcgY = (x) => {
       if (x > 612 && x < 640) return 243 - Math.sin(((x - 612) / 28) * Math.PI) * 52;
       if (x >= 640 && x < 668) return 243 + Math.sin(((x - 640) / 28) * Math.PI) * 44;
