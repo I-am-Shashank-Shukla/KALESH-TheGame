@@ -3,7 +3,7 @@ import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
 import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
-import { INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
+import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { RoastDirector } from '../systems/roastDirector.js';
 import { tiles } from './tiles.js';
 
@@ -2139,6 +2139,15 @@ export function registerDefaultBots(harness) {
     const assert = (cond, msg) => {
       if (!cond) throw new Error(`introCutsceneSystemTest failed: ${msg}`);
     };
+    assert(INTRO_TOTAL_TICKS === 1200, `Expected INTRO_TOTAL_TICKS=1200, got ${INTRO_TOTAL_TICKS}`);
+    assert(INTRO_PANEL_PATHS.length === 6, `Expected 6 intro panels, got ${INTRO_PANEL_PATHS.length}`);
+
+    for (const src of INTRO_PANEL_PATHS) {
+      assert(!src.startsWith('/'), `Asset path must be relative: ${src}`);
+      const resp = await fetch(src);
+      assert(resp.status === 200, `Expected HTTP 200 for ${src}, got ${resp.status}`);
+    }
+
     const playedCues = [];
     const mockAudio = {
       play: (key) => {
@@ -2161,13 +2170,34 @@ export function registerDefaultBots(harness) {
       },
     });
 
+    const preloaded = await cutscene.preload();
+    assert(preloaded === true, 'Expected all 6 WebP panels to preload cleanly');
+
     cutscene.start();
     const ctx = harness.levelManager.renderer.ctx;
     const actsSeen = new Set();
     for (let i = 0; i < INTRO_TOTAL_TICKS; i++) {
       const st = cutscene.step(1);
+      assert(Number.isFinite(st.tick) && Number.isFinite(st.act) && Number.isFinite(st.seconds), `NaN state at tick ${i}`);
       actsSeen.add(st.act);
-      if (i % 90 === 0 || i === 209 || i === 407 || i === 904 || i === 1070) {
+      if (
+        i % 60 === 0 ||
+        i === 168 ||
+        i === 227 ||
+        i === 228 ||
+        i === 324 ||
+        i === 435 ||
+        i === 444 ||
+        i === 636 ||
+        i === 732 ||
+        i === 828 ||
+        i === 912 ||
+        i === 936 ||
+        i === 1044 ||
+        i === 1104 ||
+        i === 1170 ||
+        i === 1199
+      ) {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         cutscene.draw(ctx);
@@ -2180,13 +2210,29 @@ export function registerDefaultBots(harness) {
     assert(endSt.completed === true && endSt.active === false, `Expected completed state, got ${JSON.stringify(endSt)}`);
     assert(endSt.tick === INTRO_TOTAL_TICKS, `Expected tick=${INTRO_TOTAL_TICKS}, got ${endSt.tick}`);
     assert(completedCount === 1, `Expected 1 onComplete callback, got ${completedCount}`);
-    assert(playedCues.includes('dramatic_serial_sting') && playedCues.includes('fake_win_rip') && playedCues.includes('eyebrow_slam_boom'), 'Expected key intro sound cues to fire');
+    for (const cue of [
+      'fake_ping_bait',
+      'click',
+      'dramatic_serial_sting',
+      'vortex_suck_in',
+      'bp_thump_fast',
+      'cartoon_tiptoe',
+      'fake_win_rip',
+      'eyebrow_slam_boom',
+      'vine_boom',
+    ]) {
+      assert(playedCues.includes(cue), `Expected intro cue "${cue}" to fire`);
+    }
 
     cutscene.start();
     cutscene.step(120);
     const didSkip = cutscene.skip();
     assert(didSkip === true && skipCount === 1, 'Expected SKIP >> to trigger onSkip cleanly');
     assert(cutscene.getState().active === false && cutscene.getState().skipped === true, 'Expected skipped=true & inactive');
+
+    cutscene.start();
+    cutscene.step(60);
+    assert(cutscene.handlePointerDown(900, 24) === true && skipCount === 2, 'Expected top-right bar tap to trigger skip');
 
     return { ok: true, slug: 'sandbox', botName: 'introCutsceneSystemTest', actual: 'pass', simSeconds: 0.1 };
   });

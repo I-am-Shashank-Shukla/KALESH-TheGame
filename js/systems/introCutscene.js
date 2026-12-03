@@ -1,38 +1,81 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../config.js';
 
-export const INTRO_TOTAL_TICKS = 1080; // 18.0s @ 60Hz deterministic
+export const INTRO_TOTAL_TICKS = 1200; // 20.0s @ 60Hz deterministic
 export const INTRO_FPS = 60;
-const LETTERBOX_H = 54; // 2.39:1 widescreen bar height inside 960x540
+const LETTERBOX_H = 54; // 2.39:1 theatrical widescreen bar inside 960x540
 
 const ACT_BOUNDS = Object.freeze({
-  ACT1_END: 210, // 3.5s
-  ACT2_END: 408, // 6.8s
-  ACT3_END: 588, // 9.8s
-  ACT4_END: 768, // 12.8s
-  ACT5_END: 948, // 15.8s
-  ACT6_END: 1080, // 18.0s
+  ACT1_END: 228, // 0.0s - 3.8s
+  ACT2_END: 444, // 3.8s - 7.4s
+  ACT3_END: 636, // 7.4s - 10.6s
+  ACT4_END: 828, // 10.6s - 13.8s
+  ACT5_END: 1044, // 13.8s - 17.4s
+  ACT6_END: 1200, // 17.4s - 20.0s
 });
 
+const ACT_SUBTITLES = Object.freeze({
+  1: "02:14 AM. Guddu ne 'Free GTA 6 (1.4 MB)' pe click kar diya...",
+  2: 'Terms & Conditions padha nahi — aatma aur BP dono zapt!',
+  3: 'Ab Guddu is Cursed Rage Engine mein phans chuka hai.',
+  4: 'Bahar jaane ka ek hi rasta — woh Green Exit Door.',
+  5: 'Par yeh game tera BP choosne ke liye bana hai. ITNA AASAAN THODI HAI!',
+  6: '',
+});
+
+export const INTRO_PANEL_PATHS = Object.freeze([
+  'assets/images/intro/act1.webp',
+  'assets/images/intro/act2.webp',
+  'assets/images/intro/act3.webp',
+  'assets/images/intro/act4.webp',
+  'assets/images/intro/act5.webp',
+  'assets/images/intro/act6.webp',
+]);
+
+// Watermark-safe focal lock: keep scale >= 1.09 anchored slightly upper-left/center
+const CAMERA_PIVOT_X = 0.47;
+const CAMERA_PIVOT_Y = 0.46;
+const MIN_SAFE_SCALE = 1.09;
+
+const C_CINEMA_BAR = '#09090C';
 const C_NOIR_BG = '#0E0E12';
 const C_PAPER = '#F2EEE4';
 const C_WHITE = '#FFFDF8';
 const C_INK = '#111111';
 const C_VERMILION = '#F04438';
+const C_CYAN = '#00D8FF';
 const C_GREEN = '#16A34A';
 const C_GREEN_LIGHT = '#22C55E';
 const C_AMBER = '#FFD60A';
 
+const PARTICLE_COUNT = 36;
+const PARTICLE_SLOTS = Object.freeze(
+  Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    const phi = (i * 0.61803398875) % 1;
+    const psi = ((i * 7 + 3) * 0.38196601125) % 1;
+    return Object.freeze({
+      index: i,
+      seedX: phi,
+      seedY: psi,
+      phase: (i * 1.37) % (Math.PI * 2),
+      speed: 0.55 + ((i * 5) % 11) * 0.11,
+      size: 1.6 + (i % 4) * 0.9,
+      angle: ((i * 137.5) * Math.PI) / 180,
+      orbitR: 0.25 + ((i * 13) % 17) / 22,
+      isCyan: i % 3 === 0,
+    });
+  })
+);
+
+function clamp(v, min, max) {
+  return v <= min ? min : v >= max ? max : v;
+}
+
 function clamp01(v) {
-  return v <= 0 ? 0 : v >= 1 ? 1 : v;
+  return clamp(v, 0, 1);
 }
 
 function lerp(a, b, t) {
   return a + (b - a) * clamp01(t);
-}
-
-function easeOutCubic(t) {
-  const k = 1 - clamp01(t);
-  return 1 - k * k * k;
 }
 
 function easeInOutCubic(t) {
@@ -40,11 +83,25 @@ function easeInOutCubic(t) {
   return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
 
+function easeOutExpo(t) {
+  const u = clamp01(t);
+  return u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
+}
+
 function easeOutBack(t) {
   const u = clamp01(t);
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+}
+
+function easeInQuart(t) {
+  const u = clamp01(t);
+  return u * u * u * u;
+}
+
+function degToRad(deg) {
+  return (deg * Math.PI) / 180;
 }
 
 function drawRoundedRectPath(ctx, x, y, w, h, r = 6) {
@@ -98,12 +155,28 @@ function drawCursorArrow(ctx, x, y, scale = 1) {
   ctx.restore();
 }
 
-function drawGraphArena(ctx, floorY = 408) {
-  ctx.fillStyle = C_PAPER;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+function drawSparkleDiamond(ctx, cx, cy, r, fill = C_AMBER) {
+  if (r <= 0.4) return;
+  const inner = r * 0.24;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.quadraticCurveTo(cx + inner, cy - inner, cx + r, cy);
+  ctx.quadraticCurveTo(cx + inner, cy + inner, cx, cy + r);
+  ctx.quadraticCurveTo(cx - inner, cy + inner, cx - r, cy);
+  ctx.quadraticCurveTo(cx - inner, cy - inner, cx, cy - r);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = C_INK;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+}
 
-  // Subtle deterministic paper-ink grid matching main renderer
-  ctx.strokeStyle = 'rgba(30, 29, 26, 0.085)';
+function drawFallbackBackdrop(ctx, actNum) {
+  const isNoir = actNum <= 2;
+  ctx.fillStyle = isNoir ? C_NOIR_BG : C_PAPER;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.strokeStyle = isNoir ? 'rgba(255,255,255,0.04)' : 'rgba(30,29,26,0.08)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let gx = 0; gx <= LOGICAL_WIDTH; gx += 32) {
@@ -115,154 +188,14 @@ function drawGraphArena(ctx, floorY = 408) {
     ctx.lineTo(LOGICAL_WIDTH, gy);
   }
   ctx.stroke();
-
-  // Solid Paper-Ink ground slab
-  ctx.fillStyle = '#E6DFCF';
-  ctx.fillRect(0, floorY, LOGICAL_WIDTH, LOGICAL_HEIGHT - floorY);
-  ctx.strokeStyle = C_INK;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, floorY);
-  ctx.lineTo(LOGICAL_WIDTH, floorY);
-  ctx.stroke();
-}
-
-function drawGuddu(ctx, cx, bottomY, {
-  size = 44,
-  squashX = 1,
-  squashY = 1,
-  eyeOffsetX = 0,
-  eyeOffsetY = 0,
-  blink = false,
-  happy = false,
-  shocked = false,
-  brows = false,
-  browDrop = 0,
-  browShake = 0,
-} = {}) {
-  const w = size * squashX;
-  const h = size * squashY;
-  const x = cx - w * 0.5;
-  const y = bottomY - h;
-
-  ctx.save();
-  // Ground offset shadow
-  ctx.fillStyle = C_INK;
-  drawRoundedRectPath(ctx, x + 4, y + 4, w, h, 8);
-  ctx.fill();
-
-  // Red square Guddu body
-  ctx.fillStyle = C_VERMILION;
-  drawRoundedRectPath(ctx, x, y, w, h, 8);
-  ctx.fill();
-  ctx.strokeStyle = C_INK;
-  ctx.lineWidth = 3.6;
-  drawRoundedRectPath(ctx, x, y, w, h, 8);
-  ctx.stroke();
-
-  const lx = cx - w * 0.21;
-  const rx = cx + w * 0.21;
-  const ey = y + h * 0.42;
-
-  if (blink) {
+  if (!isNoir) {
     ctx.strokeStyle = C_INK;
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(lx - 4, ey);
-    ctx.lineTo(lx + 4, ey);
-    ctx.moveTo(rx - 4, ey);
-    ctx.lineTo(rx + 4, ey);
-    ctx.stroke();
-  } else {
-    const eyeR = shocked ? size * 0.145 : size * 0.125;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = C_INK;
-    ctx.lineWidth = 2.2;
-    for (const ex of [lx, rx]) {
-      ctx.beginPath();
-      ctx.arc(ex, ey, eyeR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      const pr = shocked ? size * 0.042 : size * 0.055;
-      ctx.fillStyle = C_INK;
-      ctx.beginPath();
-      ctx.arc(ex + eyeOffsetX, ey + eyeOffsetY, pr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-    }
-  }
-
-  // Mouth expression
-  const my = y + h * 0.72;
-  ctx.strokeStyle = C_INK;
-  ctx.lineWidth = 2.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (brows) {
-    // Angry grimace
-    ctx.moveTo(cx - w * 0.18, my + 2);
-    ctx.quadraticCurveTo(cx, my - 4, cx + w * 0.18, my + 2);
-  } else if (shocked) {
-    ctx.ellipse(cx, my, 4.5, 5.8, 0, 0, Math.PI * 2);
-  } else if (happy) {
-    ctx.arc(cx, my - 2, w * 0.15, 0.12 * Math.PI, 0.88 * Math.PI);
-  } else {
-    // Nervous slight line
-    ctx.moveTo(cx - w * 0.12, my);
-    ctx.quadraticCurveTo(cx, my + 2, cx + w * 0.12, my - 1);
-  }
-  ctx.stroke();
-
-  // Iconic thick V angry eyebrows
-  if (brows) {
-    const by = y + h * 0.25 + browDrop + browShake;
-    ctx.strokeStyle = C_INK;
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.moveTo(lx - 7, by - 5);
-    ctx.lineTo(lx + 6, by + 2);
-    ctx.moveTo(rx + 7, by - 5);
-    ctx.lineTo(rx - 6, by + 2);
+    ctx.moveTo(0, 424);
+    ctx.lineTo(LOGICAL_WIDTH, 424);
     ctx.stroke();
   }
-
-  ctx.restore();
-}
-
-function drawExitDoor(ctx, cx, bottomY, alpha = 1) {
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  const dw = 50;
-  const dh = 76;
-  const x = cx - dw * 0.5;
-  const y = bottomY - dh;
-
-  ctx.fillStyle = C_INK;
-  ctx.fillRect(x + 4, y + 4, dw, dh);
-  ctx.fillStyle = C_GREEN;
-  ctx.fillRect(x, y, dw, dh);
-  ctx.strokeStyle = C_INK;
-  ctx.lineWidth = 3.5;
-  ctx.strokeRect(x, y, dw, dh);
-
-  // Inner arch panel & golden knob
-  ctx.strokeStyle = '#064E3B';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 7, y + 9, dw - 14, dh - 14);
-  ctx.fillStyle = C_AMBER;
-  ctx.beginPath();
-  ctx.arc(x + dw - 11, y + dh * 0.54, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = C_INK;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  ctx.fillStyle = C_INK;
-  ctx.font = '800 10px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('EXIT', cx, y - 8);
-  ctx.restore();
 }
 
 export class IntroCutscene {
@@ -276,6 +209,51 @@ export class IntroCutscene {
     this.completed = false;
     this.skipped = false;
     this._firedCues = new Set();
+
+    this._panels = this._initPanelAssets();
+  }
+
+  _initPanelAssets() {
+    if (typeof Image === 'undefined') {
+      return INTRO_PANEL_PATHS.map((src) => ({ src, img: null, loaded: false, error: false }));
+    }
+    return INTRO_PANEL_PATHS.map((src) => {
+      const rec = { src, img: new Image(), loaded: false, error: false };
+      rec.img.decoding = 'async';
+      rec.img.addEventListener('load', () => {
+        rec.loaded = true;
+      });
+      rec.img.addEventListener('error', () => {
+        rec.error = true;
+      });
+      rec.img.src = src;
+      return rec;
+    });
+  }
+
+  async preload() {
+    if (typeof Image === 'undefined') return true;
+    await Promise.all(
+      this._panels.map(
+        (rec) =>
+          new Promise((resolve) => {
+            if (rec.error || (rec.img && rec.img.complete && rec.img.naturalWidth > 0)) {
+              rec.loaded = !rec.error;
+              resolve();
+              return;
+            }
+            const done = () => resolve();
+            rec.img.addEventListener('load', done, { once: true });
+            rec.img.addEventListener('error', done, { once: true });
+          })
+      )
+    );
+    return this._panels.every((p) => !p.error && p.img?.naturalWidth > 0);
+  }
+
+  isPanelReady(actNum) {
+    const rec = this._panels[actNum - 1];
+    return Boolean(rec && rec.img && !rec.error && rec.img.complete && rec.img.naturalWidth > 0);
   }
 
   start({ onComplete, onSkip } = {}) {
@@ -309,6 +287,14 @@ export class IntroCutscene {
     };
   }
 
+  handlePointerDown(logicalX, logicalY) {
+    if (!this.active) return false;
+    if (logicalX >= LOGICAL_WIDTH - 124 && logicalY <= LETTERBOX_H + 8) {
+      return this.skip();
+    }
+    return false;
+  }
+
   _playCueOnce(cueId, soundKey) {
     if (this._firedCues.has(cueId)) return;
     this._firedCues.add(cueId);
@@ -316,20 +302,32 @@ export class IntroCutscene {
   }
 
   _evaluateAudioCues(t) {
-    if (t === 153) this._playCueOnce('act1_click', 'click');
-    if (t === 210) this._playCueOnce('act2_sting', 'dramatic_serial_sting');
-    if (t === 275) this._playCueOnce('act2_vortex', 'vortex_suck_in');
-    if (t === 378) this._playCueOnce('act2_crush', 'eyebrow_slam_boom');
-    if (t === 442) this._playCueOnce('act3_bonk1', 'bonk');
-    if (t === 472) this._playCueOnce('act3_bonk2', 'bonk');
-    if (t === 588) this._playCueOnce('act4_door', 'yaad_aya');
-    if (t === 666) this._playCueOnce('act4_step1', 'cartoon_tiptoe');
-    if (t === 690) this._playCueOnce('act4_step2', 'cartoon_tiptoe');
-    if (t === 714) this._playCueOnce('act4_step3', 'cartoon_tiptoe');
-    if (t === 738) this._playCueOnce('act4_step4', 'cartoon_tiptoe');
-    if (t === 768) this._playCueOnce('act5_rip', 'fake_win_rip');
-    if (t === 904) this._playCueOnce('act5_slam', 'eyebrow_slam_boom');
-    if (t === 948) this._playCueOnce('act6_title', 'vine_boom');
+    // Act 1: popup & cursor slam
+    if (t === 66) this._playCueOnce('act1_popup', 'fake_ping_bait');
+    if (t === 189) this._playCueOnce('act1_click', 'click');
+
+    // Act 2: breach sting, vortex & blinding crunch flash
+    if (t === 228) this._playCueOnce('act2_sting', 'dramatic_serial_sting');
+    if (t === 260) this._playCueOnce('act2_vortex', 'vortex_suck_in');
+    if (t === 435) this._playCueOnce('act2_crunch', 'eyebrow_slam_boom');
+
+    // Act 3: heartbeat pulses
+    if (t === 456) this._playCueOnce('act3_bp_1', 'bp_thump_fast');
+    if (t === 516) this._playCueOnce('act3_bp_2', 'bp_thump_fast');
+    if (t === 576) this._playCueOnce('act3_bp_3', 'bp_thump_fast');
+
+    // Act 4: whip pan & hopeful hops
+    if (t === 636) this._playCueOnce('act4_whip', 'cartoon_tiptoe');
+    if (t === 690) this._playCueOnce('act4_hop1', 'cartoon_tiptoe');
+    if (t === 744) this._playCueOnce('act4_hop2', 'cartoon_tiptoe');
+
+    // Act 5: abrupt cutoff, impact boom & rage stamp
+    if (t === 828) this._playCueOnce('act5_rip', 'fake_win_rip');
+    if (t === 834) this._playCueOnce('act5_slam', 'eyebrow_slam_boom');
+    if (t === 912) this._playCueOnce('act5_stamp', 'vine_boom');
+
+    // Act 6: title slam
+    if (t === 1044) this._playCueOnce('act6_title', 'vine_boom');
   }
 
   step(ticks = 1) {
@@ -358,553 +356,811 @@ export class IntroCutscene {
     return true;
   }
 
+  _applyCameraTransform(ctx, globalTick, cam = {}) {
+    const tSec = globalTick / INTRO_FPS;
+    const scale = Math.max(MIN_SAFE_SCALE, cam.scale ?? MIN_SAFE_SCALE);
+    const breatheAmp = cam.breathe ?? 1;
+    const breatheX = Math.sin(tSec * 1.9) * 1.6 * breatheAmp;
+    const breatheY = Math.cos(tSec * 1.3) * 1.1 * breatheAmp;
+    const shakeAmp = cam.shakeAmp ?? 0;
+    const shakeX = shakeAmp > 0 ? shakeAmp * Math.sin(globalTick * 2.7) : 0;
+    const shakeY = shakeAmp > 0 ? shakeAmp * 0.72 * Math.cos(globalTick * 3.1) : 0;
+
+    // Guarantee edges stay covered & watermark remains off-frame while preserving intended pan
+    const rawPanX = (cam.panX ?? 0) + breatheX + shakeX;
+    const rawPanY = (cam.panY ?? 0) + breatheY + shakeY;
+    const maxPanPosX = scale * CAMERA_PIVOT_X * LOGICAL_WIDTH - LOGICAL_WIDTH * 0.5;
+    const minPanNegX = -(scale * (0.935 - CAMERA_PIVOT_X) * LOGICAL_WIDTH - LOGICAL_WIDTH * 0.5);
+    const maxPanPosY = scale * CAMERA_PIVOT_Y * LOGICAL_HEIGHT - LOGICAL_HEIGHT * 0.5;
+    const minPanNegY = -(scale * (1 - CAMERA_PIVOT_Y) * LOGICAL_HEIGHT - LOGICAL_HEIGHT * 0.5);
+    const clampedPanX = clamp(rawPanX, Math.min(minPanNegX, 0), Math.max(0, maxPanPosX));
+    const clampedPanY = clamp(rawPanY, Math.min(minPanNegY, 0), Math.max(0, maxPanPosY));
+
+    const ox = -CAMERA_PIVOT_X * LOGICAL_WIDTH;
+    const oy = -CAMERA_PIVOT_Y * LOGICAL_HEIGHT;
+
+    ctx.translate(LOGICAL_WIDTH * 0.5 + clampedPanX + (cam.whipOffsetX ?? 0), LOGICAL_HEIGHT * 0.5 + clampedPanY);
+    if (cam.rotDeg) {
+      ctx.rotate(degToRad(cam.rotDeg));
+    }
+    ctx.scale(scale, scale);
+    return { ox, oy };
+  }
+
+  renderPanelWithCamera(ctx, actNum, globalTick, cam = {}) {
+    ctx.save();
+    const { ox, oy } = this._applyCameraTransform(ctx, globalTick, cam);
+    if (this.isPanelReady(actNum)) {
+      ctx.drawImage(this._panels[actNum - 1].img, ox, oy, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    } else {
+      ctx.save();
+      ctx.translate(ox, oy);
+      drawFallbackBackdrop(ctx, actNum);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawGlitchSlices(ctx, actNum, globalTick, cam, glitchAmp, glitchBands = 5) {
+    if (!this.isPanelReady(actNum) || glitchAmp <= 0.1) return;
+    const img = this._panels[actNum - 1].img;
+    ctx.save();
+    const { ox, oy } = this._applyCameraTransform(ctx, globalTick, cam);
+    for (let i = 0; i < glitchBands; i++) {
+      const slot = PARTICLE_SLOTS[(i * 7 + (globalTick >> 1)) % PARTICLE_COUNT];
+      const yFrac = 0.12 + ((i * 0.17 + Math.floor(globalTick / 3) * 0.07) % 0.72);
+      const hFrac = 0.032 + slot.seedY * 0.042;
+      const sy = Math.floor(yFrac * LOGICAL_HEIGHT);
+      const sh = Math.max(12, Math.floor(hFrac * LOGICAL_HEIGHT));
+      const sign = (i + globalTick) % 2 === 0 ? 1 : -1;
+      const shiftX = sign * glitchAmp * (0.55 + slot.seedX * 0.65);
+
+      const dx = ox + shiftX;
+      const dy = oy + sy;
+      ctx.drawImage(img, 0, sy, LOGICAL_WIDTH, sh, dx, dy, LOGICAL_WIDTH, sh);
+
+      ctx.fillStyle = sign > 0 ? C_CYAN : C_VERMILION;
+      ctx.fillRect(dx, dy, LOGICAL_WIDTH, 2);
+      ctx.fillStyle = sign > 0 ? C_VERMILION : C_CYAN;
+      ctx.fillRect(dx, dy + sh - 2, LOGICAL_WIDTH, 2);
+    }
+    ctx.restore();
+  }
+
+  _renderActToContext(ctx, actNum, t) {
+    if (actNum === 1) this._drawAct1(ctx, t);
+    else if (actNum === 2) this._drawAct2(ctx, t);
+    else if (actNum === 3) this._drawAct3(ctx, t);
+    else if (actNum === 4) this._drawAct4(ctx, t);
+    else if (actNum === 5) this._drawAct5(ctx, t);
+    else this._drawAct6(ctx, t);
+  }
+
   draw(ctx) {
     if (!this.active || !ctx) return;
 
     const t = this.tick;
     const act = this.getAct(t);
 
-    // Final 0.8s (ticks 1032..1080) fades title card cleanly into live LVL 01 beneath
-    const wipeT = t >= 1032 ? clamp01((t - 1032) / 48) : 0;
-    const overlayAlpha = 1 - easeInOutCubic(wipeT);
+    // Seamless Act 6 final dissolve + curtain retraction during 19.2s..20.0s (ticks 1152..1200)
+    const wipeT = t >= 1152 ? clamp01((t - 1152) / 48) : 0;
+    const curtainEase = easeInOutCubic(wipeT);
+    const overlayAlpha = 1 - curtainEase;
 
     ctx.save();
-    if (act === 1) {
-      this._drawAct1(ctx, t);
-    } else if (act === 2) {
-      this._drawAct2(ctx, t);
-    } else if (act === 3) {
-      this._drawAct3(ctx, t);
-    } else if (act === 4) {
-      this._drawAct4(ctx, t);
-    } else if (act === 5) {
-      this._drawAct5(ctx, t);
-    } else {
+    if (act === 6) {
       ctx.globalAlpha = overlayAlpha;
-      this._drawAct6(ctx, t);
     }
+    this._renderActToContext(ctx, act, t);
     ctx.restore();
 
-    // Widescreen 2.39:1 black cinema letterbox bars (slide off during final 0.8s)
-    const barSlide = easeInOutCubic(wipeT);
-    const barOffset = LETTERBOX_H * barSlide;
+    if (overlayAlpha <= 0.01) return;
+
+    this._drawLetterboxChrome(ctx, act, t, curtainEase, overlayAlpha);
+  }
+
+  _drawLetterboxChrome(ctx, act, t, curtainEase, overlayAlpha) {
+    const barOffset = LETTERBOX_H * curtainEase;
+    const topY = -barOffset;
+    const botY = LOGICAL_HEIGHT - LETTERBOX_H + barOffset;
+
     ctx.save();
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, -barOffset, LOGICAL_WIDTH, LETTERBOX_H);
-    ctx.fillRect(0, LOGICAL_HEIGHT - LETTERBOX_H + barOffset, LOGICAL_WIDTH, LETTERBOX_H);
+    ctx.globalAlpha = overlayAlpha;
+
+    // 2.39:1 Theatrical #09090C Top & Bottom Bars
+    ctx.fillStyle = C_CINEMA_BAR;
+    ctx.fillRect(0, topY, LOGICAL_WIDTH, LETTERBOX_H);
+    ctx.fillRect(0, botY, LOGICAL_WIDTH, LETTERBOX_H);
+
+    // Ultra-thin 2px vermilion timeline scrubber along top seam of bottom bar
+    const progress = clamp01(t / INTRO_TOTAL_TICKS);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, botY, LOGICAL_WIDTH, 2);
+    ctx.fillStyle = C_VERMILION;
+    ctx.fillRect(0, botY, LOGICAL_WIDTH * progress, 2);
+
+    // Cinema-tracked Hinglish subtitle with smooth 0.25s fade-in/out per act
+    const subtitle = ACT_SUBTITLES[act] || '';
+    if (subtitle) {
+      const subAlpha = this._computeSubtitleAlpha(act, t);
+      if (subAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha *= subAlpha;
+        ctx.font = '700 15.5px "Space Grotesk", "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const subY = botY + LETTERBOX_H * 0.54;
+        ctx.fillStyle = '#000000';
+        ctx.fillText(subtitle, LOGICAL_WIDTH * 0.5 + 1.5, subY + 1.5);
+        ctx.fillStyle = C_WHITE;
+        ctx.fillText(subtitle, LOGICAL_WIDTH * 0.5, subY);
+        ctx.restore();
+      }
+    }
+
+    // Fallback [ SKIP >> ] button in top bar only if DOM #btn-intro-skip isn't actively visible
+    const domSkipEl = typeof document !== 'undefined' ? document.getElementById('btn-intro-skip') : null;
+    const domSkipVisible = Boolean(domSkipEl && domSkipEl.isConnected && !domSkipEl.classList.contains('hidden'));
+    if (!domSkipVisible) {
+      const bx = LOGICAL_WIDTH - 108;
+      const by = topY + 10;
+      drawPaperBox(ctx, bx, by, 92, 34, C_AMBER, C_INK, 2.5, 3, 3);
+      ctx.fillStyle = C_INK;
+      ctx.font = '800 12px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SKIP >>', bx + 46, by + 18);
+    }
+
     ctx.restore();
+  }
+
+  _computeSubtitleAlpha(act, t) {
+    const bounds = [
+      [0, ACT_BOUNDS.ACT1_END],
+      [ACT_BOUNDS.ACT1_END, ACT_BOUNDS.ACT2_END],
+      [ACT_BOUNDS.ACT2_END, ACT_BOUNDS.ACT3_END],
+      [ACT_BOUNDS.ACT3_END, ACT_BOUNDS.ACT4_END],
+      [ACT_BOUNDS.ACT4_END, ACT_BOUNDS.ACT5_END],
+      [ACT_BOUNDS.ACT5_END, ACT_BOUNDS.ACT6_END],
+    ];
+    const [start, end] = bounds[act - 1];
+    const fadeTicks = 15; // 0.25s
+    const fadeIn = clamp01((t - start) / fadeTicks);
+    const fadeOut = clamp01((end - t) / fadeTicks);
+    return Math.min(fadeIn, fadeOut);
   }
 
   _drawAct1(ctx, t) {
-    const p = t / ACT_BOUNDS.ACT1_END;
-    ctx.fillStyle = C_NOIR_BG;
+    const dur = ACT_BOUNDS.ACT1_END;
+    const p = t / dur;
+
+    ctx.fillStyle = C_CINEMA_BAR;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Subtle noir vignette lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 48) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, LOGICAL_HEIGHT);
-    }
-    ctx.stroke();
+    // Slow ominous dolly push-in (1.09 -> 1.18) toward face & glowing phone
+    const pushEase = easeInOutCubic(p);
+    const cam = {
+      scale: lerp(1.09, 1.18, pushEase),
+      panX: lerp(4, -6, pushEase),
+      panY: lerp(4, 5, pushEase),
+      breathe: 1,
+      shakeAmp: t >= 189 && t < 198 ? (198 - t) * 0.45 : 0,
+    };
+    this.renderPanelWithCamera(ctx, 1, t, cam);
 
-    // Top-left 02:14 AM digital clock + blinking red 2% battery
+    // Accelerating horizontal micro-glitches during final 0.45s (ticks 201..227)
+    if (t >= 201) {
+      const gp = (t - 201) / (dur - 201);
+      const glitchPulse = Math.abs(Math.sin(t * (0.9 + gp * 1.4)));
+      this._drawGlitchSlices(ctx, 1, t, cam, (3 + gp * 9) * glitchPulse, 4);
+    }
+
+    // Flickering warm phone screen-glow wash over hands & tired face
+    const flicker = 0.24 + 0.08 * Math.sin(t * 0.43) + 0.05 * Math.cos(t * 0.89);
+    const glowX = lerp(588, 594, pushEase);
+    const glowY = lerp(294, 298, pushEase);
+    const glowGrad = ctx.createRadialGradient(glowX, glowY, 12, glowX, glowY, 165);
+    glowGrad.addColorStop(0, `rgba(255, 240, 185, ${flicker})`);
+    glowGrad.addColorStop(0.55, `rgba(255, 214, 120, ${flicker * 0.38})`);
+    glowGrad.addColorStop(1, 'rgba(255, 214, 120, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Pre-allocated dust motes drifting across bedroom light cone (slots 0..15)
+    for (let i = 0; i < 16; i++) {
+      const s = PARTICLE_SLOTS[i];
+      const mx = 220 + ((s.seedX * 520 + t * s.speed * 0.35) % 520);
+      const my = 96 + s.seedY * 320 - ((t * s.speed * 0.22) % 60);
+      const ma = 0.22 + 0.18 * Math.sin(t * 0.09 + s.phase);
+      ctx.fillStyle = `rgba(255, 242, 200, ${ma})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, s.size * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Top-left safe-frame: blinking 02:14 AM + flashing crimson 2% battery pill
+    ctx.save();
+    drawPaperBox(ctx, 22, 68, 178, 34, C_CINEMA_BAR, C_INK, 2.5, 3, 4);
+    const colonOn = Math.floor(t / 18) % 2 === 0;
     ctx.fillStyle = C_GREEN_LIGHT;
-    ctx.font = '800 18px "JetBrains Mono", monospace';
+    ctx.font = '800 15px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('02:14 AM', 26, 90);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(colonOn ? '02:14 AM' : '02 14 AM', 33, 86);
 
-    const battBlink = Math.floor(t / 14) % 2 === 0;
-    ctx.strokeStyle = battBlink ? C_VERMILION : '#7F1D1D';
-    ctx.lineWidth = 2.2;
-    ctx.strokeRect(128, 75, 28, 15);
-    ctx.fillStyle = battBlink ? C_VERMILION : '#7F1D1D';
-    ctx.fillRect(156, 79, 4, 7);
-    ctx.fillRect(131, 78, 5, 9);
+    const battOn = Math.floor(t / 12) % 2 === 0;
+    const battCol = battOn ? C_VERMILION : '#7F1D1D';
+    ctx.strokeStyle = battCol;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(126, 78, 24, 13);
+    ctx.fillStyle = battCol;
+    ctx.fillRect(150, 81, 3, 7);
+    ctx.fillRect(129, 81, 4, 7);
     ctx.font = '800 12px "JetBrains Mono", monospace';
-    ctx.fillText('2%', 165, 87);
-
-    // Smooth camera zoom 0.85 -> 1.08 onto phone
-    const zoom = lerp(0.85, 1.08, easeOutCubic(p));
-    ctx.save();
-    ctx.translate(480, 274);
-    ctx.scale(zoom, zoom);
-
-    // Phone chassis
-    drawPaperBox(ctx, -118, -172, 236, 344, '#1F2026', C_INK, 4, 8, 22);
-    drawPaperBox(ctx, -104, -148, 208, 288, C_PAPER, C_INK, 3, 0, 10);
-    // Home pill at bottom of bezel
-    ctx.fillStyle = '#4B5563';
-    drawRoundedRectPath(ctx, -28, 151, 56, 6, 3);
-    ctx.fill();
-
-    // Sketchy green bait popup pulsing inside screen
-    const pulse = 1 + 0.025 * Math.sin(t * 0.22);
-    ctx.save();
-    ctx.scale(pulse, pulse);
-    drawPaperBox(ctx, -88, -108, 176, 206, C_WHITE, C_INK, 3.2, 5, 8);
-    ctx.fillStyle = C_GREEN;
-    ctx.fillRect(-82, -102, 164, 34);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 13px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('FREE GTA 6 (1.4 MB)', 0, -81);
-
-    ctx.fillStyle = C_AMBER;
-    drawPaperBox(ctx, -50, -56, 100, 24, C_AMBER, C_INK, 2, 2, 4);
-    ctx.fillStyle = C_INK;
-    ctx.font = '900 12px "JetBrains Mono", monospace';
-    ctx.fillText('100% REAL ✓', 0, -40);
-
-    // Button depresses on click at tick 153
-    const clicked = t >= 153;
-    const btnOff = clicked && t < 166 ? 3 : 0;
-    drawPaperBox(ctx, -72 + btnOff, -14 + btnOff, 144, 48, C_GREEN_LIGHT, C_INK, 3, clicked ? 2 : 5, 6);
-    ctx.fillStyle = C_INK;
-    ctx.font = '900 13px "Space Grotesk", "JetBrains Mono", sans-serif';
-    ctx.fillText('DOWNLOAD NOW', btnOff, 14 + btnOff);
-
-    ctx.fillStyle = '#6B7280';
-    ctx.font = '700 8.5px "JetBrains Mono", monospace';
-    ctx.fillText('T&C: Click karne par tera BP', 0, 62);
-    ctx.fillText('aur aatma humari.', 0, 74);
-
-    if (t >= 153 && t <= 185) {
-      const rp = (t - 153) / 32;
-      ctx.strokeStyle = C_VERMILION;
-      ctx.lineWidth = 3 * (1 - rp);
-      ctx.beginPath();
-      ctx.arc(0, 10, 18 + rp * 95, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Cracks starting at tick 174 bridging into Act 2
-    if (t >= 174) {
-      const cp = clamp01((t - 174) / 36);
-      ctx.strokeStyle = C_INK;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(0, 10);
-      ctx.lineTo(-42 * cp, -64 * cp);
-      ctx.moveTo(0, 10);
-      ctx.lineTo(54 * cp, -48 * cp);
-      ctx.moveTo(0, 10);
-      ctx.lineTo(-34 * cp, 72 * cp);
-      ctx.stroke();
-    }
+    ctx.fillText('2%', 160, 86);
     ctx.restore();
 
-    // Cursor glides in, pauses 0.3s (135..153), then clicks
-    let curX = 135;
-    let curY = 115;
-    if (t < 135) {
-      const mt = easeInOutCubic(t / 135);
-      curX = lerp(135, 18, mt);
-      curY = lerp(115, 16, mt);
-    } else if (t < 153) {
-      curX = 18 + Math.sin(t * 0.9) * 1.2;
-      curY = 16;
-    } else {
-      curX = 18;
-      curY = 18;
+    // At 1.1s (tick 66), Paper-Ink FREE GTA 6 popup springs cleanly into dark right space
+    if (t >= 66) {
+      const popP = easeOutBack(clamp01((t - 66) / 18));
+      const popX = 796;
+      const popY = 232;
+      ctx.save();
+      ctx.translate(popX, popY);
+      ctx.scale(popP, popP);
+
+      drawPaperBox(ctx, -112, -84, 224, 168, C_WHITE, C_INK, 3.5, 6, 6);
+      ctx.fillStyle = C_GREEN;
+      ctx.fillRect(-109, -81, 218, 34);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 13px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('FREE GTA 6 (1.4 MB)', 0, -64);
+
+      ctx.fillStyle = C_AMBER;
+      drawPaperBox(ctx, -64, -38, 128, 22, C_AMBER, C_INK, 2, 2, 4);
+      ctx.fillStyle = C_INK;
+      ctx.font = '800 10.5px "JetBrains Mono", monospace';
+      ctx.fillText('100% VIRUS FREE ✓', 0, -27);
+
+      // Pulsing DOWNLOAD NOW button
+      const clicked = t >= 189;
+      const pulse = clicked ? (t < 198 ? 0.94 : 1) : 1 + 0.03 * Math.sin(t * 0.28);
+      const btnOff = clicked && t < 199 ? 2.5 : 0;
+      ctx.save();
+      ctx.translate(0, 18);
+      ctx.scale(pulse, pulse);
+      drawPaperBox(
+        ctx,
+        -88 + btnOff,
+        -22 + btnOff,
+        176,
+        44,
+        clicked && t < 196 ? C_AMBER : C_GREEN_LIGHT,
+        C_INK,
+        3,
+        clicked ? 2 : 5,
+        6
+      );
+      ctx.fillStyle = C_INK;
+      ctx.font = '900 13.5px "Space Grotesk", "JetBrains Mono", sans-serif';
+      ctx.fillText('DOWNLOAD NOW', btnOff, btnOff);
+      ctx.restore();
+
+      ctx.fillStyle = '#52525B';
+      ctx.font = '700 8.8px "JetBrains Mono", monospace';
+      ctx.fillText('T&C: BP & Aatma Non-Refundable', 0, 62);
+
+      // Crisp click ripple ring after 3.15s slam (ticks 189..222)
+      if (t >= 189 && t < 224) {
+        const rp = (t - 189) / 35;
+        ctx.strokeStyle = `rgba(240, 68, 56, ${1 - rp})`;
+        ctx.lineWidth = 3.2 * (1 - rp);
+        ctx.beginPath();
+        ctx.arc(0, 18, 16 + rp * 86, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Smooth cubic Bezier cursor glide from 2.4s (144) -> hover 2.9s (174) -> slam 3.15s (189)
+      if (t >= 144) {
+        const targetX = popX + 46;
+        const targetY = popY + 26;
+        let curX = targetX;
+        let curY = targetY;
+        if (t < 174) {
+          const u = easeInOutCubic((t - 144) / 30);
+          const p0 = { x: 928, y: 422 };
+          const p1 = { x: 868, y: 392 };
+          const p2 = { x: 855, y: 274 };
+          const p3 = { x: targetX, y: targetY };
+          const iu = 1 - u;
+          curX = iu * iu * iu * p0.x + 3 * iu * iu * u * p1.x + 3 * iu * u * u * p2.x + u * u * u * p3.x;
+          curY = iu * iu * iu * p0.y + 3 * iu * iu * u * p1.y + 3 * iu * u * u * p2.y + u * u * u * p3.y;
+        } else if (t < 189) {
+          curX = targetX + Math.sin(t * 0.85) * 1.1;
+          curY = targetY + Math.cos(t * 0.7) * 0.8;
+        } else {
+          curX = targetX + 2;
+          curY = targetY + 3;
+        }
+        const curScale = t >= 189 && t < 199 ? 1.02 : 1.32;
+        drawCursorArrow(ctx, curX, curY, curScale);
+      }
     }
-    const cScale = t >= 153 && t < 163 ? 1.05 : 1.35;
-    drawCursorArrow(ctx, curX, curY, cScale);
-    ctx.restore();
+
+    // 0.45s fade-in from pure cinema black (ticks 0..27)
+    if (t < 27) {
+      ctx.fillStyle = `rgba(9, 9, 12, ${1 - easeInOutCubic(t / 27)})`;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    }
   }
 
   _drawAct2(ctx, t) {
-    const local = t - ACT_BOUNDS.ACT1_END; // 0..198
-    const shakeAmp = local < 65 ? (1 - local / 65) * 9 : local > 155 ? 7 : 2;
-    const sx = Math.sin(local * 1.9) * shakeAmp;
-    const sy = Math.cos(local * 2.3) * shakeAmp * 0.7;
+    const start = ACT_BOUNDS.ACT1_END;
+    const local = t - start; // 0..215
+    const p = local / (ACT_BOUNDS.ACT2_END - start);
 
     ctx.fillStyle = C_NOIR_BG;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Plunge zoom into phone / vortex
-    const plungeT = clamp01((local - 60) / 110);
-    const camScale = local < 60 ? 1.08 : lerp(1.08, 2.5, plungeT * plungeT);
+    // High-energy zoom surge (1.09 -> 1.24 with easeInQuart ramp) + Dutch tilt (0 -> -2.4 deg) + trauma shake
+    const surge = easeInQuart(p);
+    const snapDecay = local < 22 ? (22 - local) / 22 : 0;
+    const endDecay = local > 175 ? (local - 175) / 40 : 0;
+    const cam = {
+      scale: lerp(1.09, 1.24, lerp(p * 0.45, surge, 0.72)),
+      panX: lerp(-4, -14, p),
+      panY: lerp(2, -4, p),
+      rotDeg: lerp(0, -2.4, easeInOutCubic(p)),
+      breathe: 1.2,
+      shakeAmp: snapDecay * 11 + endDecay * 7 + 1.6,
+    };
 
+    this.renderPanelWithCamera(ctx, 2, t, cam);
+
+    // Violent snap glitch in + rhythmic RGB horizontal slice tears
+    const glitchWindow =
+      local < 18
+        ? (1 - local / 18) * 14
+        : (local >= 34 && local <= 46) || (local >= 76 && local <= 88) || (local >= 118 && local <= 130)
+          ? 8
+          : local >= 170
+            ? lerp(4, 11, (local - 170) / 46)
+            : 0;
+    if (glitchWindow > 0) {
+      this._drawGlitchSlices(ctx, 2, t, cam, glitchWindow, 5);
+    }
+
+    // 24 deterministic ink & cyan spark vortex embers spiraling toward cracked phone core
     ctx.save();
-    ctx.translate(480 + sx, 270 + sy);
-    ctx.scale(camScale, camScale);
-
-    // Phone screen + cascading error modals before vortex engulfs
-    if (local < 120) {
-      drawPaperBox(ctx, -118, -172, 236, 344, '#1F2026', C_INK, 4, 8, 22);
-      drawPaperBox(ctx, -104, -148, 208, 288, '#2B0909', C_INK, 3, 0, 10);
-
-      const modals = [
-        { at: 2, x: -135, y: -115, title: 'SYSTEM ALERT', body: 'SOUL_UPLOAD.EXE' },
-        { at: 22, x: -75, y: -52, title: 'CRITICAL WARN', body: 'BP_ENGINE_CONNECTED' },
-        { at: 42, x: -20, y: 12, title: 'FATAL ERROR', body: 'GOODBYE, GUDDU' },
-      ];
-      for (const m of modals) {
-        if (local >= m.at) {
-          const mt = easeOutBack(clamp01((local - m.at) / 14));
-          ctx.save();
-          ctx.translate(m.x + 95, m.y + 38);
-          ctx.scale(mt, mt);
-          drawPaperBox(ctx, -95, -38, 190, 76, C_WHITE, C_INK, 3, 5, 4);
-          ctx.fillStyle = C_VERMILION;
-          ctx.fillRect(-92, -35, 184, 22);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '800 10px "JetBrains Mono", monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText(m.title, -84, -20);
-          ctx.fillStyle = C_INK;
-          ctx.font = '900 12px "JetBrains Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText(m.body, 0, 14);
-          ctx.restore();
-        }
-      }
-    }
-
-    // Ink Vortex suck-in (local 58..178)
-    if (local >= 58 && local < 178) {
-      const vt = clamp01((local - 58) / 115);
-      const rot = local * 0.24;
-      const rings = 9;
-      for (let r = rings; r >= 1; r--) {
-        const rad = (r / rings) * lerp(70, 320, vt);
-        ctx.save();
-        ctx.rotate(rot * (r % 2 === 0 ? 1 : -1.2));
-        ctx.fillStyle = r % 2 === 0 ? C_VERMILION : C_INK;
-        ctx.beginPath();
-        for (let i = 0; i < 12; i++) {
-          const ang = (i / 12) * Math.PI * 2;
-          const wobble = i % 2 === 0 ? rad : rad * 0.82;
-          const px = Math.cos(ang) * wobble;
-          const py = Math.sin(ang) * wobble;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Panicked stick-figure boy yanked into center
-      if (local < 168) {
-        const orbitR = lerp(190, 2, vt * vt);
-        const angle = local * 0.28;
-        const bx = Math.cos(angle) * orbitR;
-        const by = Math.sin(angle) * orbitR * 0.72;
-        const bScale = lerp(1.1, 0.22, vt);
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(angle * 1.8);
-        ctx.scale(bScale, bScale);
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, -22, 10, 0, Math.PI * 2);
-        ctx.moveTo(0, -12);
-        ctx.lineTo(0, 14);
-        ctx.moveTo(0, -4);
-        ctx.lineTo(-15, -16);
-        ctx.moveTo(0, -4);
-        ctx.lineTo(15, -16);
-        ctx.moveTo(0, 14);
-        ctx.lineTo(-10, 30);
-        ctx.moveTo(0, 14);
-        ctx.lineTo(10, 30);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Impact crush frame at local >= 168 (t >= 378) -> red square & comic flash into Act 3
-    if (local >= 168) {
-      const ft = clamp01((local - 168) / 30);
-      ctx.fillStyle = `rgba(255, 253, 248, ${lerp(0.95, 1, ft)})`;
-      ctx.fillRect(-LOGICAL_WIDTH, -LOGICAL_HEIGHT, LOGICAL_WIDTH * 2, LOGICAL_HEIGHT * 2);
-      const sq = lerp(18, 22, easeOutBack(ft));
-      drawPaperBox(ctx, -sq, -sq, sq * 2, sq * 2, C_VERMILION, C_INK, 2.5, 3, 5);
+    const { ox, oy } = this._applyCameraTransform(ctx, t, cam);
+    const coreX = ox + 655;
+    const coreY = oy + 240;
+    for (let i = 0; i < 24; i++) {
+      const s = PARTICLE_SLOTS[i];
+      const cycle = (p * s.speed * 1.45 + s.seedX) % 1;
+      const dist = (1 - cycle) * (95 + s.orbitR * 280);
+      const theta = s.angle + cycle * 6.8 + local * 0.08 * s.speed;
+      const px = coreX + Math.cos(theta) * dist;
+      const py = coreY + Math.sin(theta) * dist * 0.72;
+      const alpha = clamp01(Math.sin(cycle * Math.PI) * 1.15);
+      ctx.fillStyle = s.isCyan ? `rgba(0, 216, 255, ${alpha})` : `rgba(17, 17, 17, ${alpha})`;
+      ctx.strokeStyle = s.isCyan ? C_INK : C_VERMILION;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, s.size * (1.15 - cycle * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+      if (!s.isCyan) ctx.stroke();
     }
     ctx.restore();
+
+    // Three staccato tilted Paper-Ink crimson alerts along top/left margins (ticks 264, 306, 348 -> local 36, 78, 120)
+    const stamps = [
+      { at: 36, x: 132, y: 92, deg: -3.2, tag: 'ALERT // 01', text: 'SOUL_UPLOAD.EXE' },
+      { at: 78, x: 146, y: 152, deg: 2.1, tag: 'LINKED // BP', text: 'BP_ENGINE_CONNECTED' },
+      { at: 120, x: 136, y: 212, deg: -1.8, tag: 'FATAL // 00', text: 'GOODBYE, GUDDU' },
+    ];
+    for (const st of stamps) {
+      if (local >= st.at) {
+        const sp = easeOutBack(clamp01((local - st.at) / 11));
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.rotate(degToRad(st.deg));
+        ctx.scale(sp, sp);
+        drawPaperBox(ctx, -104, -22, 208, 44, C_WHITE, C_INK, 3, 4, 4);
+        ctx.fillStyle = C_VERMILION;
+        ctx.fillRect(-101, -19, 202, 16);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.tag, -93, -11);
+        ctx.fillStyle = C_INK;
+        ctx.font = '900 12.5px "JetBrains Mono", monospace';
+        ctx.fillText(st.text, -93, 11);
+        ctx.restore();
+      }
+    }
+
+    // 7.25s (local >= 207): 2-tick blinding pure white comic crunch flash bridging into Act 3
+    if (local >= 207) {
+      const ft = clamp01((local - 207) / 8);
+      const flashAlpha = local < 209 ? 1 : lerp(0.92, 1, ft);
+      ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    }
   }
 
   _drawAct3(ctx, t) {
-    const local = t - ACT_BOUNDS.ACT2_END; // 0..180 (6.8s..9.8s)
-    const floorY = 408;
+    const start = ACT_BOUNDS.ACT2_END;
+    const local = t - start; // 0..191
+    const p = local / (ACT_BOUNDS.ACT3_END - start);
 
-    drawGraphArena(ctx, floorY);
+    ctx.fillStyle = C_PAPER;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Seamless incoming flash dissipation from Act 2
-    if (local < 24) {
-      ctx.fillStyle = `rgba(255, 253, 248, ${1 - local / 24})`;
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    }
+    // Cushioned vertical drop bounce on entry -> slow unsettling dolly pull-back (1.18 -> 1.09)
+    const bounceP = clamp01(local / 24);
+    const dropBounce = -14 * (1 - easeOutBack(bounceP));
+    const cam = {
+      scale: lerp(1.18, 1.09, easeInOutCubic(p)),
+      panX: lerp(-2, 4, p),
+      panY: lerp(-28, -22, easeInOutCubic(p)) + dropBounce,
+      breathe: 0.75,
+    };
+    this.renderPanelWithCamera(ctx, 3, t, cam);
 
-    // Guddu drop + 2 bounces (ticks 415..490 -> local 7..82)
-    let gy = floorY;
-    let sx = 1;
-    let sy = 1;
-    if (local < 34) {
-      const p = clamp01(local / 34);
-      gy = lerp(80, floorY, p * p);
-    } else if (local < 44) {
-      const sq = Math.sin(((local - 34) / 10) * Math.PI);
-      sx = 1 + sq * 0.24;
-      sy = 1 - sq * 0.22;
-    } else if (local < 64) {
-      const p = (local - 44) / 20;
-      gy = floorY - Math.sin(p * Math.PI) * 52;
-    } else if (local < 72) {
-      const sq = Math.sin(((local - 64) / 8) * Math.PI);
-      sx = 1 + sq * 0.14;
-      sy = 1 - sq * 0.12;
-    }
+    // Subtle floating paper dust motes + live glowing ECG heartbeat pulse across artwork wave
+    ctx.save();
+    const { ox, oy } = this._applyCameraTransform(ctx, t, cam);
 
-    let eyeOX = 0;
-    if (local >= 95 && local < 122) eyeOX = -2.6;
-    else if (local >= 124 && local < 152) eyeOX = 2.6;
-    const blink = (local >= 158 && local <= 163) || (local >= 85 && local <= 88);
-
-    drawGuddu(ctx, 250, gy, {
-      size: 46,
-      squashX: sx,
-      squashY: sy,
-      eyeOffsetX: eyeOX,
-      blink,
-      brows: false,
-    });
-
-    // Typewriter title text + dust puffs
-    const str1 = 'WELCOME, GUDDU.';
-    const str2 = 'BAHAR JAANA HAI? BAS GREEN DOOR TAK CHAL.';
-    const c1 = Math.floor(clamp01((local - 45) / 36) * str1.length);
-    const c2 = Math.floor(clamp01((local - 95) / 52) * str2.length);
-
-    ctx.textAlign = 'center';
-    if (c1 > 0) {
-      ctx.fillStyle = C_INK;
-      ctx.font = '900 32px "Space Grotesk", sans-serif';
-      ctx.fillText(str1.slice(0, c1), 480, 148);
-    }
-    if (c2 > 0) {
-      ctx.fillStyle = C_VERMILION;
-      ctx.font = '800 20px "JetBrains Mono", monospace';
-      ctx.fillText(str2.slice(0, c2), 480, 190);
-    }
-
-    if (local >= 34 && local <= 52) {
-      const dp = (local - 34) / 18;
-      ctx.fillStyle = `rgba(30, 29, 26, ${0.35 * (1 - dp)})`;
+    for (let i = 0; i < 18; i++) {
+      const s = PARTICLE_SLOTS[i];
+      const dx = ox + ((s.seedX * 920 + t * 0.28 * s.speed) % 920);
+      const dy = oy + 70 + s.seedY * 360 + Math.sin(t * 0.04 + s.phase) * 8;
+      ctx.fillStyle = `rgba(30, 29, 26, ${0.14 + 0.08 * Math.sin(t * 0.07 + s.phase)})`;
       ctx.beginPath();
-      ctx.arc(224 - dp * 18, floorY - 6, 7 + dp * 6, 0, Math.PI * 2);
-      ctx.arc(276 + dp * 18, floorY - 6, 7 + dp * 6, 0, Math.PI * 2);
+      ctx.arc(dx, dy, s.size * 0.65, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Glowing red ECG tracer synchronized over the right-side drawn ECG wave (x: 525..930, baseline y: 243)
+    const sweepPeriod = 60; // matches bp_thump_fast 60-tick interval (456, 516, 576)
+    const sweepU = ((local + 48) % sweepPeriod) / sweepPeriod;
+    const sampleEcgY = (x) => {
+      if (x > 612 && x < 640) return 243 - Math.sin(((x - 612) / 28) * Math.PI) * 52;
+      if (x >= 640 && x < 668) return 243 + Math.sin(((x - 640) / 28) * Math.PI) * 44;
+      if (x > 668 && x < 692) return 243 - Math.sin(((x - 668) / 24) * Math.PI) * 112;
+      if (x > 840 && x < 878) return 243 - Math.sin(((x - 840) / 38) * Math.PI) * 124;
+      return 243 + Math.sin(x * 0.06) * 2;
+    };
+
+    const headX = lerp(526, 922, sweepU);
+    const tailX = Math.max(526, headX - 96);
+    ctx.strokeStyle = 'rgba(240, 68, 56, 0.85)';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let sx = tailX; sx <= headX; sx += 4) {
+      const px = ox + sx;
+      const py = oy + sampleEcgY(sx);
+      if (sx === tailX) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    const dotX = ox + headX;
+    const dotY = oy + sampleEcgY(headX);
+    ctx.fillStyle = 'rgba(240, 68, 56, 0.34)';
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = C_VERMILION;
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // At 8.2s (local >= 48): clean typewriter ink stamp in upper-right sky
+    if (local >= 48) {
+      const str = 'WELCOME, GUDDU.';
+      const chars = Math.min(str.length, Math.floor((local - 48) / 2.2) + 1);
+      const boxPop = easeOutBack(clamp01((local - 48) / 10));
+      ctx.save();
+      ctx.translate(744, 92);
+      ctx.scale(boxPop, boxPop);
+      drawPaperBox(ctx, -148, -21, 296, 42, C_WHITE, C_INK, 3.2, 5, 4);
+      ctx.fillStyle = C_INK;
+      ctx.font = '900 22px "Space Grotesk", "JetBrains Mono", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(str.slice(0, chars), 0, 1);
+      ctx.restore();
+    }
+
+    // White incoming flash melts cleanly over first 0.35s (ticks 0..21)
+    if (local < 21) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${1 - easeOutExpo(local / 21)})`;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
   }
 
   _drawAct4(ctx, t) {
-    const local = t - ACT_BOUNDS.ACT3_END; // 0..180 (9.8s..12.8s)
-    const floorY = 408;
+    const start = ACT_BOUNDS.ACT3_END;
+    const local = t - start; // 0..191
+    const p = local / (ACT_BOUNDS.ACT4_END - start);
 
-    drawGraphArena(ctx, floorY);
-
-    // Golden spotlight sweeping rightward
-    const spotP = easeOutCubic(clamp01(local / 46));
-    const spotX = lerp(420, 740, spotP);
-    const grad = ctx.createRadialGradient(spotX, 260, 18, spotX, 340, 210);
-    grad.addColorStop(0, 'rgba(255, 214, 10, 0.38)');
-    grad.addColorStop(1, 'rgba(255, 214, 10, 0)');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = C_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Floating Green EXIT Door descends onto floor
-    const doorDrop = easeOutCubic(clamp01((local - 6) / 52));
-    const doorY = lerp(190, floorY, doorDrop);
-    drawExitDoor(ctx, 740, doorY, clamp01(local / 18));
+    // 0.22s horizontal whip-pan (local 0..13) sweeping Act 3 off-left as Act 4 glides in
+    const whipTicks = 13;
+    const whipP = local < whipTicks ? easeOutExpo(local / whipTicks) : 1;
 
-    // Twinkling stars + warm HOME tag
-    if (local >= 42) {
-      const tagA = clamp01((local - 42) / 18);
+    if (local < whipTicks) {
+      const act3EndCam = { scale: 1.09, panX: 4, panY: -22, breathe: 0, whipOffsetX: -LOGICAL_WIDTH * whipP };
+      this.renderPanelWithCamera(ctx, 3, start, act3EndCam);
+    }
+
+    // Hopeful dolly pan creeping rightward (1.09 -> 1.16) toward glowing Green Exit Door
+    const cam = {
+      scale: lerp(1.09, 1.16, easeInOutCubic(p)),
+      panX: lerp(6, -10, easeInOutCubic(p)),
+      panY: lerp(2, 0, p),
+      breathe: 0.7,
+      whipOffsetX: LOGICAL_WIDTH * (1 - whipP),
+    };
+    this.renderPanelWithCamera(ctx, 4, t, cam);
+
+    // Crisp comic horizontal motion-streak lines during 0.22s whip-pan
+    if (local < whipTicks) {
+      const streakAlpha = 0.72 * (1 - local / whipTicks);
       ctx.save();
-      ctx.globalAlpha = tagA;
-      drawPaperBox(ctx, 622, 240, 236, 30, C_AMBER, C_INK, 2.5, 3, 4);
-      ctx.fillStyle = C_INK;
-      ctx.font = '800 10.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('HOME (CHAI THANDI HO RAHI HAI)', 740, 259);
-
-      for (let i = 0; i < 4; i++) {
-        const ang = local * 0.08 + i * 1.57;
-        const sx = 740 + Math.cos(ang) * 56;
-        const sy = 342 + Math.sin(ang * 1.5) * 28;
-        const sr = 3.5 + Math.sin(local * 0.25 + i) * 1.8;
-        ctx.fillStyle = C_AMBER;
-        ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(1, sr), 0, Math.PI * 2);
-        ctx.fill();
+      ctx.globalAlpha = streakAlpha;
+      for (let i = 0; i < 10; i++) {
+        const s = PARTICLE_SLOTS[i + 6];
+        const sy = 76 + s.seedY * 370;
+        const sw = 180 + s.seedX * 260;
+        const sx = LOGICAL_WIDTH * (1 - whipP) - sw * 0.4 + s.phase * 30;
+        ctx.fillStyle = i % 3 === 0 ? C_PAPER : C_INK;
+        ctx.fillRect(sx, sy, sw, i % 2 === 0 ? 3 : 2);
       }
       ctx.restore();
     }
 
-    // Happy Guddu trots rightward from x=250 -> x=655
-    const trotP = clamp01((local - 72) / 106);
-    const gx = lerp(250, 655, trotP);
-    const stepBob = local >= 72 ? Math.abs(Math.sin(local * 0.28)) * 7 : 0;
+    // Animated golden sparkle diamonds along the diagonal mustard spotlight beam
+    ctx.save();
+    const { ox, oy } = this._applyCameraTransform(ctx, t, cam);
+    for (let i = 0; i < 8; i++) {
+      const s = PARTICLE_SLOTS[i + 20];
+      const spX = ox + 635 + s.seedX * 225;
+      const spY = oy + 122 + s.seedY * 290 + Math.sin(t * 0.05 + s.phase) * 7;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 0.14 * s.speed + s.phase);
+      const radius = 3.5 + pulse * 6.5;
+      ctx.globalAlpha = clamp01(0.35 + pulse * 0.65) * whipP;
+      drawSparkleDiamond(ctx, spX, spY, radius, i % 2 === 0 ? C_AMBER : C_WHITE);
+    }
 
-    drawGuddu(ctx, gx, floorY - stepBob, {
-      size: 46,
-      eyeOffsetX: 2.2,
-      happy: local >= 40,
-      brows: false,
-    });
+    // Warm floating Paper-Ink tag hovering above the Green Door
+    if (local >= 10) {
+      const tagIn = easeOutBack(clamp01((local - 10) / 14));
+      const bobY = Math.sin(t * 0.09) * 3.5;
+      const tagX = ox + 738;
+      const tagY = oy + 144 + bobY;
+      ctx.save();
+      ctx.globalAlpha = clamp01((local - 10) / 10);
+      ctx.translate(tagX, tagY);
+      ctx.scale(tagIn, tagIn);
+      drawPaperBox(ctx, -112, -17, 224, 34, C_AMBER, C_INK, 2.8, 4, 4);
+      ctx.fillStyle = C_INK;
+      ctx.font = '900 11.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HOME · CHAI GARAM HAI', 0, 1);
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   _drawAct5(ctx, t) {
-    const local = t - ACT_BOUNDS.ACT4_END; // 0..180 (12.8s..15.8s)
-    const floorY = 408;
-    const gx = 655;
+    const start = ACT_BOUNDS.ACT4_END;
+    const local = t - start; // 0..215
 
-    // Camera tight push-in onto Guddu's face (ticks 835..888 -> local 67..120)
-    const zoomP = easeInOutCubic(clamp01((local - 67) / 53));
-    const camScale = lerp(1.0, 2.3, zoomP);
-    const camX = lerp(LOGICAL_WIDTH * 0.5, gx, zoomP);
-    const camY = lerp(LOGICAL_HEIGHT * 0.5, floorY - 24, zoomP);
+    // 0.10s (ticks 0..5) sudden dead-stop beat holding shocked cut before 2-frame inverted flash
+    if (local < 6) {
+      this.renderPanelWithCamera(ctx, 4, start, {
+        scale: 1.16,
+        panX: -10,
+        panY: 0,
+        breathe: 0,
+      });
+      ctx.fillStyle = 'rgba(17, 17, 17, 0.28)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      return;
+    }
 
-    const slamShake = local >= 136 && local < 156 ? Math.sin(local * 2.4) * (156 - local) * 0.45 : 0;
+    // Explosive recoil zoom punch (1.30 -> 1.09 via easeOutExpo) + heavy decaying screen shake
+    const recoilT = clamp01((local - 6) / 36);
+    const recoilScale = lerp(1.3, 1.09, easeOutExpo(recoilT));
+    const cam = {
+      scale: recoilScale + lerp(0, 0.04, clamp01((local - 36) / 180)),
+      panX: 0,
+      panY: 2,
+      breathe: 0.9,
+      shakeAmp: local < 56 ? 13 * Math.exp(-(local - 6) * 0.085) : 0,
+    };
 
+    ctx.fillStyle = C_PAPER;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this.renderPanelWithCamera(ctx, 5, t, cam);
+
+    // Animated radial ink speedlines pulsing near outer borders only (center sharp & clear)
     ctx.save();
-    ctx.translate(LOGICAL_WIDTH * 0.5 + slamShake, LOGICAL_HEIGHT * 0.5 + slamShake * 0.6);
-    ctx.scale(camScale, camScale);
-    ctx.translate(-camX, -camY);
-
-    drawGraphArena(ctx, floorY);
-
-    // Jagged black ink spikes snapping straight out in front of Guddu (local >= 4)
-    const spikeGrowth = easeOutBack(clamp01((local - 4) / 12));
-    if (local >= 4) {
-      const sh = 36 * spikeGrowth;
-      ctx.fillStyle = C_INK;
-      for (let i = 0; i < 4; i++) {
-        const bx = 684 + i * 16;
-        ctx.beginPath();
-        ctx.moveTo(bx, floorY);
-        ctx.lineTo(bx + 8, floorY - sh);
-        ctx.lineTo(bx + 16, floorY);
-        ctx.closePath();
-        ctx.fill();
-      }
+    const cx = 468;
+    const cy = 272;
+    const rayCount = 22;
+    for (let i = 0; i < rayCount; i++) {
+      const ang = (i / rayCount) * Math.PI * 2 + Math.sin(t * 0.11 + i) * 0.025;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 0.25 + i * 1.9);
+      const rIn = 320 + pulse * 55;
+      const rOut = 580;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(240, 68, 56, 0.45)' : 'rgba(17, 17, 17, 0.55)';
+      ctx.lineWidth = 2 + (i % 2) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+      ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+      ctx.stroke();
     }
-
-    // Giant mouse cursor grabs Green EXIT door & drags it upward off-screen (local 18..80)
-    const grabP = easeInOutCubic(clamp01((local - 28) / 50));
-    const doorY = lerp(floorY, -160, grabP);
-    drawExitDoor(ctx, 740, doorY, 1);
-
-    if (local >= 16 && local < 84) {
-      const swoopIn = easeOutCubic(clamp01((local - 16) / 14));
-      const curX = lerp(830, 746, swoopIn);
-      const curY = local < 28 ? lerp(120, floorY - 56, swoopIn) : doorY - 56;
-      drawCursorArrow(ctx, curX, curY, 1.85);
-    }
-
-    // Eyebrow SLAM at local >= 136 (t === 904)
-    const hasBrows = local >= 136;
-    const browT = hasBrows ? easeOutBack(clamp01((local - 136) / 10)) : 0;
-    const browDrop = hasBrows ? lerp(-24, 0, browT) : 0;
-
-    drawGuddu(ctx, gx, floorY, {
-      size: 46,
-      shocked: !hasBrows,
-      brows: hasBrows,
-      browDrop,
-      eyeOffsetX: 2,
-      squashX: hasBrows && local < 146 ? 1.12 : 1,
-      squashY: hasBrows && local < 146 ? 0.9 : 1,
-    });
-
     ctx.restore();
 
-    // Screen-space BP gauge slamming to 190/120 DANGER before zoom takes over
-    if (local < 110) {
-      ctx.save();
-      ctx.globalAlpha = clamp01(1 - (local - 75) / 35);
-      drawPaperBox(ctx, 668, 72, 260, 58, C_WHITE, C_INK, 3, 5, 6);
-      ctx.fillStyle = C_VERMILION;
-      ctx.font = '900 18px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(local >= 12 ? '〰️ 190/120 DANGER' : '〰️ 120/80 NORMAL', 798, 108);
-      ctx.restore();
+    // Border anger specks (slots 24..35)
+    for (let i = 24; i < PARTICLE_COUNT; i++) {
+      const s = PARTICLE_SLOTS[i];
+      const angle = s.angle + t * 0.015;
+      const r = 275 + ((t * 2.2 * s.speed + s.orbitR * 180) % 210);
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r * 0.72;
+      ctx.fillStyle = i % 2 === 0 ? C_INK : C_VERMILION;
+      ctx.fillRect(px, py, s.size * 1.4, s.size * 1.4);
     }
 
-    // Freeze flash on initial snap (local 0..10) & slam flash (local 136..144)
-    if (local < 8) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * (1 - local / 8)})`;
+    // Flashing vermilion telemetry pill near top-center (below 54px top bar)
+    const pillPulse = Math.floor(t / 10) % 2 === 0;
+    const pillScale = local < 20 ? easeOutBack(clamp01((local - 6) / 12)) : 1;
+    ctx.save();
+    ctx.translate(480, 82);
+    ctx.scale(pillScale, pillScale);
+    drawPaperBox(
+      ctx,
+      -156,
+      -17,
+      312,
+      34,
+      pillPulse ? C_VERMILION : C_INK,
+      C_INK,
+      3,
+      4,
+      4
+    );
+    ctx.fillStyle = pillPulse ? C_WHITE : C_AMBER;
+    ctx.font = '900 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BP: 210/130 · RAGE ENGINE CHARGING', 0, 1);
+    ctx.restore();
+
+    // 2-frame inverted high-contrast comic impact flash (local 6..7) + quick crisp decay (8..11)
+    if (local === 6) {
+      ctx.fillStyle = C_INK;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    } else if (local >= 136 && local <= 144) {
-      ctx.fillStyle = `rgba(255, 253, 248, ${0.45 * (1 - (local - 136) / 8)})`;
+      ctx.fillStyle = C_WHITE;
+      ctx.fillRect(36, 70, LOGICAL_WIDTH - 72, LOGICAL_HEIGHT - 140);
+    } else if (local === 7) {
+      ctx.fillStyle = C_WHITE;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    } else if (local <= 12) {
+      ctx.fillStyle = `rgba(255, 253, 248, ${0.5 * (1 - (local - 7) / 5)})`;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
 
-    // Lower third vermilion stamp: ITNA AASAAN THODI HAI, BHAI.
-    if (local >= 146) {
-      const stP = easeOutBack(clamp01((local - 146) / 14));
+    // At 15.2s (local >= 84, global 912): vermilion-and-ink slam cleanly above bottom bar
+    if (local >= 84) {
+      const stP = easeOutBack(clamp01((local - 84) / 14));
+      const microShakeY = local < 96 ? Math.sin((local - 84) * 2.1) * (96 - local) * 0.25 : 0;
       ctx.save();
-      ctx.translate(480, 444);
+      ctx.translate(480, 444 + microShakeY);
       ctx.scale(stP, stP);
-      drawPaperBox(ctx, -238, -24, 476, 48, C_VERMILION, C_INK, 3.5, 5, 4);
+      drawPaperBox(ctx, -234, -22, 468, 44, C_VERMILION, C_INK, 3.5, 5, 4);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 20px "JetBrains Mono", monospace';
+      ctx.font = '900 18.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('ITNA AASAAN THODI HAI, BHAI.', 0, 7);
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ITNA AASAAN THODI HAI, BHAI.', 0, 1);
       ctx.restore();
     }
   }
 
   _drawAct6(ctx, t) {
-    const local = t - ACT_BOUNDS.ACT5_END; // 0..132 (15.8s..18.0s)
+    const start = ACT_BOUNDS.ACT5_END;
+    const local = t - start; // 0..156
+    const p = local / (ACT_BOUNDS.ACT6_END - start);
+
     ctx.fillStyle = C_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Subtle paper grid
-    ctx.strokeStyle = 'rgba(30, 29, 26, 0.06)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let gx = 0; gx <= LOGICAL_WIDTH; gx += 32) {
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, LOGICAL_HEIGHT);
+    // Smooth settle (scale 1.16 -> 1.10) with panY lifting angry Guddu cleanly above bottom bar
+    const settleP = easeOutExpo(clamp01(local / 42));
+    const cam = {
+      scale: lerp(1.16, 1.10, settleP),
+      panX: lerp(-2, 2, settleP),
+      panY: lerp(-22, -27, settleP),
+      breathe: 0.45,
+      shakeAmp: local >= 8 && local < 22 ? (22 - local) * 0.45 : 0,
+    };
+    this.renderPanelWithCamera(ctx, 6, t, cam);
+
+    // Explosive ink-droplet burst particles radiating from center on title slam
+    if (local >= 6) {
+      const bp = clamp01((local - 6) / 68);
+      const burstEase = easeOutExpo(bp);
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const s = PARTICLE_SLOTS[i];
+        const dist = (38 + s.orbitR * 235) * burstEase;
+        const px = 480 + Math.cos(s.angle) * dist;
+        const py = 248 + Math.sin(s.angle) * dist * 0.56;
+        const alpha = 1 - easeInOutCubic(p);
+        if (alpha <= 0.02) continue;
+        ctx.fillStyle = i % 3 === 0 ? `rgba(240, 68, 56, ${alpha})` : `rgba(17, 17, 17, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(px, py, s.size * 1.45 * (1 - bp * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    for (let gy = 0; gy <= LOGICAL_HEIGHT; gy += 32) {
-      ctx.moveTo(0, gy);
-      ctx.lineTo(LOGICAL_WIDTH, gy);
+
+    // Hero Paper-Ink KALESH title slam in wide open center graph-paper canvas
+    const slamP = easeOutBack(clamp01((local - 4) / 16));
+    if (local >= 4) {
+      ctx.save();
+      ctx.translate(480, 248);
+      ctx.scale(slamP, slamP);
+
+      ctx.save();
+      ctx.rotate(-0.022);
+      drawPaperBox(ctx, -182, -52, 364, 102, C_AMBER, C_INK, 5.5, 9, 4);
+
+      ctx.font = '900 72px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = C_VERMILION;
+      ctx.fillText('KALESH', 4, 5);
+      ctx.fillStyle = C_INK;
+      ctx.fillText('KALESH', 0, 1);
+      ctx.restore();
+
+      // Sharp sub-tag TRUST NOBODY
+      if (local >= 14) {
+        const tagP = easeOutBack(clamp01((local - 14) / 12));
+        ctx.save();
+        ctx.translate(0, 74);
+        ctx.scale(tagP, tagP);
+        drawPaperBox(ctx, -104, -17, 208, 34, C_INK, C_INK, 2.5, 4, 3);
+        ctx.fillStyle = C_AMBER;
+        ctx.font = '900 14px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('TRUST NOBODY', 0, 1);
+        ctx.restore();
+      }
+
+      ctx.restore();
     }
-    ctx.stroke();
 
-    const slamP = easeOutBack(clamp01(local / 16));
-    ctx.save();
-    ctx.translate(480, 274);
-    ctx.scale(slamP, slamP);
-
-    // Angry Guddu mascot perched right atop the KALESH logo block
-    drawGuddu(ctx, 0, -48, { size: 78, brows: true });
-
-    // Bold Paper-Ink KALESH title slam
-    ctx.save();
-    ctx.rotate(-0.02);
-    drawPaperBox(ctx, -184, -46, 368, 108, C_AMBER, C_INK, 5, 8, 4);
-    ctx.fillStyle = C_VERMILION;
-    ctx.font = '900 66px "Space Grotesk", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('KALESH', 4, 34);
-    ctx.fillStyle = C_INK;
-    ctx.fillText('KALESH', 0, 30);
-    ctx.restore();
-
-    ctx.restore();
-
-    if (local < 12) {
-      ctx.fillStyle = `rgba(255, 253, 248, ${0.7 * (1 - local / 12)})`;
+    // Crisp 0.15s (9 ticks) white comic flash on entry
+    if (local < 9) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * (1 - local / 9)})`;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
   }
