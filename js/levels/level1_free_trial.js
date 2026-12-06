@@ -1,932 +1,492 @@
-import { COLORS, PHYSICS } from '../config.js';
+import { COLORS, LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
+import { rectsOverlap } from '../physics.js';
+import { tiles } from '../utils/tiles.js';
 
-// ─── Layout Constants ────────────────────────────────────────────
-const FLOOR_Y = 440;
-const FLOOR_H = 100;
-const PLAYER_W = PHYSICS.PLAYER_WIDTH;  // 28
-const PLAYER_H = PHYSICS.PLAYER_HEIGHT; // 34
+const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, rectTiles } = tiles;
 
-// Fake painted pit (cosmetic only — floor is solid underneath)
-const FAKE_PIT_X = 280;
-const FAKE_PIT_W = 120; // 280..400
-const PAINT_BUCKET_X = 265;
+// ─── Arena Constants (30 x 16.875 Paper-Ink Tile Grid) ───────────────────────
+const SPAWN_X_T = 1.6;
+const HERO_H_T = PHYSICS.PLAYER_HEIGHT / TILE; // 1.0625t (34px)
 
-// Tutorial signboard (Twist 1)
-const SIGN_X = 245;
-const SIGN_Y = 308;
-const SIGN_W = 190;
-const SIGN_H = 44;
-const SIGN_CRUSH_TRIGGER_Y = 362;
-const SIGN_FALL_SPEED = 950;
+const FLOOR_START_END_T = 9.0;
 
-// Hidden recessed spike slot (x = 684..744, recessed 32px to y = 472)
-const HATCH_X = 684;
-const HATCH_W = 60;
-const RECESS_Y = 472;
-const SPIKE_TIP_Y = 424;
-const SPIKE_H = RECESS_Y - SPIKE_TIP_Y; // 48px rooted at y=472 -> tips at y=424
-const TRIGGER_X = 535;
+// Beat 1: SLIDING_LANDING (11.0 .. 14.5t -> slides +1.4t right to 12.4 .. 15.9t @ 10t/s)
+const GAP_1_START_T = 9.0;
+const SLIDE_INIT_X_T = 11.0;
+const SLIDE_W_T = 3.5;
+const SLIDE_DELTA_T = 1.4;
+const SLIDE_TARGET_X_T = SLIDE_INIT_X_T + SLIDE_DELTA_T; // 12.4t (gap widens 2.0t -> 3.4t)
+const SLIDE_SPEED_T_S = 10.0;
+const SLIDE_TRIGGER_X_T = 9.2;
 
-// Fixed-position paywall drop hazard/platform (CLOSED AD block)
-const DROP_X = 500;
-const DROP_W = 110; // x = 500..610
-const DROP_H = 52;  // rests at y = 388..440
-const DROP_START_Y = 40;
-const DROP_TELEGRAPH_S = 0.55;
-const DROP_FALL_VY = 1150;
-const REAL_X_REVEAL_TICKS = 180; // 3.0s @ 60Hz deterministic fixed sim ticks
+const FLOOR_MID_START_T = 15.9;
+const FLOOR_MID_END_T = 29.8;
 
-// UPI FAILED stamp (Twist 3)
-const STAMP_W = 184;
-const STAMP_H = 82;
-const STAMP_SPAWN_Y = -96;
-const STAMP_FALL_SPEED_INIT = 1200;
+// Beat 2: Shy Exit Door (starts 22.0t -> scoots +4.8t to 26.8t @ 14t/s, drops spike 21.8..22.8t)
+const DOOR_INIT_X_T = 22.0;
+const DOOR_TARGET_X_T = 26.8;
+const DOOR_W_T = 1.5;
+const DOOR_H_T = 2.25;
+const DOOR_SPEED_T_S = 14.0;
+const DOOR_TRIGGER_X_T = 19.8;
 
-// ─── Roast Pool ──────────────────────────────────────────────────
-const ROASTS = [
-  'Tutorial claimed another one.',
-  'The sign literally warned you.',
-  'Walk into spikes = skill issue.',
-  'Spacebar not included.',
-  'Ad hataya, par khud neeche dab gaya.',
-];
+const SHY_SPIKE_X_T = 21.8;
+const SHY_SPIKE_W_T = 1.0; // 21.8 .. 22.8t
+const SHY_SPIKE_H_T = 0.72;
 
-// ─── Default State Factory ───────────────────────────────────────
-function makeState() {
+const SHY_SPIKE_HAZARD_BOX = Object.freeze({
+  x: tx(SHY_SPIKE_X_T) + 4,
+  y: FLOOR_Y - th(SHY_SPIKE_H_T) + 4,
+  w: tw(SHY_SPIKE_W_T) - 8,
+  h: th(SHY_SPIKE_H_T) - 4,
+});
+
+const SPAWN_POS = Object.freeze({
+  x: tx(SPAWN_X_T),
+  y: tyFromFloor(0, HERO_H_T),
+});
+
+let state = null;
+
+function buildAttemptState() {
+  const floorStart = {
+    id: 'l02_floor_start',
+    x: tx(0),
+    y: FLOOR_Y,
+    w: tw(FLOOR_START_END_T),
+    h: FLOOR_H,
+    type: 'solid',
+    customRender: true,
+  };
+  const slidingLanding = {
+    id: 'l02_sliding_landing',
+    x: tx(SLIDE_INIT_X_T),
+    y: FLOOR_Y,
+    w: tw(SLIDE_W_T),
+    h: FLOOR_H,
+    type: 'solid',
+    customRender: true,
+  };
+  const floorMid = {
+    id: 'l02_floor_mid',
+    x: tx(FLOOR_MID_START_T),
+    y: FLOOR_Y,
+    w: tw(FLOOR_MID_END_T - FLOOR_MID_START_T),
+    h: FLOOR_H,
+    type: 'solid',
+    customRender: true,
+  };
+
   return {
-    // Twist 1: signboard
-    signTriggered: false,
-    signFalling: false,
-    signY: SIGN_Y,
-    signVy: 0,
-
-    // Twist 2: hatch, spikes & paywall overlay
-    hatchOpen: false,
-    jumpLocked: false,
-    paywallActive: false,
-    paywallTicks: 0,
-    countdownSeconds: 9,
-    realXRevealed: false,
-    paywallEl: null,
-    cardEl: null,
-    realCloseBtn: null,
-    countdownEl: null,
-    toastEl: null,
-    toastTicks: 0,
-    shakeTicks: 0,
-
-    // Fixed-position CLOSED AD drop
-    dropActive: false,
-    dropTelegraphTimer: 0,
-    dropElapsed: 0,
-    dropFalling: false,
-    dropLanded: false,
-    dropY: DROP_START_Y,
-
-    // Twist 3: UPI FAILED stamp
-    stampActive: false,
-    stampLanded: false,
-    stampX: 0,
-    stampY: STAMP_SPAWN_Y,
-    stampVy: 0,
-
-    // Cosmetic flags & particles
-    fakePitWalked: false,
-    sparks: [],
+    tick: 0,
+    elapsed: 0,
+    disposed: false,
+    platforms: [floorStart, slidingLanding, floorMid],
+    slidingLanding,
+    floorSlid: false,
+    slidingActive: false,
+    doorRan: false,
+    doorRunning: false,
+    doorX_t: DOOR_INIT_X_T,
+    spikePopped: false,
+    spikeAnim: 0,
   };
 }
 
-// ─── Timer / Overlay / Lock Cleanup ──────────────────────────────
-function removePaywallWalls(platforms) {
-  if (!platforms) return;
-  for (let i = platforms.length - 1; i >= 0; i--) {
-    if (platforms[i]._isPaywallWall) {
-      platforms.splice(i, 1);
+function makeExitDescriptor(doorX_t, running) {
+  return {
+    ...rectTiles({ x: doorX_t, y: 0, w: DOOR_W_T, h: DOOR_H_T }),
+    fake: false,
+    hidden: false,
+    disabled: Boolean(running),
+    customRender: true,
+  };
+}
+
+function syncWorld(ctx) {
+  if (!ctx?.world?.level || !state) return;
+  ctx.world.level.platforms = state.platforms;
+  ctx.world.level.hazards = [];
+  ctx.world.level.exit = makeExitDescriptor(state.doorX_t, state.doorRunning);
+}
+
+function drawPaperFloorBlock(g, x, w, { sliding = false, skidActive = false } = {}) {
+  // Paper-Ink base block
+  g.fillStyle = COLORS.PLATFORM_FILL;
+  g.fillRect(x, FLOOR_Y, w, FLOOR_H);
+
+  // Subtle vertical drafting tile lines inside slab
+  g.strokeStyle = 'rgba(20, 20, 20, 0.08)';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let gx = Math.ceil(x / TILE) * TILE; gx < x + w; gx += TILE) {
+    g.moveTo(gx + 0.5, FLOOR_Y + 6);
+    g.lineTo(gx + 0.5, FLOOR_Y + FLOOR_H);
+  }
+  g.stroke();
+
+  // Crisp top ink crust
+  g.fillStyle = sliding ? '#FFE853' : '#DCD6C8';
+  g.fillRect(x, FLOOR_Y, w, 7);
+
+  g.strokeStyle = COLORS.INK;
+  g.lineWidth = 3;
+  g.strokeRect(x, FLOOR_Y, w, FLOOR_H);
+
+  if (sliding) {
+    g.fillStyle = COLORS.INK;
+    g.font = '800 10px "JetBrains Mono", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(skidActive ? 'KHISAK GAYA >>' : '100% PAKKA?', x + w * 0.5, FLOOR_Y + 24);
+  }
+}
+
+function drawGap1PitAndSpikes(g) {
+  const gx = tx(GAP_1_START_T);
+  const rightWallX = state.slidingLanding.x;
+  const pitW = Math.max(tw(2.0), rightWallX - gx);
+
+  // Recessed chasm backdrop (draws cleanly beneath overhanging sliding block)
+  const pitMaxEnd = tx(SLIDE_TARGET_X_T);
+  const fullSpanW = pitMaxEnd - gx;
+
+  g.fillStyle = '#E6E0D2';
+  g.fillRect(gx, FLOOR_Y + 2, fullSpanW, FLOOR_H - 2);
+
+  // Crisp pit border lines
+  g.strokeStyle = COLORS.INK;
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(gx, FLOOR_Y);
+  g.lineTo(gx, LOGICAL_HEIGHT);
+  g.stroke();
+
+  // Sharp Paper-Ink Vermilion spikes along pit floor (y = 486..540)
+  const spikeTopY = FLOOR_Y + 46;
+  const spikeBaseY = FLOOR_Y + FLOOR_H;
+  const spikeW = 18;
+  const count = Math.ceil(fullSpanW / spikeW);
+  for (let i = 0; i < count; i++) {
+    const sx = gx + i * spikeW;
+    if (sx >= pitMaxEnd) break;
+    const sw = Math.min(spikeW, pitMaxEnd - sx);
+    g.fillStyle = COLORS.HAZARD_VERMILION;
+    g.beginPath();
+    g.moveTo(sx, spikeBaseY);
+    g.lineTo(sx + sw * 0.5, spikeTopY);
+    g.lineTo(sx + sw, spikeBaseY);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = COLORS.INK;
+    g.lineWidth = 2;
+    g.stroke();
+  }
+
+  // Skid motion marks inside widened gap once slid
+  if (state.floorSlid) {
+    g.fillStyle = 'rgba(20, 20, 20, 0.35)';
+    g.font = '800 9px "JetBrains Mono", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(`${(pitW / TILE).toFixed(1)}t`, gx + pitW * 0.5, FLOOR_Y + 22);
+  }
+}
+
+function drawShySpike(g) {
+  if (!state.spikePopped) return;
+
+  const sx = tx(SHY_SPIKE_X_T);
+  const sw = tw(SHY_SPIKE_W_T);
+  const fullH = th(SHY_SPIKE_H_T);
+  const curH = Math.max(4, fullH * Math.min(1, state.spikeAnim));
+
+  g.save();
+  // Drop base highlight
+  g.fillStyle = COLORS.INK;
+  g.fillRect(sx - 2, FLOOR_Y - 2, sw + 4, 4);
+
+  // Single sharp Paper-Ink spike
+  g.fillStyle = COLORS.HAZARD_VERMILION;
+  g.beginPath();
+  g.moveTo(sx + 1, FLOOR_Y);
+  g.lineTo(sx + sw * 0.5, FLOOR_Y - curH);
+  g.lineTo(sx + sw - 1, FLOOR_Y);
+  g.closePath();
+  g.fill();
+
+  g.strokeStyle = COLORS.INK;
+  g.lineWidth = 2.5;
+  g.stroke();
+
+  // Inner sharp comic shine
+  g.fillStyle = '#FFFFFF';
+  g.beginPath();
+  g.moveTo(sx + sw * 0.44, FLOOR_Y - 4);
+  g.lineTo(sx + sw * 0.5, FLOOR_Y - curH * 0.72);
+  g.lineTo(sx + sw * 0.54, FLOOR_Y - 4);
+  g.closePath();
+  g.fill();
+  g.restore();
+}
+
+function drawShyExitDoor(g) {
+  const doorRect = rectTiles({ x: state.doorX_t, y: 0, w: DOOR_W_T, h: DOOR_H_T });
+  const { x, y, w, h } = doorRect;
+
+  g.save();
+
+  // Faint Paper-Ink ghost footprint left behind at 22.0t when door scoots away
+  if (state.doorRan) {
+    const ghostRect = rectTiles({ x: DOOR_INIT_X_T, y: 0, w: DOOR_W_T, h: DOOR_H_T });
+    g.setLineDash([5, 4]);
+    g.strokeStyle = 'rgba(20, 20, 20, 0.28)';
+    g.lineWidth = 2;
+    g.strokeRect(ghostRect.x, ghostRect.y, ghostRect.w, ghostRect.h);
+    g.setLineDash([]);
+  }
+
+  // Animated comic motion lines behind scooting door
+  if (state.doorRunning) {
+    g.strokeStyle = COLORS.INK;
+    g.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      const ly = y + 16 + i * 20;
+      const lx = x - 10 - ((state.tick * 4 + i * 9) % 18);
+      g.beginPath();
+      g.moveTo(lx - 18, ly);
+      g.lineTo(lx, ly);
+      g.stroke();
     }
   }
-}
 
-function cleanupPaywall(api, s, { keepJumpLocked = false } = {}) {
-  if (!s) return;
+  // Hard Paper-Ink drop shadow
+  g.fillStyle = COLORS.INK;
+  g.fillRect(x + 5, y + 5, w, h);
 
-  s.paywallActive = false;
-  s.paywallTicks = 0;
-  s.realXRevealed = false;
-  s.toastTicks = 0;
-  s.shakeTicks = 0;
-  api?.audio?.stopTheme('sheru_money');
-  if (api?.ui) {
-    api.ui.removeTrap('paywall');
-  } else if (s.paywallEl) {
-    s.paywallEl.remove();
+  // Emerald door frame & inner panel
+  g.fillStyle = COLORS.EXIT_EMERALD;
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = COLORS.INK;
+  g.lineWidth = 3;
+  g.strokeRect(x, y, w, h);
+
+  g.fillStyle = '#059669';
+  g.fillRect(x + 8, y + 20, w - 16, h - 24);
+  g.strokeStyle = COLORS.INK;
+  g.lineWidth = 2;
+  g.strokeRect(x + 8, y + 20, w - 16, h - 24);
+
+  // Brass knob
+  g.fillStyle = '#FFE853';
+  g.beginPath();
+  g.arc(x + w - 11, y + h * 0.56, 3.8, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+
+  // Top "EXIT" badge
+  g.fillStyle = COLORS.INK;
+  g.fillRect(x + 4, y + 4, w - 8, 13);
+  g.fillStyle = '#FFFFFF';
+  g.font = '800 9px "JetBrains Mono", monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('EXIT', x + w * 0.5, y + 11);
+
+  if (state.doorRan) {
+    const bubbleY = y - 22;
+    g.fillStyle = COLORS.CARD_WHITE;
+    g.strokeStyle = COLORS.INK;
+    g.lineWidth = 2;
+    const tagW = 86;
+    const tagX = Math.min(LOGICAL_WIDTH - tagW - 6, x + w * 0.5 - tagW * 0.5);
+    g.fillRect(tagX, bubbleY, tagW, 18);
+    g.strokeRect(tagX, bubbleY, tagW, 18);
+    g.fillStyle = COLORS.INK;
+    g.font = '800 9px "JetBrains Mono", monospace';
+    g.fillText(state.doorRunning ? 'BHAAGO!! 💨' : 'AA GAYA? 👀', tagX + tagW * 0.5, bubbleY + 9.5);
   }
 
-  s.paywallEl = null;
-  s.cardEl = null;
-  s.realCloseBtn = null;
-  s.countdownEl = null;
-  s.toastEl = null;
-
-  removePaywallWalls(api?._levelPlatforms);
-
-  if (!keepJumpLocked) {
-    s.jumpLocked = false;
-    api?.input?.setJumpLocked(false);
-  }
+  g.restore();
 }
 
-// ─── Level Descriptor ────────────────────────────────────────────
-const level1FreeTrial = {
+const level2BharosaMatKar = {
   id: 1,
-  code: 'LVL 01',
-  name: 'Free Trial Ended',
-  narratorIntro: 'Easy warm-up bhai. Just jump over the pit.',
-  narratorShame: 'Every single embarrassing death, replayed at 2x. Enjoy.',
-  narratorZeroDeath: 'Zero deaths? Either you read the code or closed ads professionally.',
-  clearTitle: 'LVL 01 CLEARED',
-
-  spawn: { x: 80, y: FLOOR_Y - PLAYER_H },
-
-  exit: { x: 835, y: FLOOR_Y - 72, w: 48, h: 72 },
-
-  platforms: [
-    // Continuous left floor (extends solidly under painted fake pit)
-    { x: 0, y: FLOOR_Y, w: HATCH_X, h: FLOOR_H, type: 'solid' },
-    // Recessed slot floor bottom (32px recessed down to y = 472)
-    { x: HATCH_X, y: RECESS_Y, w: HATCH_W, h: 540 - RECESS_Y, type: 'solid' },
-    // Seamless floor hatch over the spike recess (removed when Twist 2 triggers)
-    { x: HATCH_X, y: FLOOR_Y, w: HATCH_W, h: RECESS_Y - FLOOR_Y, type: 'solid', invisible: true, _isHatch: true },
-    // Right floor past the recessed spikes
-    { x: HATCH_X + HATCH_W, y: FLOOR_Y, w: 960 - (HATCH_X + HATCH_W), h: FLOOR_H, type: 'solid' },
-  ],
-
-  hazards: [
-    // 3 sharp Vermilion spikes inside the recessed slot
-    {
-      x: HATCH_X,
-      y: SPIKE_TIP_Y,
-      w: HATCH_W,
-      h: SPIKE_H,
-      type: 'spikes',
-      direction: 'up',
-      hidden: true,
-      disabled: true,
-      sound: 'ghop_ghop',
-      roast: 'Bro really walked onto open spikes',
-    },
-  ],
-
+  slot: 1,
+  slug: 'free_trial',
+  code: 'LVL 02',
+  name: 'Bharosa Mat Kar',
+  title: 'LVL 02 — BHAROSA MAT KAR',
+  clearTitle: 'LVL 02 CLEARED!',
+  narratorIntro: 'Bilkul aasaan jump hai bhai... zameen pe bharosa rakh.',
+  narratorShame: 'Pehle zameen khiski, phir darwaza bhaaga. Sab dekha humne.',
+  narratorZeroDeath: 'Zero deaths? Lagta hai tumne pehle hi sab kuch dekh rakha tha.',
+  spawn: SPAWN_POS,
+  exit: makeExitDescriptor(DOOR_INIT_X_T, false),
+  platforms: [],
+  hazards: [],
   entities: [],
-
-  triggers: [
-    // Trigger at x = 535 spanning full vertical airspace so jumping cannot bypass it
-    {
-      id: 'twist2_trigger',
-      x: TRIGGER_X,
-      y: 0,
-      w: 6,
-      h: FLOOR_Y,
-      type: 'trigger',
-      once: true,
-      onEnter(api) {
-        const s = api._levelState;
-        if (!s || s.hatchOpen) return;
-        s.hatchOpen = true;
-
-        // Snap open the floor hatch
-        const platforms = api._levelPlatforms;
-        for (let i = platforms.length - 1; i >= 0; i--) {
-          if (platforms[i]._isHatch) {
-            platforms[i].broken = true;
-            platforms[i].invisible = true;
-            break;
-          }
-        }
-
-        // Reveal the 3 recessed Vermilion spikes
-        for (const h of api._levelHazards) {
-          if (h.x === HATCH_X && h.type === 'spikes') {
-            h.hidden = false;
-            h.disabled = false;
-          }
-        }
-
-        // Lock Jump across both keyboard and mobile touch buttons
-        s.jumpLocked = true;
-        api.input.setJumpLocked(true);
-
-        // Anchor horizontal movement inside the drop zone while the full-screen ad is open
-        // so players cannot blindly run into spikes behind the opaque overlay.
-        const player = api.player;
-        const clampedX = Math.max(508, Math.min(556, Math.round(player.x)));
-        player.x = clampedX;
-        player.vx = 0;
-        if (player.vy < 0) player.vy = 0;
-
-        platforms.push(
-          {
-            x: clampedX - 8,
-            y: 0,
-            w: 8,
-            h: FLOOR_Y,
-            type: 'solid',
-            invisible: true,
-            _isPaywallWall: true,
-          },
-          {
-            x: clampedX + PLAYER_W,
-            y: 0,
-            w: 8,
-            h: FLOOR_Y,
-            type: 'solid',
-            invisible: true,
-            _isPaywallWall: true,
-          }
-        );
-
-        api.audio.play('vine_boom');
-        api.audio.play('sheru_money', { channel: 'theme', loop: true, volume: 0.55 });
-        showFullPaywall(api, s);
-      },
-    },
+  triggers: [],
+  clue: {
+    afterDeaths: 3,
+    sound: 'yaad_aya',
+    buttonLabel: 'CLUE? 🤡',
+    text: 'Pehla floor jump maarte hi thoda aage khisak jaata hai — bilkul kinare se daud ke jump maar! Aage darwaza paas jaate hi bhaag jaayega aur apni jagah spike chhod dega — uss spike ke upar kood ke aage darwaze mein ghus jaa!',
+  },
+  roasts: [
+    'Zameen ne hi saath chhod diya! 🕳️',
+    'Darwaza bhaag gaya aur spike chhod gaya! 🌵😂',
+    'Bharosa mat kar bhai, KALESH hai yeh! 🤡',
   ],
 
-  roasts: ROASTS,
-
-  // ─── Lifecycle Hooks ─────────────────────────────────────────
-
-  onLoad(api) {
-    cleanupPaywall(api, this._state, { keepJumpLocked: false });
-    api._levelState = this._state = makeState();
-    api._levelPlatforms = this.platforms;
-    api._levelHazards = this.hazards;
+  init(ctx) {
+    state = buildAttemptState();
+    syncWorld(ctx);
   },
 
-  onReset(api) {
-    cleanupPaywall(api, this._state, { keepJumpLocked: false });
-    api._levelState = this._state = makeState();
-    api._levelPlatforms = this.platforms;
-    api._levelHazards = this.hazards;
+  onRespawn(ctx) {
+    state = buildAttemptState();
+    syncWorld(ctx);
   },
 
-  onCleanup(api) {
-    cleanupPaywall(api, this._state, { keepJumpLocked: false });
-  },
+  update(ctx, dt) {
+    if (!state || state.disposed) return;
 
-  onUpdate(dt, api) {
-    const s = this._state;
-    if (!s) return;
-    const player = api.player;
+    state.tick += 1;
+    state.elapsed += dt;
 
-    // ── Deterministic Paywall Timers (180 ticks / 3.0s real [X] reveal, countdown, toast) ──
-    if (s.paywallActive) {
-      s.paywallTicks += 1;
+    const hero = ctx.hero;
+    const heroX_t = pxToTileX(hero.x);
 
-      if (s.countdownEl && s.paywallTicks % 60 === 0) {
-        s.countdownSeconds = s.countdownSeconds <= 1 ? 9 : s.countdownSeconds - 1;
-        s.countdownEl.textContent = `Offer expires in 00:0${s.countdownSeconds}`;
-      }
+    // ─── BEAT 1: Sliding Landing Floor (hero.x >= 9.2t -> +1.4t rightward) ───
+    if (!state.floorSlid && heroX_t >= SLIDE_TRIGGER_X_T) {
+      state.floorSlid = true;
+      state.slidingActive = true;
+      const slideSfx = ctx.audio?.hasSound?.('cartoon_tiptoe') ? 'cartoon_tiptoe' : 'click';
+      ctx.audio?.play?.(slideSfx);
+      ctx.ui?.showToast?.('Floor thoda aage khisak gaya! 😂', 2200);
+    }
 
-      if (!s.realXRevealed && s.paywallTicks >= REAL_X_REVEAL_TICKS) {
-        s.realXRevealed = true;
-        if (s.realCloseBtn) {
-          s.realCloseBtn.classList.remove('is-concealed');
-          s.realCloseBtn.classList.add('is-revealed', 'pw-pulse');
-          s.realCloseBtn.removeAttribute('aria-hidden');
-          s.realCloseBtn.tabIndex = 0;
-        }
-        api.audio?.play?.('click');
-      }
-
-      if (s.shakeTicks > 0) {
-        s.shakeTicks -= 1;
-        if (s.shakeTicks === 0 && s.cardEl) {
-          s.cardEl.classList.remove('pw-shaking');
-        }
-      }
-
-      if (s.toastTicks > 0) {
-        s.toastTicks -= 1;
-        if (s.toastTicks === 0 && s.toastEl) {
-          s.toastEl.classList.remove('is-visible');
-        }
+    if (state.slidingActive) {
+      const targetPx = tx(SLIDE_TARGET_X_T);
+      state.slidingLanding.x = Math.min(targetPx, state.slidingLanding.x + SLIDE_SPEED_T_S * TILE * dt);
+      if (state.slidingLanding.x >= targetPx) {
+        state.slidingLanding.x = targetPx;
+        state.slidingActive = false;
       }
     }
 
-    // ── Paywall jump-lock feedback (keyboard & mobile Jump button) ──
-    if (s.paywallActive && api.input.lockedJumpJustPressed) {
-      api.audio.play('wrong');
-      flashPaywallWarning(s, 'SPACEBAR LOCKED — PAY KARO BHAI');
-    }
-
-    // ── Twist 1: falling tutorial signboard ──
-    if (s.signFalling && !s.signTriggered) {
-      s.signVy += 2800 * dt;
-      s.signY += s.signVy * dt;
-
-      for (const h of this.hazards) {
-        if (h._isSign) {
-          h.y = s.signY;
-        }
-      }
-
-      if (s.signY + SIGN_H >= FLOOR_Y) {
-        s.signY = FLOOR_Y - SIGN_H;
-        s.signFalling = false;
-        s.signTriggered = true;
-        api.audio.play('bonk');
-        for (const h of this.hazards) {
-          if (h._isSign) {
-            h.y = s.signY;
-            h.disabled = true;
-          }
-        }
-      }
-    }
-
-    // Check sign crush trigger when jumping beneath the signboard
+    // ─── Pit Fall / Spikes inside GAP_1 (x = 9.0 .. state.slidingLanding.x) ─
+    const heroCenterX = hero.x + hero.w * 0.5;
     if (
-      !s.signTriggered &&
-      !s.signFalling &&
-      !player.grounded &&
-      player.vy < 0 &&
-      player.y <= SIGN_CRUSH_TRIGGER_Y &&
-      player.x + player.w > SIGN_X - 10 &&
-      player.x < SIGN_X + SIGN_W + 10
+      heroCenterX >= tx(GAP_1_START_T) &&
+      heroCenterX <= state.slidingLanding.x + 2 &&
+      hero.y + hero.h > FLOOR_Y + 14
     ) {
-      s.signFalling = true;
-      s.signVy = SIGN_FALL_SPEED;
-      this.hazards.push({
-        x: SIGN_X,
-        y: s.signY,
-        w: SIGN_W,
-        h: SIGN_H,
-        type: 'rect',
-        direction: 'down',
-        hidden: true,
-        _isSign: true,
-        sound: 'bonk',
-        roast: 'Bro really trusted the tutorial',
-      });
-    }
-
-    // ── Painted fake pit smirk ──
-    if (
-      !s.fakePitWalked &&
-      player.grounded &&
-      player.x + player.w > FAKE_PIT_X &&
-      player.x < FAKE_PIT_X + FAKE_PIT_W
-    ) {
-      s.fakePitWalked = true;
-      api.setNarrator("Wait... you didn't jump?");
-    }
-
-    // ── Fixed-position CLOSED AD drop sequence (triggered by Real [X]) ──
-    if (s.dropActive && !s.dropLanded) {
-      s.dropElapsed += dt;
-
-      if (!s.dropFalling) {
-        s.dropTelegraphTimer -= dt;
-        if (s.dropTelegraphTimer <= 0) {
-          s.dropTelegraphTimer = 0;
-          s.dropFalling = true;
-        }
+      if (state.floorSlid) {
+        ctx.triggerDeath('Zameen ne hi saath chhod diya! 🕳️', 'faaah', {
+          reason: 'floor_slide',
+        });
       } else {
-        s.dropY += DROP_FALL_VY * dt;
+        ctx.triggerDeath('2 tile ka gaddha bhi cross nahi hua?! 🕳️', 'ghop_ghop', {
+          reason: 'pit_1',
+        });
+      }
+      return;
+    }
 
-        // Backward dodge rule: player.x + player.w <= 500 is 100% safe;
-        // anywhere overlapping x = 500..610 beneath the falling block crushes immediately.
-        if (
-          player.x + player.w > DROP_X &&
-          player.x < DROP_X + DROP_W &&
-          s.dropY + DROP_H > player.y &&
-          s.dropY < player.y + player.h
-        ) {
-          api.triggerDeath('Ad hataya, par khud neeche dab gaya', 'bone_crack');
-          return;
-        }
+    // ─── BEAT 2: Shy Exit Door (hero.x >= 19.8t -> scoots to 26.8t + spike) ─
+    if (!state.doorRan && heroX_t >= DOOR_TRIGGER_X_T) {
+      state.doorRan = true;
+      state.doorRunning = true;
+      state.spikePopped = true;
+      state.spikeAnim = 0.25;
 
-        // Slam impact on floor
-        if (s.dropY + DROP_H >= FLOOR_Y) {
-          s.dropY = FLOOR_Y - DROP_H; // 388
-          s.dropFalling = false;
-          s.dropLanded = true;
+      const scootSfx = ctx.audio?.hasSound?.('cartoon_tiptoe') ? 'cartoon_tiptoe' : 'record_scratch';
+      ctx.audio?.play?.(scootSfx);
+      ctx.audio?.play?.('bonk');
+      ctx.ui?.showToast?.('Itni jaldi kya hai? Thoda aur chal! 🚪💨', 2300);
+    }
 
-          // Convert landed block into a normal solid platform
-          this.platforms.push({
-            x: DROP_X,
-            y: FLOOR_Y - DROP_H,
-            w: DROP_W,
-            h: DROP_H,
-            type: 'solid',
-            fill: COLORS.MOVING_FILL,
-            _isDroppedAd: true,
-          });
-
-          api.renderer.triggerShake(6, 0.16);
-          spawnImpactDust(s.sparks, DROP_X, DROP_W, FLOOR_Y);
-          api.setNarrator('Bach gaya! Ab block aur spikes kood ke nikal!');
-        }
+    if (state.doorRunning) {
+      state.doorX_t = Math.min(DOOR_TARGET_X_T, state.doorX_t + DOOR_SPEED_T_S * dt);
+      if (state.doorX_t >= DOOR_TARGET_X_T) {
+        state.doorX_t = DOOR_TARGET_X_T;
+        state.doorRunning = false;
+      }
+      if (ctx.world?.level?.exit) {
+        ctx.world.level.exit = makeExitDescriptor(state.doorX_t, state.doorRunning);
       }
     }
 
-    // ── Twist 3: UPI FAILED stamp falling ──
-    if (s.stampActive && !s.stampLanded) {
-      s.stampVy += 3200 * dt;
-      s.stampY += s.stampVy * dt;
-
-      for (const h of this.hazards) {
-        if (h._isStamp) {
-          h.y = s.stampY;
-        }
-      }
-
-      if (s.stampY + STAMP_H >= FLOOR_Y) {
-        s.stampY = FLOOR_Y - STAMP_H;
-        s.stampLanded = true;
-        for (const h of this.hazards) {
-          if (h._isStamp) {
-            h.y = s.stampY;
-            h.disabled = true;
-          }
-        }
-      }
+    if (state.spikePopped && state.spikeAnim < 1) {
+      state.spikeAnim = Math.min(1, state.spikeAnim + dt * 16);
     }
 
-    // ── Advance impact dust / spark puffs ──
-    for (let i = s.sparks.length - 1; i >= 0; i--) {
-      const sp = s.sparks[i];
-      sp.life -= dt;
-      if (sp.life <= 0) {
-        s.sparks.splice(i, 1);
-        continue;
-      }
-      sp.vy += 650 * dt;
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
+    if (state.spikePopped && rectsOverlap(hero, SHY_SPIKE_HAZARD_BOX)) {
+      ctx.triggerDeath('Darwaza bhaag gaya aur spike chhod gaya! 🌵😂', 'wrong', {
+        reason: 'shy_door_spike',
+      });
+      return;
     }
   },
 
-  onRender(ctx) {
-    const s = this._state;
-    if (!s) return;
-
-    // ── Painted fake pit & paint bucket clue ──
-    drawFakePit(ctx);
-    drawPaintBucket(ctx);
-
-    // ── Seamless floor patch over hidden spike recess until hatch opens ──
-    if (!s.hatchOpen) {
-      drawSeamlessHatchCover(ctx);
-    }
-
-    // ── Tutorial signboard (until crushed onto floor and replaced/hidden) ──
-    if (!s.signTriggered || s.signFalling) {
-      drawSignboard(ctx, s.signY, s.signFalling);
-    }
-
-    // ── Fixed-position CLOSED AD telegraph & falling block ──
-    if (s.dropActive && !s.dropLanded) {
-      if (!s.dropFalling) {
-        drawDropZoneTelegraph(ctx, s.dropElapsed);
+  onDeath(ctx, { reason }) {
+    void ctx;
+    if (reason === 'pit') {
+      if (state?.floorSlid) {
+        return {
+          reason: 'floor_slide',
+          soundKey: 'faaah',
+          roast: 'Zameen ne hi saath chhod diya! 🕳️',
+        };
       }
-      const shakeOffset = !s.dropFalling ? Math.sin(s.dropElapsed * 75) * 3 : 0;
-      drawClosedAdBlock(ctx, DROP_X + shakeOffset, s.dropY);
-    } else if (s.dropLanded) {
-      // Label on top of the landed solid CLOSED AD platform
-      drawClosedAdSurfaceDetail(ctx);
+      return {
+        reason: 'pit_1',
+        soundKey: 'ghop_ghop',
+        roast: '2 tile ka gaddha bhi cross nahi hua?! 🕳️',
+      };
     }
+    return null;
+  },
 
-    // ── UPI FAILED stamp ──
-    if (s.stampActive) {
-      drawStamp(ctx, s.stampX, s.stampY);
-    }
+  dispose(ctx) {
+    void ctx;
+    if (state) state.disposed = true;
+  },
 
-    // ── Dust / spark particles ──
-    for (const sp of s.sparks) {
-      const alpha = Math.max(0, sp.life / sp.maxLife);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = sp.color;
-      ctx.strokeStyle = COLORS.INK;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, sp.size * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+  getLevelState() {
+    if (!state) return null;
+    return {
+      floorSlid: state.floorSlid,
+      slidingActive: state.slidingActive,
+      slidingX_t: pxToTileX(state.slidingLanding.x),
+      doorRan: state.doorRan,
+      doorRunning: state.doorRunning,
+      doorX_t: state.doorX_t,
+      spikePopped: state.spikePopped,
+    };
+  },
+
+  draw(ctx, g) {
+    if (!state) return;
+    void ctx;
+
+    // 1. Recessed GAP_1 bottom & spikes (partially under overhanging block before slide)
+    drawGap1PitAndSpikes(g);
+
+    // 2. Paper-Ink floor blocks
+    drawPaperFloorBlock(g, tx(0), tw(FLOOR_START_END_T));
+    drawPaperFloorBlock(g, state.slidingLanding.x, state.slidingLanding.w, {
+      sliding: true,
+      skidActive: state.floorSlid,
+    });
+    drawPaperFloorBlock(g, tx(FLOOR_MID_START_T), tw(FLOOR_MID_END_T - FLOOR_MID_START_T));
+
+    // 3. Beat 2 Shy Exit Door + pop-up doormat spike
+    drawShySpike(g);
+    drawShyExitDoor(g);
   },
 };
 
-// ─── Full-Screen Paywall Builder ─────────────────────────────────
-function showFullPaywall(api, s) {
-  s.paywallActive = true;
-  s.paywallTicks = 0;
-  s.countdownSeconds = 9;
-  s.realXRevealed = false;
-  s.toastTicks = 0;
-  s.shakeTicks = 0;
-
-  const overlay = document.createElement('div');
-  overlay.id = 'paywall-full';
-  overlay.className = 'paywall-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Spacebar Pro Paywall');
-
-  // Flashing top ticker bar
-  const ticker = document.createElement('div');
-  ticker.className = 'paywall-ticker';
-  ticker.textContent = '⚠️ JUMP LICENSE EXPIRED • FREE TRIAL ENDED ⚠️';
-  overlay.appendChild(ticker);
-
-  // Centered inner promo card
-  const card = document.createElement('div');
-  card.id = 'paywall-card';
-  card.className = 'paywall-card';
-
-  // Real [X] inside top-left corner of center banner (opposite fake [X]), concealed for first 3.0s (180 ticks)
-  const realCloseBtn = document.createElement('button');
-  realCloseBtn.id = 'paywall-outer-close';
-  realCloseBtn.type = 'button';
-  realCloseBtn.className = 'paywall-real-close is-concealed';
-  realCloseBtn.textContent = '✕';
-  realCloseBtn.setAttribute('aria-label', 'Close Paywall');
-  realCloseBtn.setAttribute('aria-hidden', 'true');
-  realCloseBtn.tabIndex = -1;
-  realCloseBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!s.paywallActive || !s.realXRevealed) return;
-    api.audio.unlock();
-    api.audio.play('click');
-    handleRealClose(api, s);
-  });
-  card.appendChild(realCloseBtn);
-
-  // Fake [X] bait inside top-right corner of inner card
-  const fakeCloseBtn = document.createElement('button');
-  fakeCloseBtn.id = 'paywall-fake-close';
-  fakeCloseBtn.type = 'button';
-  fakeCloseBtn.className = 'paywall-fake-close';
-  fakeCloseBtn.textContent = '✕';
-  fakeCloseBtn.setAttribute('aria-label', 'Fake Close');
-  fakeCloseBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    api.audio.unlock();
-    api.audio.play('aayein');
-    flashPaywallWarning(s, 'WO FAKE X THA BHAI 😂');
-    api.setNarrator('Classic mobile ad trap.');
-  });
-  card.appendChild(fakeCloseBtn);
-
-  // Headline
-  const title = document.createElement('h2');
-  title.className = 'paywall-title';
-  title.textContent = 'UNLOCK SPACEBAR PRO™';
-  card.appendChild(title);
-
-  // Mocking subtitle
-  const subtitle = document.createElement('p');
-  subtitle.className = 'paywall-subtitle';
-  subtitle.textContent =
-    'You have used 0/0 free jumps. Pay to jump like a normal person.';
-  card.appendChild(subtitle);
-
-  // Pricing block + fake resetting countdown
-  const pricing = document.createElement('div');
-  pricing.className = 'paywall-pricing';
-
-  const oldPrice = document.createElement('span');
-  oldPrice.className = 'paywall-price-old';
-  oldPrice.textContent = '₹19,999';
-
-  const newPrice = document.createElement('span');
-  newPrice.className = 'paywall-price-new';
-  newPrice.textContent = '₹199 ONLY';
-
-  const countdownBadge = document.createElement('span');
-  countdownBadge.id = 'paywall-countdown';
-  countdownBadge.className = 'paywall-countdown';
-  countdownBadge.textContent = 'Offer expires in 00:09';
-
-  pricing.appendChild(oldPrice);
-  pricing.appendChild(newPrice);
-  pricing.appendChild(countdownBadge);
-  card.appendChild(pricing);
-
-  // Social proof pill
-  const social = document.createElement('div');
-  social.className = 'paywall-social';
-  social.textContent = '🔥 4,269 players already paid (Skill Issue Plan)';
-  card.appendChild(social);
-
-  // Big yellow CTA button
-  const payBtn = document.createElement('button');
-  payBtn.id = 'paywall-pay-btn';
-  payBtn.type = 'button';
-  payBtn.className = 'ink-btn ink-btn--yellow paywall-cta';
-  payBtn.textContent = 'PAY ₹199 VIA UPI';
-  payBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    api.audio.unlock();
-    handlePayClick(api, s);
-  });
-  card.appendChild(payBtn);
-
-  overlay.appendChild(card);
-
-  // Floating feedback toast for fake [X] & locked Spacebar shakes
-  const toast = document.createElement('div');
-  toast.id = 'paywall-toast';
-  toast.className = 'paywall-toast';
-  toast.setAttribute('role', 'status');
-  overlay.appendChild(toast);
-
-  // Mount inside #ui-trap-layer (100% covers 16:9 stage without obscuring mobile touch controls)
-  api.ui.mountTrapElement('paywall', overlay);
-
-  s.paywallEl = overlay;
-  s.cardEl = card;
-  s.realCloseBtn = realCloseBtn;
-  s.countdownEl = countdownBadge;
-  s.toastEl = toast;
-}
-
-function flashPaywallWarning(s, message) {
-  if (!s.paywallActive) return;
-
-  if (s.cardEl) {
-    s.cardEl.classList.remove('pw-shaking');
-    void s.cardEl.offsetWidth;
-    s.cardEl.classList.add('pw-shaking');
-    s.shakeTicks = 22;
-  }
-
-  if (s.toastEl) {
-    s.toastEl.textContent = message;
-    s.toastEl.classList.add('is-visible');
-    s.toastTicks = 87;
-  }
-}
-
-// ─── Real [X] Close → Fixed-Position CLOSED AD Drop ──────────────
-function handleRealClose(api, s) {
-  cleanupPaywall(api, s, { keepJumpLocked: false });
-
-  s.dropActive = true;
-  s.dropTelegraphTimer = DROP_TELEGRAPH_S;
-  s.dropElapsed = 0;
-  s.dropFalling = false;
-  s.dropLanded = false;
-  s.dropY = DROP_START_Y;
-
-  api.audio.play('bhag_arjun');
-  api.setNarrator('BHAG PEECHE! AD GIR RAHA HAI!');
-}
-
-// ─── PAY ₹199 VIA UPI → Stamp Death (Jump Remains Locked) ────────
-function handlePayClick(api, s) {
-  cleanupPaywall(api, s, { keepJumpLocked: true });
-  api.audio.play('emotional_damage');
-
-  const player = api.player;
-  s.stampActive = true;
-  s.stampX = Math.max(
-    12,
-    Math.min(960 - STAMP_W - 12, player.x + PLAYER_W * 0.5 - STAMP_W * 0.5)
-  );
-  s.stampY = STAMP_SPAWN_Y;
-  s.stampVy = STAMP_FALL_SPEED_INIT;
-
-  api._levelHazards.push({
-    x: s.stampX,
-    y: s.stampY,
-    w: STAMP_W,
-    h: STAMP_H,
-    type: 'rect',
-    direction: 'down',
-    hidden: true,
-    _isStamp: true,
-    sound: 'emotional_damage',
-    roast: 'Account mein sirf ₹0.42 hain bhai',
-  });
-
-  api.setNarrator('UPI FAILED — insufficient balance.');
-}
-
-// ─── Particle Helper ─────────────────────────────────────────────
-function spawnImpactDust(sparks, x, w, floorY) {
-  for (let i = 0; i < 14; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const originX = side < 0 ? x + 6 : x + w - 6;
-    sparks.push({
-      x: originX + (Math.random() - 0.5) * 14,
-      y: floorY - 3,
-      vx: side * (70 + Math.random() * 140),
-      vy: -(90 + Math.random() * 160),
-      size: 4 + Math.random() * 3.5,
-      life: 0.28 + Math.random() * 0.18,
-      maxLife: 0.46,
-      color: i % 3 === 0 ? COLORS.MOVING_FILL : '#E5E0D5',
-    });
-  }
-}
-
-// ─── Canvas Drawing Helpers ──────────────────────────────────────
-function drawFakePit(ctx) {
-  ctx.save();
-  ctx.fillStyle = '#2A2520';
-  ctx.fillRect(FAKE_PIT_X, FLOOR_Y, FAKE_PIT_W, 48);
-
-  // Messy paint-roller drip edges
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(FAKE_PIT_X - 3 + i * 2.5, FLOOR_Y, 2, 6 + (i % 3) * 4);
-  }
-  for (let i = 0; i < 5; i++) {
-    ctx.fillRect(FAKE_PIT_X + FAKE_PIT_W - 1 + i * 2, FLOOR_Y, 2, 4 + (i % 2) * 5);
-  }
-
-  ctx.fillStyle = '#1A1510';
-  ctx.fillRect(FAKE_PIT_X + 4, FLOOR_Y + 2, FAKE_PIT_W - 8, 10);
-  ctx.restore();
-}
-
-function drawPaintBucket(ctx) {
-  ctx.save();
-  ctx.translate(PAINT_BUCKET_X, FLOOR_Y - 2);
-  ctx.rotate(0.45);
-
-  ctx.fillStyle = '#8B7355';
-  ctx.strokeStyle = COLORS.INK;
-  ctx.lineWidth = 2;
-  ctx.fillRect(-6, -12, 12, 14);
-  ctx.strokeRect(-6, -12, 12, 14);
-
-  ctx.fillStyle = '#2A2520';
-  ctx.beginPath();
-  ctx.ellipse(8, 2, 8, 4, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#5C4A32';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(0, -12, 7, Math.PI, 0);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawSeamlessHatchCover(ctx) {
-  // Hides platform joint lines over x = 684..744 so the floor looks 100% flat before trigger
-  ctx.save();
-  ctx.fillStyle = COLORS.BG_PAPER;
-  ctx.fillRect(HATCH_X - 3, FLOOR_Y - 2.5, HATCH_W + 6, 3);
-
-  ctx.fillStyle = COLORS.PLATFORM_FILL;
-  ctx.fillRect(HATCH_X - 3, FLOOR_Y + 1.5, HATCH_W + 6, FLOOR_H - 3);
-
-  ctx.strokeStyle = COLORS.INK;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(HATCH_X - 4, FLOOR_Y);
-  ctx.lineTo(HATCH_X + HATCH_W + 4, FLOOR_Y);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawSignboard(ctx, signY, isFalling) {
-  ctx.save();
-
-  ctx.fillStyle = COLORS.INK;
-  ctx.beginPath();
-  ctx.roundRect(SIGN_X + 4, signY + 4, SIGN_W, SIGN_H, 4);
-  ctx.fill();
-
-  ctx.fillStyle = isFalling ? '#FFE4E1' : COLORS.CARD_WHITE;
-  ctx.strokeStyle = isFalling ? COLORS.HAZARD_VERMILION : COLORS.INK;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(SIGN_X, signY, SIGN_W, SIGN_H, 4);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.INK;
-  ctx.font = '700 13px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('PRESS SPACE TO JUMP →', SIGN_X + SIGN_W * 0.5, signY + SIGN_H * 0.5);
-
-  if (!isFalling) {
-    ctx.strokeStyle = COLORS.INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(SIGN_X + 20, signY + SIGN_H);
-    ctx.lineTo(SIGN_X + 20, FLOOR_Y);
-    ctx.moveTo(SIGN_X + SIGN_W - 20, signY + SIGN_H);
-    ctx.lineTo(SIGN_X + SIGN_W - 20, FLOOR_Y);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-function drawDropZoneTelegraph(ctx, elapsed) {
-  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 26);
-
-  ctx.save();
-  // Vertical danger beam
-  ctx.fillStyle = `rgba(255, 59, 48, ${0.10 + pulse * 0.14})`;
-  ctx.fillRect(DROP_X, DROP_START_Y + DROP_H, DROP_W, FLOOR_Y - (DROP_START_Y + DROP_H));
-
-  // Pulsing dashed red zone outline on floor
-  ctx.strokeStyle = COLORS.HAZARD_VERMILION;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([7, 5]);
-  ctx.strokeRect(DROP_X + 1.5, FLOOR_Y - 26, DROP_W - 3, 26);
-  ctx.setLineDash([]);
-
-  // Thick floor danger strip & DROP ZONE label
-  ctx.fillStyle = pulse > 0.4 ? COLORS.HAZARD_VERMILION : COLORS.INK;
-  ctx.fillRect(DROP_X, FLOOR_Y - 6, DROP_W, 6);
-
-  ctx.fillStyle = COLORS.HAZARD_VERMILION;
-  ctx.font = '700 11px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('DROP ZONE', DROP_X + DROP_W * 0.5, FLOOR_Y - 15);
-  ctx.restore();
-}
-
-function drawClosedAdBlock(ctx, x, y) {
-  ctx.save();
-
-  ctx.fillStyle = COLORS.INK;
-  ctx.fillRect(x + 4, y + 4, DROP_W, DROP_H);
-
-  ctx.fillStyle = COLORS.MOVING_FILL;
-  ctx.strokeStyle = COLORS.INK;
-  ctx.lineWidth = 3;
-  ctx.fillRect(x, y, DROP_W, DROP_H);
-  ctx.strokeRect(x, y, DROP_W, DROP_H);
-
-  drawClosedAdMarkings(ctx, x, y);
-  ctx.restore();
-}
-
-function drawClosedAdSurfaceDetail(ctx) {
-  ctx.save();
-  drawClosedAdMarkings(ctx, DROP_X, FLOOR_Y - DROP_H);
-  ctx.restore();
-}
-
-function drawClosedAdMarkings(ctx, x, y) {
-  ctx.fillStyle = COLORS.INK;
-  ctx.font = '800 13px "Space Grotesk", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CLOSED AD', x + DROP_W * 0.5, y + DROP_H * 0.5);
-
-  // Corner rivet details
-  const pad = 8;
-  for (const [rx, ry] of [
-    [x + pad, y + pad],
-    [x + DROP_W - pad, y + pad],
-    [x + pad, y + DROP_H - pad],
-    [x + DROP_W - pad, y + DROP_H - pad],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(rx, ry, 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawStamp(ctx, stampX, stampY) {
-  ctx.save();
-
-  ctx.fillStyle = COLORS.INK;
-  ctx.beginPath();
-  ctx.roundRect(stampX + 5, stampY + 5, STAMP_W, STAMP_H, 6);
-  ctx.fill();
-
-  ctx.fillStyle = COLORS.HAZARD_VERMILION;
-  ctx.strokeStyle = COLORS.INK;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(stampX, stampY, STAMP_W, STAMP_H, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.CARD_WHITE;
-  ctx.font = '800 13px "Space Grotesk", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('UPI FAILED —', stampX + STAMP_W * 0.5, stampY + STAMP_H * 0.36);
-
-  ctx.font = '700 12px "JetBrains Mono", monospace';
-  ctx.fillText('₹0.42 BALANCE', stampX + STAMP_W * 0.5, stampY + STAMP_H * 0.65);
-
-  ctx.restore();
-}
-
-export default level1FreeTrial;
+export default level2BharosaMatKar;

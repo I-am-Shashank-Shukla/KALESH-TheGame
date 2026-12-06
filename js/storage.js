@@ -234,7 +234,7 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     hasProgress,
     continueIndex,
     continueLevel,
-    hardestLevelName: hardestLvl?.name || 'Free Trial Ended',
+    hardestLevelName: hardestLvl?.name || 'Bharosa Mat Kar',
     currentLevelName: currentLvl?.name || 'KALESH',
   };
 }

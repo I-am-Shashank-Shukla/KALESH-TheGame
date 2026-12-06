@@ -2299,7 +2299,7 @@ export class UIManager {
       topY + 174
     );
     drawRow('TOTAL DEATHS', `${summary.careerDeaths}`, topY + 208, true);
-    drawRow('MOST HUMILIATING', summary.hardestLevelName || 'Free Trial Ended', topY + 242);
+    drawRow('MOST HUMILIATING', summary.hardestLevelName || 'Bharosa Mat Kar', topY + 242);
     drawRow('CLUES USED', `${summary.cluesUsed || 0}`, topY + 276);
     drawRow('SELF-RESPECT', '0.00%', topY + 310);
 

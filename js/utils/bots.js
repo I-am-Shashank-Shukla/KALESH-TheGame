@@ -724,49 +724,36 @@ export function registerDefaultBots(harness) {
     return bot.assertOutcome('win', 6);
   });
 
-  // ── Level 1: free_trial ("Free Trial Ended") ───────────────────────────────
+  // ── Level 1: free_trial ("Bharosa Mat Kar") ────────────────────────────────
+  const bharosaClearGap1 = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.35 * 32, 120);
+    await bot.press(['right', 'jump'], 18);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 12.6 * 32, 100);
+  };
 
   harness.register('free_trial', 'winBot', async (bot) => {
-    // Walk right past fake pit until Twist 2 full-screen paywall opens (avoiding sign jump at x=210..330)
-    await holdUntil(bot, ['right'], () => Boolean(document.getElementById('paywall-full')), 180);
-    const levelState = () => harness.levelManager.level?._state;
-    const earlyCloseBtn = document.getElementById('paywall-outer-close');
-    if (!earlyCloseBtn) {
-      throw new Error('LVL 02 real [X] element missing inside paywall card.');
+    await bharosaClearGap1(bot);
+    if (!harness.levelManager.level?.getLevelState?.()?.floorSlid) {
+      throw new Error('Expected Beat 1 sliding floor to trigger during GAP_1 jump.');
     }
-    if (levelState()?.realXRevealed) {
-      throw new Error('LVL 02 real [X] should start concealed for 3.0s.');
-    }
-    // Wait 1.0s (60 fixed ticks) and confirm an early click cannot dismiss the paywall before 3.0s
-    await bot.wait(60);
-    if (levelState()?.realXRevealed) {
-      throw new Error('LVL 02 real [X] revealed prematurely before 3.0s.');
-    }
-    earlyCloseBtn.click();
-    if (!document.getElementById('paywall-full') || !levelState()?.paywallActive) {
-      throw new Error('LVL 02 early click before 3.0s must not dismiss paywall.');
-    }
-    // Wait deterministically until 3.0s (180 fixed ticks) reveals the top-left real [X]
-    await bot.until(() => Boolean(levelState()?.realXRevealed), 160);
-    bot.click('#paywall-outer-close');
-    if (document.getElementById('paywall-full') || levelState()?.paywallActive || levelState()?.jumpLocked) {
-      throw new Error('LVL 02 real [X] click after 3.0s did not dismiss paywall and unlock Jump.');
-    }
-    // Dodge left out from under the falling CLOSED AD block (x=500..610)
-    await holdUntil(bot, ['left'], (s) => s.hero.x <= 452, 90);
-    // Wait until the CLOSED AD block lands solidly on the floor
-    await bot.until(() => Boolean(harness.levelManager.level?._state?.dropLanded), 120);
-    // Jump onto the landed CLOSED AD block (x=500..610, top=388), then jump cleanly over the 3-spike pit (684..744)
-    await bot.press(['right', 'jump'], 18);
-    await holdUntil(
-      bot,
-      ['right'],
-      (s) => s.hero.grounded && s.hero.x >= 578 && s.hero.y + s.hero.h <= 392,
-      90
-    );
-    await bot.press(['right', 'jump'], 22);
-    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 870, 140);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.6 * 32, 140);
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 27.6 * 32, 160);
     return bot.assertOutcome('win', 6);
+  });
+
+  harness.register('free_trial', 'floorSlideFail', async (bot) => {
+    // Early short hop from 7.2t crosses x=9.2t midair to trigger slide, then falls into widened 3.4t gap
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.2 * 32, 120);
+    await bot.press(['right', 'jump'], 4);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:floor_slide', 4);
+  });
+
+  harness.register('free_trial', 'shyDoorSpikeFail', async (bot) => {
+    await bharosaClearGap1(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 160);
+    return bot.assertOutcome('die:shy_door_spike', 4);
   });
 
   // ── Level 8: fine_print ("READ THE FINE PRINT") ─────────────────────────────
