@@ -27,6 +27,7 @@ import {
 import { chaosDirector } from '../systems/chaosDirector.js';
 import { playstyleProfiler } from '../systems/playstyleProfiler.js';
 import { themeDirector } from '../systems/themeDirector.js';
+import { voiceDirector } from '../systems/voiceDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
 import { TimerRegistry } from '../utils/timers.js';
 
@@ -55,6 +56,7 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   signal_gaya: 21,
   rang_badalta_duniya: 22,
   breaking_kalesh: 23,
+  aawaz_aa_gayi: 24,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -82,6 +84,7 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [21, 'signal_gaya'],
   [22, 'rang_badalta_duniya'],
   [23, 'breaking_kalesh'],
+  [24, 'aawaz_aa_gayi'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -191,6 +194,8 @@ export class LevelManager {
     this.playstyleProfiler.init({ loadSaveData, persistSaveData });
     this.chaosDirector = chaosDirector;
     this.themeDirector = themeDirector;
+    this.voiceDirector = voiceDirector;
+    this.voiceDirector.setAudio?.(this.audio);
     onSaveReset(() => {
       this.playstyleProfiler.syncFromStorage();
       this.playstyleProfiler.resetAttempt({
@@ -378,6 +383,7 @@ export class LevelManager {
 
     this.chaosDirector.disarm();
     this.themeDirector.reset();
+    this.voiceDirector.stop?.();
     this.playstyleProfiler.syncFromStorage();
     this.playstyleProfiler.resetAttempt({
       slug: this.level.slug,
@@ -544,6 +550,9 @@ export class LevelManager {
 
     this.renderer.update(dt);
     this.themeDirector?.update?.(dt);
+    if (this.state !== GAME_STATE.PAUSED) {
+      this.voiceDirector?.update?.(dt);
+    }
 
     this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 
@@ -684,6 +693,7 @@ export class LevelManager {
       timers: this.timers.getActive(),
       chaosDirector: this.chaosDirector,
       themeDirector: this.themeDirector,
+      voiceDirector: this.voiceDirector,
     });
   }
 
@@ -1330,6 +1340,8 @@ export class LevelManager {
       chaosDirector: this.chaosDirector,
       theme: this.themeDirector,
       themeDirector: this.themeDirector,
+      voice: this.voiceDirector,
+      voiceDirector: this.voiceDirector,
       get deaths() {
         return manager.deaths;
       },
@@ -1358,6 +1370,9 @@ export class LevelManager {
       sfx: (tag, opts) => manager.audio.sfx(tag, opts),
       meme: (tag, opts) => manager.audio.meme(tag, opts),
       theme: (tag, opts) => manager.audio.theme(tag, opts),
+      playVoice: (key, volume) => manager.audio.playVoice(key, volume),
+      stopVoice: () => manager.audio.stopVoice(),
+      preloadLevel25Voices: () => manager.audio.preloadLevel25Voices?.(),
       stopMeme: (key) => manager.audio.stopMeme(key),
       stopTheme: (key) => manager.audio.stopTheme(key),
       stopChannel: (ch, key) => manager.audio.stopChannel(ch, key),
@@ -1431,6 +1446,8 @@ export class LevelManager {
       chaosDirector: this.chaosDirector,
       theme: this.themeDirector,
       themeDirector: this.themeDirector,
+      voice: this.voiceDirector,
+      voiceDirector: this.voiceDirector,
       gfx: null,
       canvasCtx: null,
       get attempt() {

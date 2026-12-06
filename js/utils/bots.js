@@ -1,11 +1,12 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
-import { INTRO_VOICE_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
+import { INTRO_VOICE_PATHS, LVL25_VOICE_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
 import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { RoastDirector } from '../systems/roastDirector.js';
+import { VoiceDirector, voiceDirector } from '../systems/voiceDirector.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -2708,13 +2709,14 @@ export function registerDefaultBots(harness) {
     assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
     realAudio.stopLongMemeStings?.();
 
-    // 11. Verify BUILT_LEVEL_COUNT === 24, slots 20..23, & Era 3 brokentv transition
+    // 11. Verify BUILT_LEVEL_COUNT === 25, slots 20..24, & Era 3 brokentv transition
     const lvls = harness.levelManager.levels;
-    assert(lvls.length === 24, `Expected 24 built levels, got ${lvls.length}`);
+    assert(lvls.length === 25, `Expected 25 built levels, got ${lvls.length}`);
     assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
     assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
     assert(lvls[22]?.slug === 'rang_badalta_duniya' && lvls[22]?.code === 'LVL 23', `Expected LVL 23 rang_badalta_duniya at slot 22, got ${lvls[22]?.slug}`);
     assert(lvls[23]?.slug === 'breaking_kalesh' && lvls[23]?.code === 'LVL 24', `Expected LVL 24 breaking_kalesh at slot 23, got ${lvls[23]?.slug}`);
+    assert(lvls[24]?.slug === 'aawaz_aa_gayi' && lvls[24]?.code === 'LVL 25', `Expected LVL 25 aawaz_aa_gayi at slot 24, got ${lvls[24]?.slug}`);
 
     const td = new ThemeDirector();
     td.setEra(THEME_ERAS.MSPAINT);
@@ -2725,5 +2727,167 @@ export function registerDefaultBots(harness) {
     assert(!td.isTransitioning(), 'Expected Movie Transition #2 to finish at tick 45');
 
     return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── System Test: VoiceDirector & 11 LVL 25 edge-tts MP3s ──────────────────
+  harness.register('sandbox', 'voiceDirectorSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`voiceDirectorSystemTest failed: ${msg}`);
+    };
+    const realAudio = harness.levelManager.audio;
+    const lvl25Entries = Object.entries(LVL25_VOICE_PATHS);
+    assert(lvl25Entries.length === 11, `Expected 11 LVL 25 voice clips, got ${lvl25Entries.length}`);
+    for (const [vk, vUrl] of lvl25Entries) {
+      assert(!vUrl.startsWith('/'), `Voice path must be relative: ${vUrl}`);
+      assert(realAudio.hasSound(vk), `Missing AudioManager registration for ${vk}`);
+      assert(realAudio.getChannelForKey(vk) === 'voice', `Expected voice channel for ${vk}`);
+      const resp = await fetch(vUrl);
+      assert(resp.status === 200, `Expected HTTP 200 for ${vUrl}, got ${resp.status}`);
+    }
+
+    const playedVoices = [];
+    let stopCalls = 0;
+    const vd = new VoiceDirector({
+      audio: {
+        playVoice: (key) => {
+          playedVoices.push(key);
+        },
+        stopVoice: () => {
+          stopCalls += 1;
+        },
+      },
+    });
+
+    vd.speak('l25_start', 'Test subtitle 1', 120, 'calm');
+    let st = vd.getState();
+    assert(
+      st.active === true &&
+        st.key === 'l25_start' &&
+        st.subtitle === 'Test subtitle 1' &&
+        st.ticksLeft === 120 &&
+        st.mood === 'calm',
+      `Initial speak state mismatch: ${JSON.stringify(st)}`
+    );
+
+    for (let i = 0; i < 10; i++) vd.update(FIXED_DT);
+    st = vd.getState();
+    assert(st.ticksLeft === 110 && vd.phase > 0, `Expected deterministic decrement to 110, got ${JSON.stringify(st)}`);
+
+    // Immediate cut & replace on second speak()
+    vd.speak('l25_bait_nojump', 'Test subtitle 2', 20, 'urgent');
+    st = vd.getState();
+    assert(
+      st.active === true &&
+        st.key === 'l25_bait_nojump' &&
+        st.subtitle === 'Test subtitle 2' &&
+        st.ticksLeft === 20 &&
+        st.mood === 'urgent',
+      `Interrupt speak state mismatch: ${JSON.stringify(st)}`
+    );
+    assert(
+      playedVoices.length === 2 &&
+        playedVoices[0] === 'l25_start' &&
+        playedVoices[1] === 'l25_bait_nojump',
+      `Expected sequential playVoice calls, got ${JSON.stringify(playedVoices)}`
+    );
+
+    for (let i = 0; i < 20; i++) vd.update(FIXED_DT);
+    st = vd.getState();
+    assert(
+      st.active === false && st.ticksLeft === 0 && st.key === '' && st.subtitle === '',
+      `Expected expiry to clear state cleanly, got ${JSON.stringify(st)}`
+    );
+
+    vd.speak('l25_win', 'Sub 3', 90, 'salty');
+    vd.stop();
+    st = vd.getState();
+    assert(
+      stopCalls === 1 && !st.active && st.ticksLeft === 0 && st.subtitle === '',
+      `Expected stop() to clear state and call stopVoice, got ${JSON.stringify(st)}`
+    );
+
+    return { ok: true, slug: 'sandbox', botName: 'voiceDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── LVL 25 ("aawaz_aa_gayi") Bots ──────────────────────────────────────────
+  const aawazJumpBeat1 = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.9 * 32, 120);
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 8.2 * 32, 90);
+  };
+
+  const aawazJumpBeat2 = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 10.8 * 32, 90);
+    await bot.press(['right', 'jump'], 5);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 14.0 * 32, 90);
+  };
+
+  // 1. Clean Win Bot: ignores all 4 narrator lies, clears beats 1-4, enters real Exit -> WIN (l25_win fired)
+  harness.register('aawaz_aa_gayi', 'winBot', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    // Run flat underneath CEIL_SPIKES_3 (16.4..19.6t) without jumping
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.62 * 32, 160);
+    // Jump open PIT_REAL (20.6..22.6t)
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.0 * 32, 90);
+    // Walk straight into real Exit Door despite FAKE EXIT gaslight
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.5 * 32, 160);
+    const vState = voiceDirector.getState();
+    if (vState.key !== 'l25_win') {
+      throw new Error(`Expected voice key 'l25_win' on clear, got ${JSON.stringify(vState)}`);
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Pit Lie Fail: trusts "floor bilkul safe hai" and walks onto FAKE_FLOOR_1
+  harness.register('aawaz_aa_gayi', 'pitLieFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 180);
+    const vState = voiceDirector.getState();
+    if (vState.key !== 'l25_trap1_die') {
+      throw new Error(`Expected 'l25_trap1_die', got ${JSON.stringify(vState)}`);
+    }
+    return bot.assertOutcome('die:narrator_pit_lie', 4);
+  });
+
+  // 3. Beat 2 Spike Lie Fail: trusts "jump mat maarna" and runs into TRAP_2 pop-up spikes
+  harness.register('aawaz_aa_gayi', 'spikeLieFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+    const vState = voiceDirector.getState();
+    if (vState.key !== 'l25_trap2_die') {
+      throw new Error(`Expected 'l25_trap2_die', got ${JSON.stringify(vState)}`);
+    }
+    return bot.assertOutcome('die:narrator_spike_lie', 4);
+  });
+
+  // 4. Beat 3 Ceiling Lie Fail: trusts "jaldi jump maar!" under CEIL_SPIKES_3
+  harness.register('aawaz_aa_gayi', 'ceilingLieFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 17.2 * 32, 120);
+    await bot.press(['right', 'jump'], 12);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 60);
+    const vState = voiceDirector.getState();
+    if (vState.key !== 'l25_trap3_die') {
+      throw new Error(`Expected 'l25_trap3_die', got ${JSON.stringify(vState)}`);
+    }
+    return bot.assertOutcome('die:narrator_ceiling_lie', 4);
+  });
+
+  // 5. Beat 4 Door Bluff Fail: triggers l25_door_gaslight on FLOOR_END, turns left into PIT_REAL
+  harness.register('aawaz_aa_gayi', 'doorBluffFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.62 * 32, 160);
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.4 * 32, 90);
+    await bot.until(() => voiceDirector.getState().key === 'l25_door_gaslight', 15);
+    const gasState = voiceDirector.getState();
+    if (gasState.key !== 'l25_door_gaslight') {
+      throw new Error(`Expected 'l25_door_gaslight', got ${JSON.stringify(gasState)}`);
+    }
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+    return bot.assertOutcome('die:narrator_door_bluff', 4);
   });
 }

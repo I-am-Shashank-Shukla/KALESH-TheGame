@@ -17,6 +17,34 @@ export const INTRO_VOICE_PATHS = Object.freeze({
   vo_skip: 'assets/sounds/intro/vo_skip.mp3',
 });
 
+export const LVL25_VOICE_PATHS = Object.freeze({
+  l25_start: 'assets/sounds/lvl25/l25_start.mp3',
+  l25_bait_walk: 'assets/sounds/lvl25/l25_bait_walk.mp3',
+  l25_trap1_die: 'assets/sounds/lvl25/l25_trap1_die.mp3',
+  l25_trap1_dodge: 'assets/sounds/lvl25/l25_trap1_dodge.mp3',
+  l25_bait_nojump: 'assets/sounds/lvl25/l25_bait_nojump.mp3',
+  l25_trap2_die: 'assets/sounds/lvl25/l25_trap2_die.mp3',
+  l25_bait_reverse: 'assets/sounds/lvl25/l25_bait_reverse.mp3',
+  l25_trap3_die: 'assets/sounds/lvl25/l25_trap3_die.mp3',
+  l25_door_gaslight: 'assets/sounds/lvl25/l25_door_gaslight.mp3',
+  l25_idle: 'assets/sounds/lvl25/l25_idle.mp3',
+  l25_win: 'assets/sounds/lvl25/l25_win.mp3',
+});
+
+export const LVL25_VOICE_DURATION_ESTIMATES = Object.freeze({
+  l25_start: 2.28,
+  l25_bait_walk: 2.1,
+  l25_trap1_die: 2.13,
+  l25_trap1_dodge: 1.82,
+  l25_bait_nojump: 1.93,
+  l25_trap2_die: 1.92,
+  l25_bait_reverse: 2.1,
+  l25_trap3_die: 2.29,
+  l25_door_gaslight: 2.02,
+  l25_idle: 2.06,
+  l25_win: 2.29,
+});
+
 export const PACK3_SOUND_PATHS = Object.freeze({
   aadhaar_scan_beep: 'assets/sounds/aadhaar_scan_beep.mp3',
   title_slam_hit: 'assets/sounds/title_slam_hit.mp3',
@@ -95,6 +123,7 @@ const REGISTERED_KEY_SET = new Set([
   ...SOUND_KEYS,
   ...Object.keys(PACK3_SOUND_PATHS),
   ...Object.keys(INTRO_VOICE_PATHS),
+  ...Object.keys(LVL25_VOICE_PATHS),
 ]);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
@@ -168,6 +197,7 @@ const SOUND_CHANNEL_MAP = new Map([
 
   // voice: dedicated single-instance AI narrator clips (zero overlap)
   ...Object.keys(INTRO_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
+  ...Object.keys(LVL25_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -404,7 +434,12 @@ export class AudioManager {
     if (cached && typeof cached === 'object' && typeof cached.duration === 'number') {
       return cached.duration;
     }
-    return AUDIO_DURATION_ESTIMATES[resolved] ?? PACK3_DURATION_ESTIMATES[resolved] ?? 0.6;
+    return (
+      AUDIO_DURATION_ESTIMATES[resolved] ??
+      PACK3_DURATION_ESTIMATES[resolved] ??
+      LVL25_VOICE_DURATION_ESTIMATES[resolved] ??
+      0.6
+    );
   }
 
   isPlaying(channel, key = null) {
@@ -791,6 +826,15 @@ export class AudioManager {
     }
   }
 
+  preloadLevel25Voices() {
+    if (!this.ctx) return;
+    for (const key of Object.keys(LVL25_VOICE_PATHS)) {
+      if (this.cache.get(key) === undefined) {
+        this._probeAndDecode(key);
+      }
+    }
+  }
+
   _playOptionalFallbackSynth(key, channel, volume, playbackId, callbacks, estDuration) {
     const ctx = this.ctx;
     const t = ctx.currentTime;
@@ -947,7 +991,11 @@ export class AudioManager {
   _probeAndDecode(key) {
     if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
-    const url = INTRO_VOICE_PATHS[key] || PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
+    const url =
+      INTRO_VOICE_PATHS[key] ||
+      LVL25_VOICE_PATHS[key] ||
+      PACK3_SOUND_PATHS[key] ||
+      `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {

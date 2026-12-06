@@ -6,6 +6,7 @@ import { UIManager, tryForceLandscape } from './ui.js';
 import { isIntroSeen, markIntroSeen } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
+import { voiceDirector } from './systems/voiceDirector.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
 import level0Sandbox from './levels/level0_sandbox.js';
@@ -32,6 +33,7 @@ import { createStubLevel } from './levels/stubFactory.js';
 import levelSignalGaya from './levels/level_signal_gaya.js';
 import levelRangBadaltaDuniya from './levels/level_rang_badalta_duniya.js';
 import levelBreakingKalesh from './levels/level_breaking_kalesh.js';
+import levelAawazAaGayi from './levels/level_aawaz_aa_gayi.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -179,6 +181,7 @@ function bootstrap() {
       }
       audio.stopMeme();
       audio.stopTheme();
+      voiceDirector.stop();
       audio.stopVoice?.();
       ui.showTitleScreen({
         onStart: (targetIndex) => handlePlayStart(targetIndex),
@@ -222,6 +225,7 @@ function bootstrap() {
     levelSignalGaya,
     levelRangBadaltaDuniya,
     levelBreakingKalesh,
+    levelAawazAaGayi,
   ]);
   levelManager.load(0);
   syncPortraitGate();
