@@ -205,6 +205,14 @@ body {
   color: var(--vermilion);
 }
 
+.death-pill.death-glitching {
+  background: #111111 !important;
+  color: #FFE853 !important;
+  border-color: var(--vermilion) !important;
+  box-shadow: 2px 2px 0 var(--vermilion) !important;
+  transform: translateY(-1px) skewX(-6deg);
+}
+
 .bp-pill {
   background: var(--card-white);
   border: var(--border-ink);
@@ -855,6 +863,27 @@ a:focus-visible,
   font-size: clamp(9px, 1.25cqw, 11.5px);
   font-weight: 800;
   box-shadow: 3px 3px 0 var(--ink);
+}
+
+.easy-mode-bait {
+  position: absolute;
+  top: 52px;
+  left: 12px;
+  z-index: 38;
+  padding: 4px 10px;
+  min-height: 28px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.13s cubic-bezier(0.22, 1.4, 0.36, 1), background-color 0.1s ease;
+}
+
+.easy-mode-bait.is-dodged {
+  transform: translateX(120px);
+  background: var(--vermilion);
+  color: var(--card-white);
 }
 
 .stage-banner {
@@ -2400,6 +2429,15 @@ body.is-left-handed .touch-controls {
     grid-row: 2;
     justify-self: center;
     pointer-events: auto;
+  }
+
+  .easy-mode-bait {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top), var(--safe-top)) + 70px);
+    left: max(10px, env(safe-area-inset-left), var(--safe-left));
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 0.68rem;
   }
 
   #btn-home,

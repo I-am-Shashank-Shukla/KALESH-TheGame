@@ -107,6 +107,7 @@ export class UIManager {
     onPortraitLockChange = null,
     onReplayIntro = null,
     onSkipIntro = null,
+    onEasyModeTap = null,
   }) {
     this.audio = audio;
     this.input = input;
@@ -118,6 +119,9 @@ export class UIManager {
     this.onPortraitLockChange = onPortraitLockChange;
     this.onReplayIntro = onReplayIntro;
     this.onSkipIntro = onSkipIntro;
+    this.onEasyModeTap = onEasyModeTap;
+    this._realDeaths = 0;
+    this._deathGlitchLabel = null;
 
     this.stageRoot = document.getElementById('stage');
     this.stageArea = document.getElementById('stage-area');
@@ -164,6 +168,7 @@ export class UIManager {
     this.shameBadge = document.getElementById('shame-badge');
     this.deathSharePill = document.getElementById('death-share-pill');
     this.btnFakeSkip = document.getElementById('btn-fake-skip');
+    this.btnEasyModeBait = document.getElementById('btn-easy-mode-bait');
     this.rotateHintPill = document.getElementById('rotate-hint-pill');
     this.btnDismissRotateHint = document.getElementById('btn-dismiss-rotate-hint');
 
@@ -354,6 +359,22 @@ export class UIManager {
         this.btnFakeSkip.blur();
         if (typeof this.onFakeSkip === 'function') {
           this.onFakeSkip();
+        }
+      });
+    }
+
+    if (this.btnEasyModeBait) {
+      this.btnEasyModeBait.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      this.btnEasyModeBait.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.btnEasyModeBait.blur();
+        this.audio?.unlock?.();
+        if (typeof this.onEasyModeTap === 'function') {
+          this.onEasyModeTap();
         }
       });
     }
@@ -1214,10 +1235,27 @@ export class UIManager {
 
   setDeaths(count) {
     const deaths = Math.max(0, Number(count) || 0);
+    this._realDeaths = deaths;
     const padded = String(deaths).padStart(2, '0');
-    this.deathCountEl.textContent = padded;
+    this.deathCountEl.textContent = this._deathGlitchLabel ?? padded;
     this.deathPillEl.classList.toggle('death-hot', deaths >= 3);
     this._syncBpMonitor(deaths);
+  }
+
+  setDeathCounterGlitch(labelOrNull) {
+    this._deathGlitchLabel = labelOrNull ? String(labelOrNull) : null;
+    if (this.deathCountEl) {
+      this.deathCountEl.textContent =
+        this._deathGlitchLabel ?? String(this._realDeaths).padStart(2, '0');
+    }
+    this.deathPillEl?.classList?.toggle('death-glitching', Boolean(this._deathGlitchLabel));
+  }
+
+  setEasyModeBaitState({ visible = false, dodged = false, label = '✨ EASY MODE' } = {}) {
+    if (!this.btnEasyModeBait) return;
+    this.btnEasyModeBait.textContent = label;
+    this.btnEasyModeBait.classList.toggle('is-dodged', Boolean(dodged));
+    this.btnEasyModeBait.classList.toggle('hidden', !visible);
   }
 
   _syncBpMonitor(deaths) {
@@ -1673,6 +1711,8 @@ export class UIManager {
     this.hideClueHint();
     this.hideSkipButton();
     this.setDeathSharePillVisible(false);
+    this.setDeathCounterGlitch(null);
+    this.setEasyModeBaitState({ visible: false });
   }
 
   // =========================================================

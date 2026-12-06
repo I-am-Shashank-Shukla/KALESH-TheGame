@@ -7,6 +7,7 @@ import { isIntroSeen, markIntroSeen } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { voiceDirector } from './systems/voiceDirector.js';
+import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
 import level0Sandbox from './levels/level0_sandbox.js';
@@ -169,6 +170,7 @@ function bootstrap() {
     onPortraitLockChange: (locked) => syncPortraitGate(locked),
     onReplayIntro: () => startIntroCutscene(0),
     onSkipIntro: () => introCutscene.skip(),
+    onEasyModeTap: () => feverMetaTrolls.onEasyModeTap(),
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
@@ -190,6 +192,8 @@ function bootstrap() {
   });
 
   roastDirector.setDependencies({ ui });
+  feverMetaTrolls.setDependencies({ audio, ui, voiceDirector });
+  renderer.setMetaOverlay(feverMetaTrolls);
 
   const level21Stub = {
     ...createStubLevel({
@@ -313,6 +317,7 @@ function bootstrap() {
     renderer,
     introCutscene,
     roastDirector,
+    feverMetaTrolls,
     startIntro: (idx = 0) => startIntroCutscene(idx),
     playstyleProfiler: levelManager.playstyleProfiler,
     chaosDirector: levelManager.chaosDirector,
@@ -337,6 +342,7 @@ function bootstrap() {
       obsAttemptAgeSec = 0;
       obsClearedThisAttempt = false;
       roastDirector.resetLevel(slug);
+      feverMetaTrolls.onLevelLoad({ deaths: obsDeaths });
     }
 
     obsSimSeconds += dt;
@@ -345,15 +351,20 @@ function bootstrap() {
     const curDeaths = levelManager.deaths || 0;
 
     if (curAttempt < obsAttempt || curDeaths < obsDeaths) {
+      const fullReset = curDeaths < obsDeaths;
       obsAttempt = curAttempt;
       obsDeaths = curDeaths;
       obsAttemptAgeSec = 0;
       obsClearedThisAttempt = false;
       roastDirector.resetAttempt();
+      if (fullReset) {
+        feverMetaTrolls.onLevelLoad({ deaths: curDeaths });
+      }
     }
 
     const p = levelManager.player;
     if (state !== GAME_STATE.PAUSED) {
+      feverMetaTrolls.update(dt);
       const isMovingNow = Boolean(
         input.left ||
           input.right ||
@@ -374,6 +385,8 @@ function bootstrap() {
       const deathX = p ? (p.x + p.w * 0.5) / 32 : NaN;
       const exitObj = levelManager.level?.exit;
       const doorX = exitObj ? (exitObj.x + (exitObj.w || 44) * 0.5) / 32 : NaN;
+      const cutMidSentence = feverMetaTrolls.interruptMidSentenceVoice();
+      feverMetaTrolls.onDeath({ levelDeaths: curDeaths, deathX, doorX });
       const roast = roastDirector.onDeath({
         levelSlug: slug,
         deathX,
@@ -384,6 +397,8 @@ function bootstrap() {
       if (roast?.text && !roast.deadpanSilence) {
         if (roast.sfxKey) audio.play(roast.sfxKey);
         ui.showToast?.(roast.text, 2800);
+      } else if (cutMidSentence && !roast?.deadpanSilence && !roast?.voiceKey) {
+        audio.play('bonk');
       }
     }
 
@@ -402,6 +417,7 @@ function bootstrap() {
 
     if (state === GAME_STATE.LEVEL_CLEAR && !obsClearedThisAttempt) {
       obsClearedThisAttempt = true;
+      feverMetaTrolls.onLevelClear({ levelDeaths: curDeaths });
       const winRoast = roastDirector.onLevelClear({ levelSlug: slug, deathCount: curDeaths });
       if (winRoast?.text) {
         ui.showToast?.(winRoast.text, 2600);
@@ -532,12 +548,15 @@ function bootstrap() {
     }
 
     if (ui.isTitleScreenVisible() || ui.isDrawerOpen?.()) {
+      feverMetaTrolls.onMenuVisibilityChange(true);
       accumulator = 0;
       input.consumeStepEdges();
       levelManager.render();
       requestAnimationFrame(frame);
       return;
     }
+
+    feverMetaTrolls.onMenuVisibilityChange(false);
 
     while (accumulator >= FIXED_DT) {
       levelManager.update(FIXED_DT);

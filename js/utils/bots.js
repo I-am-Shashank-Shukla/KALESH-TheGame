@@ -7,6 +7,7 @@ import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { RoastDirector } from '../systems/roastDirector.js';
 import { VoiceDirector, voiceDirector } from '../systems/voiceDirector.js';
+import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -2904,6 +2905,129 @@ export function registerDefaultBots(harness) {
     );
 
     return { ok: true, slug: 'sandbox', botName: 'voiceDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── System Test: FeverMetaTrolls (5 Achievements, Lying HUD, Easy Mode Bait) ─
+  harness.register('sandbox', 'feverMetaTrollsSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`feverMetaTrollsSystemTest failed: ${msg}`);
+    };
+
+    const playedSounds = [];
+    let stopVoiceCalls = 0;
+    const toasts = [];
+    let currentGlitch = null;
+    let baitState = { visible: false, dodged: false, label: '' };
+
+    const mockVd = new VoiceDirector({
+      audio: {
+        playVoice: () => {},
+        stopVoice: () => {
+          stopVoiceCalls += 1;
+        },
+      },
+    });
+    const meta = new FeverMetaTrolls({
+      audio: {
+        play: (k) => playedSounds.push(k),
+        stopVoice: () => {
+          stopVoiceCalls += 1;
+        },
+      },
+      ui: {
+        setDeathCounterGlitch: (lbl) => {
+          currentGlitch = lbl;
+        },
+        setEasyModeBaitState: (st) => {
+          baitState = { ...st };
+        },
+        showToast: (msg) => {
+          toasts.push(msg);
+        },
+      },
+      voiceDirector: mockVd,
+    });
+
+    // 1. Death #1 -> 'gravity_works' (180 ticks) + yaad_aya
+    meta.onDeath({ levelDeaths: 1, deathX: 5.0, doorX: 28.0 });
+    let st = meta.getState();
+    assert(
+      st.activeAchievement?.id === 'gravity_works' &&
+        st.activeAchievement.ticksLeft === 180 &&
+        playedSounds.includes('yaad_aya'),
+      `Expected gravity_works on death #1, got ${JSON.stringify(st)}`
+    );
+
+    // Verify deterministic expiry after 180 ticks
+    for (let i = 0; i < 180; i++) meta.update(FIXED_DT);
+    assert(meta.getState().activeAchievement === null, 'Expected achievement to expire after 180 ticks');
+
+    // 2. Deaths #2 & #3 within <12s -> 'respawn_speedrunner'
+    meta.onDeath({ levelDeaths: 2, deathX: 6.0, doorX: 28.0 });
+    for (let i = 0; i < 60; i++) meta.update(FIXED_DT);
+    meta.onDeath({ levelDeaths: 3, deathX: 7.0, doorX: 28.0 });
+    assert(
+      meta.getState().activeAchievement?.id === 'respawn_speedrunner',
+      `Expected respawn_speedrunner on rapid 3rd death, got ${JSON.stringify(meta.getState())}`
+    );
+
+    // 3. Death #4 -> Lying Death Counter glitch for exactly 45 ticks
+    meta.onDeath({ levelDeaths: 4, deathX: 8.0, doorX: 28.0 });
+    st = meta.getState();
+    assert(
+      st.glitchTicksLeft === 45 && Boolean(currentGlitch),
+      `Expected 45-tick HUD glitch on death #4, got ${JSON.stringify(st)} glitch=${currentGlitch}`
+    );
+    for (let i = 0; i < 44; i++) meta.update(FIXED_DT);
+    assert(currentGlitch !== null && meta.getState().glitchTicksLeft === 1, 'Expected glitch active through tick 44');
+    meta.update(FIXED_DT); // Tick 45!
+    assert(currentGlitch === null && meta.getState().glitchTicksLeft === 0, 'Expected HUD counter restored cleanly at tick 45');
+
+    // 4. Death #5 + Near Exit -> 'rent_free_failure' & 'professional_choker' queued once per session
+    meta.onDeath({ levelDeaths: 5, deathX: 27.2, doorX: 28.0 });
+    st = meta.getState();
+    assert(
+      st.unlockedIds.includes('rent_free_failure') && st.unlockedIds.includes('professional_choker'),
+      `Expected rent_free_failure & professional_choker unlocked on death #5 near exit, got ${JSON.stringify(st.unlockedIds)}`
+    );
+
+    // 5. Death #6 -> [ ✨ EASY MODE ] visible -> Tap 1 dodges (+120px) -> Tap 2 dismisses with toast
+    meta.onDeath({ levelDeaths: 6, deathX: 10.0, doorX: 28.0 });
+    assert(
+      baitState.visible === true && baitState.dodged === false && baitState.label === '✨ EASY MODE',
+      `Expected Easy Mode bait on death #6, got ${JSON.stringify(baitState)}`
+    );
+    const tap1 = meta.onEasyModeTap();
+    assert(
+      tap1 === 'dodged' && baitState.visible === true && baitState.dodged === true && baitState.label === 'PAKAD KE DIKHA' && playedSounds.includes('cartoon_tiptoe'),
+      `Expected Tap 1 dodge, got ${tap1} ${JSON.stringify(baitState)}`
+    );
+    const tap2 = meta.onEasyModeTap();
+    assert(
+      tap2 === 'dismissed' &&
+        baitState.visible === false &&
+        meta.getState().easyModeDismissedThisLevel === true &&
+        playedSounds.includes('goofy_clown_horn') &&
+        toasts.includes('Easy mode? Yeh game nahi, zindagi hai.'),
+      `Expected Tap 2 dismiss + toast, got ${tap2} ${JSON.stringify(baitState)}`
+    );
+
+    // 6. Level Clear after 5+ deaths -> 'accidental_victory' once per session
+    meta.onLevelClear({ levelDeaths: 6 });
+    assert(
+      meta.getState().unlockedIds.includes('accidental_victory'),
+      `Expected accidental_victory unlock, got ${JSON.stringify(meta.getState().unlockedIds)}`
+    );
+    const unlockedCountBefore = meta.getState().unlockedIds.length;
+    meta.onDeath({ levelDeaths: 1, deathX: 27.5, doorX: 28.0 });
+    assert(meta.getState().unlockedIds.length === unlockedCountBefore, 'Expected achievements to stay unlocked once per session');
+
+    // 7. Instant mid-sentence narrator interruption cuts non-death script voice immediately
+    mockVd.speak('np2_01', 'Itna confidence kis EMI pe?', 120, 'roommate');
+    const wasCut = meta.interruptMidSentenceVoice();
+    assert(wasCut === true && stopVoiceCalls >= 2 && !mockVd.getState().active, 'Expected mid-sentence voice cut with 0ms lag');
+
+    return { ok: true, slug: 'sandbox', botName: 'feverMetaTrollsSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // ── LVL 25 ("aawaz_aa_gayi") Bots ──────────────────────────────────────────

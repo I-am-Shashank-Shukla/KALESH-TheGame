@@ -27,6 +27,7 @@ export class Renderer {
     this.grayscaleFactor = 0;
     this.targetGrayscale = 0;
     this.skipPromptText = '';
+    this.feverMetaTrolls = null;
 
     this.syncSize();
     window.addEventListener('resize', () => this.syncSize());
@@ -75,6 +76,10 @@ export class Renderer {
       this.targetGrayscale = 0;
       this.skipPromptText = '';
     }
+  }
+
+  setMetaOverlay(metaEngine) {
+    this.feverMetaTrolls = metaEngine || null;
   }
 
   setSkipPrompt(text = '') {
@@ -308,6 +313,18 @@ export class Renderer {
     // Chapter 2 VoiceDirector CRT Narrator broadcast pill & waveform
     if (voiceDirector?.active) {
       voiceDirector.draw(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    }
+
+    // Chapter 2 FeverMetaTrolls Fake Sarcastic Achievement banner (screen-space)
+    if (this.feverMetaTrolls?.draw) {
+      const mobileOverlay =
+        typeof window !== 'undefined' &&
+        Boolean(
+          window.matchMedia?.(
+            '(max-height: 500px) and (orientation: landscape), (pointer: coarse) and (max-width: 960px)'
+          )?.matches
+        );
+      this.feverMetaTrolls.draw(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT, { mobileOverlay });
     }
 
     // Sarcastic skip hint rendered crisply in screen space
