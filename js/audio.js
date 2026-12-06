@@ -33,32 +33,32 @@ export const LVL25_VOICE_PATHS = Object.freeze({
 });
 
 export const LVL25_VOICE_DURATION_ESTIMATES = Object.freeze({
-  l25_start: 2.28,
-  l25_bait_walk: 2.1,
-  l25_trap1_die: 2.13,
-  l25_trap1_dodge: 1.82,
-  l25_bait_nojump: 1.93,
-  l25_trap2_die: 1.92,
-  l25_bait_reverse: 2.1,
-  l25_trap3_die: 2.29,
-  l25_door_gaslight: 2.02,
-  l25_idle: 2.06,
-  l25_win: 2.29,
+  l25_start: 1.97,
+  l25_bait_walk: 1.84,
+  l25_trap1_die: 1.99,
+  l25_trap1_dodge: 1.61,
+  l25_bait_nojump: 1.77,
+  l25_trap2_die: 1.84,
+  l25_bait_reverse: 1.94,
+  l25_trap3_die: 2.1,
+  l25_door_gaslight: 1.95,
+  l25_idle: 1.85,
+  l25_win: 2.3,
 });
 
 export const NARRATOR_PACK2_PATHS = NARRATOR_PACK_02_PATHS;
 
 export const NARRATOR_PACK2_DURATION_ESTIMATES = Object.freeze({
-  np2_01: 2.0, np2_02: 1.6, np2_03: 1.99, np2_04: 1.78, np2_05: 1.16,
-  np2_06: 1.57, np2_07: 1.86, np2_08: 1.56, np2_09: 1.54, np2_10: 1.56,
-  np2_11: 1.65, np2_12: 1.6, np2_13: 1.37, np2_14: 2.18, np2_15: 1.46,
-  np2_16: 1.88, np2_17: 1.92, np2_18: 1.93, np2_19: 1.23, np2_20: 1.32,
-  np2_21: 1.47, np2_22: 1.38, np2_23: 1.45, np2_24: 1.7, np2_25: 1.47,
-  np2_26: 1.55, np2_27: 1.69, np2_28: 1.65, np2_29: 1.62, np2_30: 1.52,
-  np2_31: 1.88, np2_32: 1.73, np2_33: 1.6, np2_34: 1.46, np2_35: 1.84,
-  np2_36: 1.43, np2_37: 1.82, np2_38: 1.72, np2_39: 1.82, np2_40: 1.55,
-  np2_41: 1.37, np2_42: 1.32, np2_43: 1.75, np2_44: 1.77, np2_45: 1.56,
-  np2_46: 1.7, np2_47: 1.39, np2_48: 1.9, np2_49: 1.7, np2_50: 1.96,
+  np2_01: 1.68, np2_02: 1.37, np2_03: 1.67, np2_04: 1.52, np2_05: 0.98,
+  np2_06: 1.42, np2_07: 1.65, np2_08: 1.38, np2_09: 1.39, np2_10: 1.42,
+  np2_11: 1.49, np2_12: 1.44, np2_13: 1.24, np2_14: 1.95, np2_15: 1.32,
+  np2_16: 1.84, np2_17: 1.88, np2_18: 1.91, np2_19: 1.21, np2_20: 1.3,
+  np2_21: 1.44, np2_22: 1.36, np2_23: 1.45, np2_24: 1.66, np2_25: 1.44,
+  np2_26: 1.38, np2_27: 1.53, np2_28: 1.5, np2_29: 1.44, np2_30: 1.35,
+  np2_31: 1.62, np2_32: 1.47, np2_33: 1.36, np2_34: 1.23, np2_35: 1.56,
+  np2_36: 1.26, np2_37: 1.56, np2_38: 1.49, np2_39: 1.57, np2_40: 1.35,
+  np2_41: 1.25, np2_42: 1.11, np2_43: 1.57, np2_44: 1.5, np2_45: 1.42,
+  np2_46: 1.44, np2_47: 1.25, np2_48: 1.63, np2_49: 1.56, np2_50: 1.65,
 });
 
 export const PACK3_SOUND_PATHS = Object.freeze({
