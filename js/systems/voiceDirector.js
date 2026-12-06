@@ -31,6 +31,38 @@ const MOOD_STYLES = Object.freeze({
     energy: 0.85,
     speed: 1.15,
   }),
+  roommate: Object.freeze({
+    accent: '#22FF66',
+    accentSoft: '#A7F3D0',
+    badgeBg: '#0F291A',
+    panelTint: 'rgba(14, 17, 22, 0.94)',
+    energy: 0.68,
+    speed: 0.92,
+  }),
+  petty: Object.freeze({
+    accent: '#FF4D5A',
+    accentSoft: '#FCA5A5',
+    badgeBg: '#450A14',
+    panelTint: 'rgba(20, 12, 15, 0.95)',
+    energy: 0.92,
+    speed: 1.32,
+  }),
+  ai_expert: Object.freeze({
+    accent: '#FACC15',
+    accentSoft: '#FDE68A',
+    badgeBg: '#2F2706',
+    panelTint: 'rgba(18, 16, 12, 0.95)',
+    energy: 0.88,
+    speed: 1.45,
+  }),
+  hater: Object.freeze({
+    accent: '#FB7185',
+    accentSoft: '#FDBA74',
+    badgeBg: '#3D1014',
+    panelTint: 'rgba(20, 13, 14, 0.95)',
+    energy: 0.86,
+    speed: 1.12,
+  }),
 });
 
 const BAR_COUNT = 7;

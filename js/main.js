@@ -77,7 +77,7 @@ function bootstrap() {
   const searchParams = new URLSearchParams(window.location.search);
   const isAutomatedMode = () => botBusy || searchParams.has('bot') || searchParams.has('level');
 
-  const roastDirector = new RoastDirector();
+  const roastDirector = new RoastDirector({ audio, voiceDirector });
   const introCutscene = new IntroCutscene({ audio });
 
   let ui = null;
@@ -188,6 +188,8 @@ function bootstrap() {
       });
     },
   });
+
+  roastDirector.setDependencies({ ui });
 
   const level21Stub = {
     ...createStubLevel({
@@ -324,6 +326,7 @@ function bootstrap() {
   let obsDeaths = levelManager.deaths || 0;
   let obsAttemptAgeSec = 0;
   let obsSimSeconds = 0;
+  let obsClearedThisAttempt = false;
 
   function stepRoastObserver(dt) {
     const slug = levelManager.level?.slug || null;
@@ -332,6 +335,7 @@ function bootstrap() {
       obsAttempt = levelManager.attempt || 1;
       obsDeaths = levelManager.deaths || 0;
       obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
       roastDirector.resetLevel(slug);
     }
 
@@ -344,12 +348,29 @@ function bootstrap() {
       obsAttempt = curAttempt;
       obsDeaths = curDeaths;
       obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
       roastDirector.resetAttempt();
+    }
+
+    const p = levelManager.player;
+    if (state !== GAME_STATE.PAUSED) {
+      const isMovingNow = Boolean(
+        input.left ||
+          input.right ||
+          input.jumpHeld ||
+          (p && (Math.abs(p.vx) > 8 || Math.abs(p.vy) > 8))
+      );
+      roastDirector.update(dt, {
+        isPlaying: state === GAME_STATE.PLAYING,
+        isGrounded: Boolean(p?.grounded),
+        isMoving: isMovingNow,
+        jumpJustPressed: state === GAME_STATE.PLAYING && Boolean(input.jumpJustPressed),
+        heroX: p ? p.x : 0,
+      });
     }
 
     if (curDeaths > obsDeaths) {
       obsDeaths = curDeaths;
-      const p = levelManager.player;
       const deathX = p ? (p.x + p.w * 0.5) / 32 : NaN;
       const exitObj = levelManager.level?.exit;
       const doorX = exitObj ? (exitObj.x + (exitObj.w || 44) * 0.5) / 32 : NaN;
@@ -360,7 +381,7 @@ function bootstrap() {
         attemptAgeSec: obsAttemptAgeSec,
         deathCount: curDeaths,
       });
-      if (roast?.text) {
+      if (roast?.text && !roast.deadpanSilence) {
         if (roast.sfxKey) audio.play(roast.sfxKey);
         ui.showToast?.(roast.text, 2800);
       }
@@ -369,6 +390,7 @@ function bootstrap() {
     if (curAttempt > obsAttempt && state === GAME_STATE.PLAYING) {
       obsAttempt = curAttempt;
       obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
       const pulse = roastDirector.onRespawn({
         deathCount: curDeaths,
         simSeconds: obsSimSeconds,
@@ -378,9 +400,16 @@ function bootstrap() {
       }
     }
 
+    if (state === GAME_STATE.LEVEL_CLEAR && !obsClearedThisAttempt) {
+      obsClearedThisAttempt = true;
+      const winRoast = roastDirector.onLevelClear({ levelSlug: slug, deathCount: curDeaths });
+      if (winRoast?.text) {
+        ui.showToast?.(winRoast.text, 2600);
+      }
+    }
+
     if (state === GAME_STATE.PLAYING) {
       obsAttemptAgeSec += dt;
-      const p = levelManager.player;
       const isMoving = Boolean(
         input.left ||
           input.right ||

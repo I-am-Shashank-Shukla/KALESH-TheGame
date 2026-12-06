@@ -1,4 +1,5 @@
 import { AUDIO_DURATION_ESTIMATES, SOUND_KEYS } from './config.js';
+import { NARRATOR_PACK_02_PATHS } from './data/narratorPack02.js';
 
 export const AUDIO_CHANNELS = Object.freeze({
   SFX: 'sfx',
@@ -43,6 +44,21 @@ export const LVL25_VOICE_DURATION_ESTIMATES = Object.freeze({
   l25_door_gaslight: 2.02,
   l25_idle: 2.06,
   l25_win: 2.29,
+});
+
+export const NARRATOR_PACK2_PATHS = NARRATOR_PACK_02_PATHS;
+
+export const NARRATOR_PACK2_DURATION_ESTIMATES = Object.freeze({
+  np2_01: 2.0, np2_02: 1.6, np2_03: 1.99, np2_04: 1.78, np2_05: 1.16,
+  np2_06: 1.57, np2_07: 1.86, np2_08: 1.56, np2_09: 1.54, np2_10: 1.56,
+  np2_11: 1.65, np2_12: 1.6, np2_13: 1.37, np2_14: 2.18, np2_15: 1.46,
+  np2_16: 1.88, np2_17: 1.92, np2_18: 1.93, np2_19: 1.23, np2_20: 1.32,
+  np2_21: 1.47, np2_22: 1.38, np2_23: 1.45, np2_24: 1.7, np2_25: 1.47,
+  np2_26: 1.55, np2_27: 1.69, np2_28: 1.65, np2_29: 1.62, np2_30: 1.52,
+  np2_31: 1.88, np2_32: 1.73, np2_33: 1.6, np2_34: 1.46, np2_35: 1.84,
+  np2_36: 1.43, np2_37: 1.82, np2_38: 1.72, np2_39: 1.82, np2_40: 1.55,
+  np2_41: 1.37, np2_42: 1.32, np2_43: 1.75, np2_44: 1.77, np2_45: 1.56,
+  np2_46: 1.7, np2_47: 1.39, np2_48: 1.9, np2_49: 1.7, np2_50: 1.96,
 });
 
 export const PACK3_SOUND_PATHS = Object.freeze({
@@ -124,6 +140,7 @@ const REGISTERED_KEY_SET = new Set([
   ...Object.keys(PACK3_SOUND_PATHS),
   ...Object.keys(INTRO_VOICE_PATHS),
   ...Object.keys(LVL25_VOICE_PATHS),
+  ...Object.keys(NARRATOR_PACK2_PATHS),
 ]);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
@@ -198,6 +215,7 @@ const SOUND_CHANNEL_MAP = new Map([
   // voice: dedicated single-instance AI narrator clips (zero overlap)
   ...Object.keys(INTRO_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
   ...Object.keys(LVL25_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
+  ...Object.keys(NARRATOR_PACK2_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -438,6 +456,7 @@ export class AudioManager {
       AUDIO_DURATION_ESTIMATES[resolved] ??
       PACK3_DURATION_ESTIMATES[resolved] ??
       LVL25_VOICE_DURATION_ESTIMATES[resolved] ??
+      NARRATOR_PACK2_DURATION_ESTIMATES[resolved] ??
       0.6
     );
   }
@@ -666,7 +685,11 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.VOICE);
   }
 
-  play(rawKey, options = {}) {
+  play(rawKey, optionsOrVolume = {}) {
+    const options =
+      typeof optionsOrVolume === 'number'
+        ? { volume: optionsOrVolume }
+        : optionsOrVolume || {};
     const key = this.resolveSoundKey(rawKey);
     const isRegistered = REGISTERED_KEY_SET.has(key);
     const isSynthOnly = SYNTH_ONLY_KEYS.has(key);
@@ -994,6 +1017,7 @@ export class AudioManager {
     const url =
       INTRO_VOICE_PATHS[key] ||
       LVL25_VOICE_PATHS[key] ||
+      NARRATOR_PACK2_PATHS[key] ||
       PACK3_SOUND_PATHS[key] ||
       `assets/sounds/${key}.mp3`;
 

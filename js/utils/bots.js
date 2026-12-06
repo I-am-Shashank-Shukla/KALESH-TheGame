@@ -1,5 +1,5 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
-import { INTRO_VOICE_PATHS, LVL25_VOICE_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
+import { INTRO_VOICE_PATHS, LVL25_VOICE_PATHS, NARRATOR_PACK2_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
@@ -2623,13 +2623,17 @@ export function registerDefaultBots(harness) {
       `Expected sarcastic_claps instant death, got ${JSON.stringify(fastRes)}`
     );
 
-    // 4. 3x same-spot victim within 1.2 tiles -> meri_jung_sad
+    // 4. 3x same-spot victim within 1.2 tiles -> standard Pack 02 on #1/#2, meri_jung_sad + repeated/ai voice on #3
     rd.resetLevel('trap_test');
     const r1 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.1, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 14 });
     const r2 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.6, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 14 });
     const r3 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.3, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 3, localHour: 14 });
     assert(
-      !r1 && !r2 && r3?.code === 'repeat_spot' && r3?.sfxKey === 'meri_jung_sad',
+      r1?.code === 'narrator_pack2' && r2?.code === 'narrator_pack2',
+      `Expected standard Pack 02 roasts before 3rd hit, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`
+    );
+    assert(
+      r3?.code === 'repeat_spot' && r3?.sfxKey === 'meri_jung_sad',
       `Expected repeat spot meri_jung_sad on 3rd hit, got ${JSON.stringify(r3)}`
     );
 
@@ -2712,6 +2716,112 @@ export function registerDefaultBots(harness) {
     assert(td.getPalette().bg === '#111318' && td.getPalette().ink === '#22FF66' && td.getPalette().innerShade === '#0B3D1A', 'Broken TV palette mismatch');
     for (let i = 0; i < 45; i++) td.update(FIXED_DT);
     assert(!td.isTransitioning(), 'Expected Movie Transition #2 to finish at tick 45');
+
+    // 12. Verify all 50 Narrator Pack 02 MP3 files return HTTP 200 & register cleanly on 'voice'
+    const np2Entries = Object.entries(NARRATOR_PACK2_PATHS);
+    assert(np2Entries.length === 50, `Expected 50 Pack 02 MP3 entries, got ${np2Entries.length}`);
+    for (const [k, url] of np2Entries) {
+      assert(!url.startsWith('/'), `Pack 02 path must be relative: ${url}`);
+      assert(realAudio.hasSound(k), `Missing Pack 02 registration for ${k}`);
+      assert(realAudio.getChannelForKey(k) === 'voice', `Expected voice channel for ${k}`);
+      const resp = await fetch(url);
+      assert(resp.status === 200, `Expected HTTP 200 for ${url}, got ${resp.status}`);
+    }
+
+    // 13. Deterministic Pack 02 category rotation, 360-tick ambient cooldown, 300ms silence bonk, & LVL 25 guard
+    const isoPlayLog = [];
+    const isoToastLog = [];
+    const isoStopLog = [];
+    const isoVd = new VoiceDirector({
+      audio: {
+        playVoice: (k) => isoPlayLog.push({ type: 'voice', key: k }),
+        stopVoice: () => isoStopLog.push('stopVoice'),
+      },
+    });
+    const isoRd = new RoastDirector({
+      audio: {
+        play: (k, v) => isoPlayLog.push({ type: 'sfx', key: k, vol: v }),
+      },
+      voiceDirector: isoVd,
+      ui: {
+        showToast: (txt) => isoToastLog.push(txt),
+      },
+    });
+
+    // 13a. near_miss rotation (np2_26 -> np2_27 -> np2_28, never repeating back-to-back)
+    const nm1 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.0, doorX: 28.0, attemptAgeSec: 3.0 });
+    const nm2 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.1, doorX: 28.0, attemptAgeSec: 3.0 });
+    const nm3 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.2, doorX: 28.0, attemptAgeSec: 3.0 });
+    assert(
+      nm1?.voiceKey === 'np2_26' && nm2?.voiceKey === 'np2_27' && nm3?.voiceKey === 'np2_28',
+      `Expected sequential near_miss np2_26..28, got ${nm1?.voiceKey}, ${nm2?.voiceKey}, ${nm3?.voiceKey}`
+    );
+
+    // 13b. repeated_death <-> ai_profiling alternation on 3x repeat spot
+    isoRd.resetSession();
+    isoRd.resetLevel('rep_test');
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 1
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.2, doorX: 28.0, attemptAgeSec: 3.0 }); // 2
+    const repA = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 3
+    const repB = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 4
+    assert(
+      repA?.voiceKey === 'np2_31' && repB?.voiceKey === 'np2_16',
+      `Expected repeat alternation np2_31 -> np2_16, got ${repA?.voiceKey} -> ${repB?.voiceKey}`
+    );
+
+    // 13c. 6th death -> 18-tick (300ms) Deadpan Silence + quiet bonk (0.45) + "..."
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 18.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 5
+    isoPlayLog.length = 0;
+    isoToastLog.length = 0;
+    const silenceDeath = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 22.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 6th!
+    assert(
+      silenceDeath?.deadpanSilence === true && silenceDeath?.silenceTicks === 18 && !isoVd.getState().active,
+      `Expected 18-tick deadpan silence on 6th death, got ${JSON.stringify(silenceDeath)}`
+    );
+    for (let t = 0; t < 17; t++) {
+      isoRd.update(FIXED_DT, { isPlaying: true, heroX: 100 });
+    }
+    assert(
+      isoPlayLog.length === 0 && isoToastLog.length === 0,
+      `Expected pure silence for first 17 ticks, got logs=${JSON.stringify(isoPlayLog)}`
+    );
+    const bonkEvt = isoRd.update(FIXED_DT, { isPlaying: true, heroX: 100 }); // Tick 18!
+    assert(
+      bonkEvt?.code === 'deadpan_bonk' &&
+        isoPlayLog.some((e) => e.type === 'sfx' && e.key === 'bonk' && Math.abs(e.vol - 0.45) < 0.01) &&
+        isoToastLog.includes('...'),
+      `Expected quiet bonk (0.45) + "..." toast on 18th tick, got evt=${JSON.stringify(bonkEvt)} log=${JSON.stringify(isoPlayLog)}`
+    );
+
+    // 13d. Jumping spam (>= 4 rapid jumps within 3.0s) + 360-tick ambient cooldown
+    for (let j = 0; j < 4; j++) {
+      isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+    }
+    assert(isoVd.getState().key === 'np2_06', `Expected jumping Pack 02 np2_06, got ${JSON.stringify(isoVd.getState())}`);
+    // Cooldown should block immediate second ambient jump line even after 4 more jumps
+    for (let j = 0; j < 4; j++) {
+      isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+    }
+    assert(isoVd.getState().key === 'np2_06', 'Expected 360-tick ambient cooldown to block repeat jumping line');
+
+    // 13e. Victory roasts (hater np2_38..40 on 2nd clear or >=3 deaths)
+    const v1 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 1st clear -> skipped
+    const v2 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 2nd clear -> np2_38!
+    const v3 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 3 }); // >=3 deaths -> np2_39!
+    assert(
+      !v1 && v2?.voiceKey === 'np2_38' && v2?.voiceMood === 'hater' && v3?.voiceKey === 'np2_39',
+      `Expected hater victory lines np2_38/np2_39, got v1=${JSON.stringify(v1)} v2=${JSON.stringify(v2)} v3=${JSON.stringify(v3)}`
+    );
+
+    // 13f. LVL 25 priority guard: scripted l25_* voice must NEVER be interrupted by Pack 02 or 6th death stop
+    isoRd.resetSession();
+    isoVd.speak('l25_bait_walk', 'Seedha chal... floor bilkul safe hai.', 140, 'calm');
+    const blockedDeath = isoRd.onDeath({ levelSlug: 'aawaz_aa_gayi', deathX: 5.0, doorX: 28.0, attemptAgeSec: 3.0 });
+    const blockedClear = isoRd.onLevelClear({ levelSlug: 'aawaz_aa_gayi', deathCount: 4 });
+    assert(
+      !blockedDeath && !blockedClear && isoVd.getState().key === 'l25_bait_walk',
+      `Expected LVL 25 scripted line to stay protected, got key=${isoVd.getState().key}`
+    );
 
     return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
