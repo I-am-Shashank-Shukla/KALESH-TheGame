@@ -34,6 +34,7 @@ import levelSignalGaya from './levels/level_signal_gaya.js';
 import levelRangBadaltaDuniya from './levels/level_rang_badalta_duniya.js';
 import levelBreakingKalesh from './levels/level_breaking_kalesh.js';
 import levelAawazAaGayi from './levels/level_aawaz_aa_gayi.js';
+import levelChaiBreak from './levels/level_chai_break.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -229,6 +230,7 @@ function bootstrap() {
     levelRangBadaltaDuniya,
     levelBreakingKalesh,
     levelAawazAaGayi,
+    levelChaiBreak,
   ]);
   levelManager.load(0);
   syncPortraitGate();

@@ -2650,14 +2650,15 @@ export function registerDefaultBots(harness) {
     assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
     realAudio.stopLongMemeStings?.();
 
-    // 11. Verify BUILT_LEVEL_COUNT === 25, slots 20..24, & Era 3 brokentv transition
+    // 11. Verify BUILT_LEVEL_COUNT === 26, slots 20..25, & Era 3 brokentv transition
     const lvls = harness.levelManager.levels;
-    assert(lvls.length === 25, `Expected 25 built levels, got ${lvls.length}`);
+    assert(lvls.length === 26, `Expected 26 built levels, got ${lvls.length}`);
     assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
     assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
     assert(lvls[22]?.slug === 'rang_badalta_duniya' && lvls[22]?.code === 'LVL 23', `Expected LVL 23 rang_badalta_duniya at slot 22, got ${lvls[22]?.slug}`);
     assert(lvls[23]?.slug === 'breaking_kalesh' && lvls[23]?.code === 'LVL 24', `Expected LVL 24 breaking_kalesh at slot 23, got ${lvls[23]?.slug}`);
     assert(lvls[24]?.slug === 'aawaz_aa_gayi' && lvls[24]?.code === 'LVL 25', `Expected LVL 25 aawaz_aa_gayi at slot 24, got ${lvls[24]?.slug}`);
+    assert(lvls[25]?.slug === 'chai_break' && lvls[25]?.code === 'LVL 26', `Expected LVL 26 chai_break at slot 25, got ${lvls[25]?.slug}`);
 
     const td = new ThemeDirector();
     td.setEra(THEME_ERAS.MSPAINT);
@@ -2951,5 +2952,57 @@ export function registerDefaultBots(harness) {
     }
     await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 160);
     return bot.assertOutcome('die:narrator_door_bluff', 4);
+  });
+
+  // ── LVL 26 ("chai_break") Bots ─────────────────────────────────────────────
+  const chaiCrossFerryCleanly = async (bot) => {
+    // Walk to trigger kettle at 5.2t, pause briefly until tea pour vanishes cleanly
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(2);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.kettlePhase === 'done', 140);
+    // Walk onto docked CHAI EXPRESS
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 120);
+    // Confirm CHAI BREAK pause triggers cleanly, wait calmly until ferry docks right
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'break', 100);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'docked_right', 180);
+  };
+
+  // 1. Clean Win Bot: waits out Garam Chai, rides Chai Express through break, hops over VIP Exit -> WIN
+  harness.register('chai_break', 'winBot', async (bot) => {
+    await chaiCrossFerryCleanly(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.8 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 160);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Garam Chai Fail: steps under pouring kettle at 6.4..7.6t right as tea pours
+  harness.register('chai_break', 'garamChaiFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(12);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.8 * 32 || s.state !== GAME_STATE.PLAYING, 60);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 90);
+    return bot.assertOutcome('die:garam_chai', 4);
+  });
+
+  // 3. Beat 2 Chai Panic Pit Fail: panics during CHAI BREAK and jumps off ferry into PIT_CHAI
+  harness.register('chai_break', 'chaiPanicPitFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(2);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.kettlePhase === 'done', 140);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 150);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'break', 120);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 15.4 * 32, 60);
+    await bot.wait(6);
+    await bot.press(['right', 'jump'], 5);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 90);
+    return bot.assertOutcome('die:chai_panic_pit', 4);
+  });
+
+  // 4. Beat 3 VIP Cardboard Fail: walks blindly into flashy fake VIP EXIT cutout
+  harness.register('chai_break', 'vipCardboardFail', async (bot) => {
+    await chaiCrossFerryCleanly(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 140);
+    return bot.assertOutcome('die:vip_cardboard', 4);
   });
 }
