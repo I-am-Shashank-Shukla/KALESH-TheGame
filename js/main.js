@@ -3,7 +3,7 @@ import { AudioManager } from './audio.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { UIManager, tryForceLandscape } from './ui.js';
-import { isIntroSeen, markIntroSeen } from './storage.js';
+import { markIntroSeen } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
@@ -101,11 +101,11 @@ function bootstrap() {
   };
 
   const startIntroCutscene = (targetIndex = 0) => {
-    if (syncPortraitGate()) return false;
     audio.unlock();
     audio.stopMeme?.();
     audio.stopTheme?.();
     ui.setDrawerOpen(false);
+    ui.hideClearBanner?.();
     ui.hideTitleScreen();
     levelManager.load(targetIndex ?? 0);
     roastDirector.resetLevel(levelManager.level?.slug);
@@ -121,41 +121,25 @@ function bootstrap() {
   };
 
   const handlePlayStart = (targetIndex = 0) => {
-    void tryForceLandscape();
-    if (syncPortraitGate()) return;
     audio.unlock();
     input.suppressSpaceJumpUntilRelease?.();
-    if (!isAutomatedMode() && !isIntroSeen()) {
-      startIntroCutscene(targetIndex ?? 0);
-      return;
-    }
     levelManager.load(targetIndex ?? 0);
     roastDirector.resetLevel(levelManager.level?.slug);
   };
 
-  const syncPortraitGate = (locked) => {
-    const nextLocked = typeof locked === 'boolean' ? locked : Boolean(ui?.syncPortraitLock?.());
-    if (nextLocked && !portraitPaused) {
-      input.clearAll();
-      accumulator = 0;
-    } else if (!nextLocked && portraitPaused) {
-      lastTime = performance.now();
-      accumulator = 0;
-    }
-    portraitPaused = nextLocked;
-    return portraitPaused;
+  const syncPortraitGate = () => {
+    portraitPaused = false;
+    return false;
   };
 
   ui = new UIManager({
     audio,
     input,
     onSelectLevel: (index) => {
-      if (syncPortraitGate()) return;
       levelManager.load(index);
       roastDirector.resetLevel(levelManager.level?.slug);
     },
     onRestart: () => {
-      if (syncPortraitGate()) return;
       const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
       levelManager.load(levelManager.activeIndex);
       if (wasPlaying) {
@@ -167,8 +151,9 @@ function bootstrap() {
       }
     },
     onFakeSkip: () => levelManager.triggerFakeSkipPrank(),
-    onPortraitLockChange: (locked) => syncPortraitGate(locked),
+    onPortraitLockChange: () => {},
     onReplayIntro: () => startIntroCutscene(0),
+    onWatchOriginStory: () => startIntroCutscene(Math.min(3, (levelManager.levels?.length || 1) - 1)),
     onSkipIntro: () => introCutscene.skip(),
     onEasyModeTap: () => feverMetaTrolls.onEasyModeTap(),
     onToggleMute: () => {

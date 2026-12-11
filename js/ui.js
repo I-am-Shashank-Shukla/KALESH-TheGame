@@ -56,43 +56,14 @@ const SEASON3_LOCKED_ROASTS = Object.freeze([
   'Season 3 ke liye abhi dimaag kam padega.',
 ]);
 
-const PORTRAIT_BAIT_ROASTS = Object.freeze([
-  'Teri marzi nahi chalegi, MERA game hai! Phone ghuma! 😤',
-  'Itna aalsi hai ki haath se phone bhi nahi ghumaya ja raha? 🫵😂',
-  'Bola na NAHI CHALEGA! Ab ghoorta reh iss screen ko. 🗿',
-  'Beta jitna click karna hai kar le, Landscape bina entry zero! 🔒',
-]);
-
 export function isMobilePortraitViewport() {
   const w = window.innerWidth || document.documentElement?.clientWidth || 1280;
   const h = window.innerHeight || document.documentElement?.clientHeight || 720;
-  return h > w && w <= 900;
+  return h >= w && w <= 900;
 }
 
 export async function tryForceLandscape() {
-  try {
-    const w = window.innerWidth || 1280;
-    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
-    if (!coarse && w >= 1024) return false;
-    const docEl = document.documentElement;
-    const withTimeout = (promise, ms = 220) =>
-      Promise.race([promise.catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
-    if (!document.fullscreenElement && typeof docEl?.requestFullscreen === 'function') {
-      await withTimeout(docEl.requestFullscreen());
-    } else if (!document.webkitFullscreenElement && typeof docEl?.webkitRequestFullscreen === 'function') {
-      try {
-        docEl.webkitRequestFullscreen();
-      } catch {
-        // Ignore Safari prefix errors
-      }
-    }
-    if (screen?.orientation && typeof screen.orientation.lock === 'function') {
-      await withTimeout(screen.orientation.lock('landscape'));
-    }
-    return (window.innerWidth || 0) > (window.innerHeight || 0);
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export class UIManager {
@@ -106,6 +77,7 @@ export class UIManager {
     onFakeSkip = null,
     onPortraitLockChange = null,
     onReplayIntro = null,
+    onWatchOriginStory = null,
     onSkipIntro = null,
     onEasyModeTap = null,
   }) {
@@ -118,6 +90,7 @@ export class UIManager {
     this.onFakeSkip = onFakeSkip;
     this.onPortraitLockChange = onPortraitLockChange;
     this.onReplayIntro = onReplayIntro;
+    this.onWatchOriginStory = onWatchOriginStory;
     this.onSkipIntro = onSkipIntro;
     this.onEasyModeTap = onEasyModeTap;
     this._realDeaths = 0;
@@ -128,11 +101,16 @@ export class UIManager {
     this.stageWrapper = document.getElementById('stage-wrapper');
     this.touchControlsEl = document.getElementById('touch-controls');
     this.topHud = document.getElementById('top-hud');
+    this.hudRightEl = this.topHud?.querySelector('.hud-right') || null;
     this.btnHome = document.getElementById('btn-home');
     this.brandHomeBtn = document.getElementById('hud-brand-home');
     this.levelCodeEl = document.getElementById('hud-level-code');
     this.narratorBoxEl = document.getElementById('hud-narrator-box');
+    this.narratorTagEl = this.narratorBoxEl?.querySelector('.narrator-tag') || null;
     this.narratorTextEl = document.getElementById('hud-narrator-text');
+    this.btnHudMute = document.getElementById('btn-hud-mute');
+    this._baseNarratorLine = this.narratorTextEl?.textContent || '';
+    this._tickerRevertTimer = null;
     this.deathPillEl = document.getElementById('hud-death-pill');
     this.deathCountEl = document.getElementById('hud-death-count');
     this.bpPillEl = document.getElementById('hud-bp-pill');
@@ -180,6 +158,7 @@ export class UIManager {
     this.btnBannerShare = document.getElementById('btn-banner-share');
     this.btnBannerReceipt = document.getElementById('btn-banner-receipt');
     this.btnBannerLevels = document.getElementById('btn-banner-levels');
+    this.btnBannerStory = document.getElementById('btn-banner-story');
     this.btnBannerReplay = document.getElementById('btn-banner-replay');
     this.btnBannerNext = document.getElementById('btn-banner-next');
 
@@ -219,12 +198,8 @@ export class UIManager {
     this.skipKeyTagEl = document.getElementById('skip-key-tag');
     this.toastEl = document.getElementById('kalesh-toast');
 
-    this.portraitLockOverlay = document.getElementById('portraitLockOverlay');
-    this.portraitLockCard = document.getElementById('portrait-lock-card');
-    this.portraitMascotEl = document.getElementById('portrait-lock-mascot');
-    this.portraitStatusEl = document.getElementById('portrait-lock-status');
-    this.btnForceLandscape = document.getElementById('btn-force-landscape');
-    this.btnPortraitBait = document.getElementById('btn-portrait-bait');
+    this.portraitLockOverlay = null;
+    this._portraitLocked = false;
 
     this._onTitleStart = null;
     this._onSkipTrigger = null;
@@ -475,25 +450,25 @@ export class UIManager {
     }
 
     window.addEventListener('resize', () => {
-      this.syncPortraitLock();
       this.syncStageLayout();
       this.syncResponsiveHints();
     });
     window.addEventListener('orientationchange', () => {
-      this.syncPortraitLock();
       this.syncStageLayout();
       this.syncResponsiveHints();
     });
     document.addEventListener('fullscreenchange', () => {
-      this.syncPortraitLock();
       this.syncStageLayout();
     });
 
-    if (this.btnForceLandscape) {
-      this.btnForceLandscape.addEventListener('click', () => this._handleForceLandscapeClick());
-    }
-    if (this.btnPortraitBait) {
-      this.btnPortraitBait.addEventListener('click', () => this._handlePortraitBaitClick());
+    if (this.btnHudMute) {
+      this.btnHudMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        if (typeof this.onToggleMute === 'function') {
+          this.onToggleMute();
+        }
+      });
     }
 
     // Main Menu CTA + Secondary + Troll Gags
@@ -528,8 +503,6 @@ export class UIManager {
         e.stopPropagation();
         this.audio.unlock();
         this.audio.play('click');
-        void tryForceLandscape();
-        if (this.syncPortraitLock()) return;
         this.onReplayIntro?.();
       });
     }
@@ -849,6 +822,28 @@ export class UIManager {
   }
 
   showToast(message, durationMs = 2600) {
+    if (
+      this._layoutState?.mode === 'portrait' &&
+      !this.isTitleScreenVisible() &&
+      this.narratorBoxEl &&
+      this.narratorTextEl
+    ) {
+      clearTimeout(this._tickerRevertTimer);
+      if (this.narratorTagEl) this.narratorTagEl.textContent = 'ROAST:';
+      this.narratorTextEl.textContent = message;
+      this.narratorBoxEl.classList.add('narrator-box--roast');
+      this.narratorBoxEl.classList.remove('narrator-pop');
+      void this.narratorBoxEl.offsetWidth;
+      this.narratorBoxEl.classList.add('narrator-pop');
+      this._tickerRevertTimer = setTimeout(() => {
+        if (this.narratorTagEl) this.narratorTagEl.textContent = 'NARRATOR:';
+        this.narratorBoxEl?.classList.remove('narrator-box--roast');
+        if (this.narratorTextEl && this._baseNarratorLine) {
+          this.narratorTextEl.textContent = this._baseNarratorLine;
+        }
+      }, durationMs);
+      return;
+    }
     if (!this.toastEl) return;
     clearTimeout(this._toastTimer);
     this.toastEl.textContent = message;
@@ -948,70 +943,13 @@ export class UIManager {
   }
 
   syncPortraitLock() {
-    const locked = isMobilePortraitViewport();
-    const wasLocked = Boolean(this._portraitLocked);
-    this._portraitLocked = locked;
-    if (this.portraitLockOverlay) {
-      this.portraitLockOverlay.classList.toggle('hidden', !locked);
-    }
-    document.body.classList.toggle('is-portrait-locked', locked);
-    if (!locked && wasLocked && this.portraitStatusEl) {
-      this.portraitStatusEl.classList.add('hidden');
-    }
+    this._portraitLocked = false;
+    document.body.classList.remove('is-portrait-locked');
     this._syncModalOpenClass();
     if (typeof this.onPortraitLockChange === 'function') {
-      this.onPortraitLockChange(locked);
+      this.onPortraitLockChange(false);
     }
-    return locked;
-  }
-
-  _shakePortraitCard() {
-    if (!this.portraitLockCard) return;
-    this.portraitLockCard.classList.remove('is-shaking');
-    void this.portraitLockCard.offsetWidth;
-    this.portraitLockCard.classList.add('is-shaking');
-  }
-
-  async _handleForceLandscapeClick() {
-    this.audio.unlock();
-    await tryForceLandscape();
-    const stillPortrait = this.syncPortraitLock();
-    this.syncStageLayout();
-    this.syncResponsiveHints();
-    if (stillPortrait) {
-      this.audio.play('wrong');
-      this._shakePortraitCard();
-      if (this.portraitStatusEl) {
-        this.portraitStatusEl.textContent =
-          'Phone ka Auto-Rotate ON kar bhai, warna yahin atka rahega! 😤';
-        this.portraitStatusEl.classList.remove('hidden');
-      }
-    }
-  }
-
-  _handlePortraitBaitClick() {
-    this.audio.unlock();
-    const nextCount = this._portraitBaitClicks + 1;
-    this._portraitBaitClicks = nextCount;
-    this.audio.play(nextCount === 1 || nextCount >= 4 ? 'vine_boom' : 'wrong');
-    this._shakePortraitCard();
-
-    const rageLevel = Math.min(4, nextCount);
-    if (this.portraitMascotEl) {
-      this.portraitMascotEl.setAttribute('data-rage', String(rageLevel));
-    }
-
-    const roastMsg = PORTRAIT_BAIT_ROASTS[Math.min(nextCount - 1, PORTRAIT_BAIT_ROASTS.length - 1)];
-    if (this.portraitStatusEl) {
-      this.portraitStatusEl.textContent = roastMsg;
-      this.portraitStatusEl.classList.remove('hidden');
-    }
-
-    if (nextCount >= 4 && this.btnPortraitBait) {
-      this.btnPortraitBait.textContent = 'Haar maan le, phone teda kar! 🤡';
-      this.btnPortraitBait.classList.add('is-defeated');
-      this.btnPortraitBait.disabled = true;
-    }
+    return false;
   }
 
   setRoastPopoverOpen(open) {
@@ -1024,8 +962,6 @@ export class UIManager {
 
   triggerTitleStart() {
     if (!this.isTitleScreenVisible()) return false;
-    void tryForceLandscape();
-    if (this.syncPortraitLock()) return false;
     const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
     const targetIdx = summary.hasProgress ? summary.continueIndex : 0;
     this.hideTitleScreen();
@@ -1097,21 +1033,8 @@ export class UIManager {
   }
 
   syncResponsiveHints() {
-    const w = window.innerWidth || 1280;
-    const h = window.innerHeight || 720;
-    const isPortrait = h > w;
-    const isSmallOrCoarse =
-      window.matchMedia?.('(pointer: coarse)')?.matches || w < 768;
-    const showRotateHint =
-      isSmallOrCoarse &&
-      isPortrait &&
-      !this._rotateHintDismissed &&
-      !this.isPortraitLocked() &&
-      !this.isTitleScreenVisible() &&
-      !this.isDrawerOpen();
-
     if (this.rotateHintPill) {
-      this.rotateHintPill.classList.toggle('hidden', !showRotateHint);
+      this.rotateHintPill.classList.add('hidden');
     }
   }
 
@@ -1175,8 +1098,6 @@ export class UIManager {
         this.showToast('Pehle pichhla level paar kar le, legend 🔒', 2400);
         return;
       }
-      void tryForceLandscape();
-      if (this.syncPortraitLock()) return;
       this.audio.play('click');
       this.setDrawerOpen(false);
       this.hideTitleScreen();
@@ -1348,15 +1269,28 @@ export class UIManager {
 
     const coarsePrimary = window.matchMedia?.('(pointer: coarse)')?.matches;
     const finePrimary = window.matchMedia?.('(pointer: fine)')?.matches;
-    const isPortrait = vh > vw;
+    const isPortrait = vh >= vw;
     const isShortLandscape = !isPortrait && vh <= 540;
-    const isPhoneSize = vw < 768 || isShortLandscape;
-    const showTouch = Boolean(coarsePrimary || (!finePrimary && isPhoneSize) || isShortLandscape);
+    const isPhoneSize = vw <= 900 || isShortLandscape;
+    const showTouch = Boolean(
+      coarsePrimary || (!finePrimary && isPhoneSize) || isShortLandscape || (isPortrait && vw <= 900)
+    );
 
     document.body.classList.toggle('is-touch-enabled', showTouch);
     document.body.classList.toggle('is-touch-hidden', !showTouch);
     document.body.classList.toggle('is-portrait-touch', showTouch && isPortrait);
     document.body.classList.toggle('is-landscape-touch', showTouch && !isPortrait);
+
+    // Dock Middle Ticker Strip (#hud-narrator-box) cleanly below Canvas in Portrait Handheld
+    if (this.narratorBoxEl && this.stageRoot && this.touchControlsEl && this.topHud) {
+      if (showTouch && isPortrait) {
+        if (this.narratorBoxEl.parentElement !== this.stageRoot) {
+          this.stageRoot.insertBefore(this.narratorBoxEl, this.touchControlsEl);
+        }
+      } else if (this.narratorBoxEl.parentElement !== this.topHud) {
+        this.topHud.insertBefore(this.narratorBoxEl, this.hudRightEl || null);
+      }
+    }
 
     if (showTouch && !isPortrait) {
       document.body.classList.remove('touch-mode-outside');
@@ -1374,17 +1308,41 @@ export class UIManager {
       return;
     }
 
+    if (showTouch && isPortrait) {
+      document.body.classList.remove('touch-mode-outside', 'touch-mode-overlay');
+      const hudH =
+        this.topHud && !this.topHud.classList.contains('hidden')
+          ? this.topHud.getBoundingClientRect().height
+          : 46;
+      const tickerH = this.narratorBoxEl
+        ? Math.max(54, this.narratorBoxEl.getBoundingClientRect().height)
+        : 54;
+      const availW = Math.max(200, vw - safeLeft - safeRight);
+      const minDeckH = 126;
+      const maxPortraitH = Math.max(120, vh - safeTop - safeBottom - hudH - tickerH - minDeckH - 24);
+      const fitW = Math.min(availW, Math.floor((maxPortraitH * 16) / 9));
+      const canvasW = Math.max(200, Math.floor(fitW));
+      const canvasH = Math.max(112, Math.floor((canvasW * 9) / 16));
+      this.stageWrapper.style.width = `${canvasW}px`;
+      this.stageWrapper.style.height = `${canvasH}px`;
+      this._layoutState = {
+        mode: 'portrait',
+        showTouch: true,
+        vw,
+        vh,
+        stageWidth: canvasW,
+        stageHeight: canvasH,
+      };
+      return;
+    }
+
     const hudH = this.topHud && !this.topHud.classList.contains('hidden') ? this.topHud.getBoundingClientRect().height : 0;
     const hintEl = document.getElementById('controls-hint');
     const hintH = !showTouch && hintEl ? hintEl.getBoundingClientRect().height + 8 : 0;
-    const portraitDeckH = showTouch && isPortrait && this.touchControlsEl ? this.touchControlsEl.getBoundingClientRect().height + 16 : 0;
-    const rotateH = showTouch && isPortrait && this.rotateHintPill && !this.rotateHintPill.classList.contains('hidden')
-      ? this.rotateHintPill.getBoundingClientRect().height + 8
-      : 0;
 
     const effectiveW = Math.min(vw, 1180);
     const availW = Math.max(180, effectiveW - safeLeft - safeRight - 8);
-    const availH = Math.max(120, vh - safeTop - safeBottom - hudH - hintH - portraitDeckH - rotateH - 18);
+    const availH = Math.max(120, vh - safeTop - safeBottom - hudH - hintH - 18);
     const maxFitW = Math.min(availW, (availH * 16) / 9);
 
     let activeTouchMode = 'desktop';
@@ -1407,8 +1365,6 @@ export class UIManager {
         activeTouchMode = 'overlay';
         fitW = maxFitW;
       }
-    } else if (showTouch && isPortrait) {
-      activeTouchMode = 'portrait';
     }
 
     document.body.classList.toggle('touch-mode-outside', activeTouchMode === 'outside');
@@ -1433,6 +1389,10 @@ export class UIManager {
   }
 
   setNarrator(text) {
+    this._baseNarratorLine = text || '';
+    clearTimeout(this._tickerRevertTimer);
+    if (this.narratorTagEl) this.narratorTagEl.textContent = 'NARRATOR:';
+    this.narratorBoxEl?.classList.remove('narrator-box--roast', 'narrator-box--clue');
     if (this.narratorTextEl.textContent === text) return;
     this.narratorTextEl.textContent = text;
     this.narratorBoxEl.classList.remove('narrator-pop');
@@ -1446,13 +1406,17 @@ export class UIManager {
       this.btnMenuMute.textContent = icon;
       this.btnMenuMute.setAttribute('aria-pressed', String(muted));
     }
+    if (this.btnHudMute) {
+      this.btnHudMute.textContent = icon;
+      this.btnHudMute.setAttribute('aria-pressed', String(muted));
+    }
   }
 
   setShameReplayVisible(visible) {
     this.shameBadge.classList.toggle('hidden', !visible);
   }
 
-  showClearBanner({ title, deaths, ghosts, hasNext, onReplay, onNext }) {
+  showClearBanner({ title, deaths, ghosts, hasNext, onReplay, onNext, onWatchStory = null }) {
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = 'STAGE COMPLETE';
     }
@@ -1483,6 +1447,21 @@ export class UIManager {
     if (this.btnBannerReceipt) {
       this.btnBannerReceipt.classList.add('hidden');
       this.btnBannerReceipt.onclick = null;
+    }
+    if (this.btnBannerStory) {
+      if (typeof onWatchStory === 'function') {
+        this.btnBannerStory.classList.remove('hidden');
+        this.btnBannerStory.onclick = (e) => {
+          e.stopPropagation();
+          this.audio.unlock();
+          this.audio.play('click');
+          this.hideClearBanner();
+          onWatchStory();
+        };
+      } else {
+        this.btnBannerStory.classList.add('hidden');
+        this.btnBannerStory.onclick = null;
+      }
     }
     if (this.btnBannerLevels) {
       if (!hasNext) {
@@ -1573,6 +1552,10 @@ export class UIManager {
         if (typeof onOpenLevels === 'function') onOpenLevels();
         else this.setDrawerOpen(true);
       };
+    }
+    if (this.btnBannerStory) {
+      this.btnBannerStory.classList.add('hidden');
+      this.btnBannerStory.onclick = null;
     }
 
     this.btnBannerReplay.textContent = 'Replay Level';
@@ -1795,6 +1778,14 @@ export class UIManager {
 
     this.clueHintEl.appendChild(card);
     this.clueHintEl.classList.remove('hidden');
+
+    if (this._layoutState?.mode === 'portrait' && this.narratorBoxEl && this.narratorTextEl) {
+      clearTimeout(this._tickerRevertTimer);
+      if (this.narratorTagEl) this.narratorTagEl.textContent = `${badge}:`;
+      this.narratorTextEl.textContent = text || '';
+      this.narratorBoxEl.classList.remove('narrator-box--roast');
+      this.narratorBoxEl.classList.add('narrator-box--clue');
+    }
     return card;
   }
 
@@ -1802,6 +1793,13 @@ export class UIManager {
     if (!this.clueHintEl) return;
     this.clueHintEl.innerHTML = '';
     this.clueHintEl.classList.add('hidden');
+    if (this.narratorBoxEl?.classList.contains('narrator-box--clue')) {
+      this.narratorBoxEl.classList.remove('narrator-box--clue');
+      if (this.narratorTagEl) this.narratorTagEl.textContent = 'NARRATOR:';
+      if (this.narratorTextEl && this._baseNarratorLine) {
+        this.narratorTextEl.textContent = this._baseNarratorLine;
+      }
+    }
   }
 
   isClueHintVisible() {

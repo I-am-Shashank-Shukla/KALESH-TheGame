@@ -1628,7 +1628,6 @@ a:focus-visible,
   display: block;
   width: clamp(68px, 14vw, 90px);
   height: auto;
-  filter: drop-shadow(3px 3px 0 var(--ink));
 }
 
 .peeking-pupil {
@@ -2150,7 +2149,7 @@ body.is-left-handed .touch-controls {
 /* =========================================================
    RESPONSIVE: SMALL VIEWPORTS & MOBILE PORTRAIT / LANDSCAPE
    ========================================================= */
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-aspect-ratio: 1/1) and (max-width: 900px) {
   .hud-brand-badge,
   .death-label,
   .skip-key-tag,
@@ -2167,8 +2166,8 @@ body.is-left-handed .touch-controls {
   }
 
   .ink-btn--icon {
-    min-width: 32px;
-    min-height: 34px;
+    min-width: 34px;
+    min-height: 36px;
     padding: 4px 6px;
     position: relative;
   }
@@ -2178,92 +2177,226 @@ body.is-left-handed .touch-controls {
     padding: 4px 6px;
     box-shadow: 2px 2px 0 var(--ink);
   }
-
-  .clue-hint-pill {
-    top: 4px;
-    left: 6px;
-    right: 6px;
-    justify-content: flex-start;
-  }
-
-  .clue-hint-card {
-    max-width: 62%;
-    font-size: clamp(7.5px, 2.1vw, 10px);
-    padding: 4px 6px;
-    gap: 5px;
-    border-width: 2px;
-    box-shadow: 2px 2px 0 var(--ink);
-  }
 }
 
-/* Mobile Portrait (360x640, 390x844 and similar): upper 16:9 canvas + bottom control deck */
-@media (max-width: 767px) and (orientation: portrait),
+/* Portrait Handheld Mode (390x844, max-aspect-ratio: 1/1):
+   Top Strip -> Full-width 16:9 Canvas -> Middle Ticker Strip -> Ergonomic Arcade Deck */
+@media (max-aspect-ratio: 1/1) and (max-width: 900px),
        (pointer: coarse) and (orientation: portrait) {
   #stage {
     padding:
-      max(8px, var(--safe-top))
+      max(6px, var(--safe-top))
       max(8px, var(--safe-right))
       max(10px, var(--safe-bottom))
       max(8px, var(--safe-left));
-    gap: 7px;
+    gap: 8px;
+    justify-content: flex-start;
   }
 
-  .hud-bar {
-    flex-wrap: wrap;
-    gap: 5px;
+  #top-hud {
+    min-height: 46px;
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
   }
 
   .hud-left,
   .hud-right {
-    gap: 5px;
-    flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
   }
 
-  .narrator-box {
-    order: 3;
-    flex-basis: 100%;
-    font-size: 0.72rem;
-    padding: 5px 8px;
+  #hud-bp-pill,
+  #btn-settings,
+  #btn-roast-pill {
+    display: none !important;
   }
 
-  #hud-narrator-text {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
+  #btn-level-select {
+    min-height: 36px;
+    padding: 4px 9px;
+    font-size: 0.78rem;
+  }
+
+  #hud-death-pill {
+    min-height: 36px;
+    padding: 4px 9px;
+    font-size: 0.82rem;
+  }
+
+  #btn-home,
+  #btn-restart,
+  #btn-hud-mute {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
   }
 
   #stage-area {
     flex: 0 0 auto;
     width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
   }
 
   #stage-wrapper {
-    width: min(100%, calc(46dvh * 16 / 9));
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    box-sizing: border-box;
+    border: 3px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
   }
 
+  /* Portrait Clue Pill never covers gameplay traps; routed cleanly into Middle Ticker */
+  body.is-portrait-touch .clue-hint-pill {
+    display: none !important;
+  }
+
+  /* Middle Ticker Strip right below Canvas */
+  .narrator-box {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 54px;
+    max-height: 68px;
+    padding: 7px 10px;
+    background: var(--card-white);
+    border: 3px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    align-items: center;
+  }
+
+  .narrator-box.narrator-box--roast {
+    background: #FFF3CD;
+  }
+
+  .narrator-box.narrator-box--clue {
+    background: #ECFDF5;
+  }
+
+  .narrator-box.narrator-box--clue .narrator-tag {
+    background: var(--emerald);
+    color: #FFFFFF;
+  }
+
+  .narrator-box.narrator-box--roast .narrator-tag {
+    background: var(--vermilion);
+    color: #FFFFFF;
+  }
+
+  #hud-narrator-text {
+    white-space: normal;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  /* Portrait Toast sits neatly over Ticker Strip without blocking Canvas */
+  body.is-portrait-touch .kalesh-toast {
+    top: auto;
+    bottom: 24px;
+    max-width: calc(100vw - 24px);
+    font-size: 0.78rem;
+  }
+
+  /* Game-Boy-Style Bottom Control Deck (remaining vertical space) */
   .touch-controls {
     display: flex;
+    flex: 1 1 auto;
     width: 100%;
-    margin-top: auto;
-    background: #E6DFCF;
-    border: 3px solid var(--ink);
-    box-shadow: 5px 5px 0 var(--ink);
-    padding: 16px 14px 10px;
+    min-height: 118px;
+    align-items: center;
+    justify-content: space-between;
+    background: #E8E1D1;
+    border: 3px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
+    padding: 12px 14px;
+  }
+
+  .touch-group-left,
+  .touch-group-right {
+    align-items: center;
+    gap: 12px;
   }
 
   .touch-btn {
-    width: 68px;
-    height: 68px;
+    border: 3px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
+    background: var(--card-white);
+    color: #111111;
+  }
+
+  .touch-btn--dir {
+    width: clamp(74px, 20vw, 88px);
+    height: clamp(74px, 20vw, 88px);
+    font-size: 1.55rem;
   }
 
   .touch-btn--jump {
-    width: 76px;
-    height: 76px;
-    transform: translateY(-10px);
+    width: clamp(96px, 26vw, 118px);
+    height: clamp(84px, 22vw, 96px);
+    background: #F04438;
+    color: #FFFFFF;
+    transform: none;
+    gap: 2px;
   }
 
+  .jump-chevron {
+    font-size: 1rem;
+  }
+
+  .jump-label {
+    font-size: 0.92rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+  }
+
+  .touch-btn:active,
+  .touch-btn.is-pressed {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #111111;
+    background: var(--yellow);
+    color: #111111;
+  }
+
+  .touch-btn--jump:active,
   .touch-btn--jump.is-pressed {
-    transform: translateY(-10px) scale(0.94);
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #111111;
+    background: var(--emerald);
+    color: #FFFFFF;
+  }
+
+  /* Main Menu & Drawers sized crisply for 390x844 Portrait */
+  .main-menu-card {
+    padding: 16px 14px;
+    gap: 11px;
+  }
+
+  .menu-secondary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  #btn-menu-share {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .menu-sec-btn {
+    min-height: 44px;
+    font-size: 0.76rem;
+    padding: 8px 8px;
+  }
+
+  .banner-card {
+    width: min(94%, 350px);
+    padding: 12px 14px;
   }
 
   .level-list {
@@ -2290,10 +2423,6 @@ body.is-left-handed .touch-controls {
     flex-direction: column;
     gap: 2px;
   }
-
-  .menu-secondary-row {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Mobile Landscape (844x390, 915x412, 932x430 and short/coarse-pointer landscape phones):
@@ -2307,9 +2436,26 @@ body.is-left-handed .touch-controls {
   .skip-key-tag,
   #hud-narrator-box,
   #hud-bp-pill,
+  #btn-hud-mute,
   #btn-settings,
   #btn-roast-pill {
     display: none !important;
+  }
+
+  .clue-hint-pill {
+    top: 4px;
+    left: 6px;
+    right: 6px;
+    justify-content: flex-start;
+  }
+
+  .clue-hint-card {
+    max-width: 62%;
+    font-size: clamp(7.5px, 2.1vw, 10px);
+    padding: 4px 6px;
+    gap: 5px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 var(--ink);
   }
 
   #stage {
@@ -2606,187 +2752,6 @@ body.is-landscape-touch .touch-mode-outside #stage-area,
 body.is-landscape-touch #stage-area {
   padding-left: 0 !important;
   padding-right: 0 !important;
-}
-
-/* =========================================================
-   STRICT MOBILE PORTRAIT LOCK & TROLL REVENGE POP-UP
-   ========================================================= */
-.portrait-lock-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background-color: rgba(242, 238, 228, 0.98);
-  background-image:
-    radial-gradient(rgba(30, 29, 26, 0.08) 1.2px, transparent 1.2px),
-    linear-gradient(to right, rgba(30, 29, 26, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 29, 26, 0.045) 1px, transparent 1px);
-  background-size: 14px 14px, 32px 32px, 32px 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding:
-    max(14px, env(safe-area-inset-top), var(--safe-top))
-    max(14px, env(safe-area-inset-right), var(--safe-right))
-    max(14px, env(safe-area-inset-bottom), var(--safe-bottom))
-    max(14px, env(safe-area-inset-left), var(--safe-left));
-  pointer-events: auto;
-}
-
-.portrait-lock-card {
-  width: min(100%, 380px);
-  max-height: calc(100dvh - 28px);
-  overflow-y: auto;
-  background: var(--card-white);
-  border: 4px solid var(--ink);
-  box-shadow: 8px 8px 0 var(--ink);
-  padding: 20px 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 11px;
-}
-
-.portrait-lock-card.is-shaking {
-  animation: portraitCardShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-}
-
-@keyframes portraitCardShake {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  18% { transform: translateX(-8px) rotate(-1.6deg); }
-  36% { transform: translateX(8px) rotate(1.6deg); }
-  54% { transform: translateX(-6px) rotate(-1.1deg); }
-  72% { transform: translateX(5px) rotate(0.9deg); }
-}
-
-.portrait-lock-visual {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 2px;
-}
-
-.portrait-mascot-svg {
-  filter: drop-shadow(3px 3px 0 var(--ink));
-  transition: transform 0.18s ease;
-}
-
-.portrait-brow {
-  transition: transform 0.2s ease;
-  transform-box: fill-box;
-}
-
-.portrait-brow--left {
-  transform-origin: right bottom;
-}
-
-.portrait-brow--right {
-  transform-origin: left bottom;
-}
-
-.portrait-mascot-svg[data-rage="1"] .portrait-brow--left { transform: rotate(9deg); }
-.portrait-mascot-svg[data-rage="1"] .portrait-brow--right { transform: rotate(-9deg); }
-.portrait-mascot-svg[data-rage="2"] { transform: scale(1.04); }
-.portrait-mascot-svg[data-rage="2"] .portrait-brow--left { transform: rotate(15deg) translateY(1px); }
-.portrait-mascot-svg[data-rage="2"] .portrait-brow--right { transform: rotate(-15deg) translateY(1px); }
-.portrait-mascot-svg[data-rage="3"] { transform: scale(1.08); }
-.portrait-mascot-svg[data-rage="3"] .portrait-brow--left { transform: rotate(22deg) translateY(2px); }
-.portrait-mascot-svg[data-rage="3"] .portrait-brow--right { transform: rotate(-22deg) translateY(2px); }
-.portrait-mascot-svg[data-rage="4"] { transform: scale(1.12); }
-.portrait-mascot-svg[data-rage="4"] .portrait-brow--left { transform: rotate(28deg) translateY(3px); }
-.portrait-mascot-svg[data-rage="4"] .portrait-brow--right { transform: rotate(-28deg) translateY(3px); }
-
-.portrait-arrow-cue {
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 1.35rem;
-  color: var(--vermilion);
-}
-
-.rotating-phone-svg {
-  animation: phoneRotateHint 2.1s ease-in-out infinite;
-  filter: drop-shadow(2px 2px 0 var(--ink));
-}
-
-@keyframes phoneRotateHint {
-  0%, 15% { transform: rotate(0deg); }
-  45%, 75% { transform: rotate(-90deg); }
-  100% { transform: rotate(0deg); }
-}
-
-.portrait-lock-badge {
-  display: inline-block;
-  background: var(--vermilion);
-  color: #FFFFFF;
-  border: 2.5px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 4px 10px;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.portrait-lock-headline {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.32rem;
-  font-weight: 900;
-  line-height: 1.16;
-  color: var(--ink);
-}
-
-.portrait-lock-sub {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: #2B2A26;
-}
-
-.portrait-lock-status {
-  margin: 0;
-  width: 100%;
-  background: #FFF3CD;
-  color: #7C2D12;
-  border: 2.5px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 8px 10px;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1.35;
-}
-
-.portrait-lock-actions {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 2px;
-}
-
-.portrait-force-btn {
-  width: 100%;
-  min-height: 46px;
-  font-size: 0.92rem;
-  justify-content: center;
-}
-
-.portrait-bait-btn {
-  width: 100%;
-  min-height: 36px;
-  font-size: 0.74rem;
-  font-family: var(--font-mono);
-  justify-content: center;
-  transition: transform 0.2s ease, opacity 0.2s ease;
-}
-
-.portrait-bait-btn.is-defeated {
-  transform: scale(0.84) translate(10px, 3px);
-  opacity: 0.68;
-  cursor: not-allowed;
 }
 
 /* =========================================================

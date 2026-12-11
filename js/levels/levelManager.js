@@ -1139,11 +1139,19 @@ export class LevelManager {
       ? rawTitle.replace(/^LVL \d+\b/, this.level.code)
       : rawTitle;
 
+    const isLevel03 = this.activeIndex === 2 || this.level?.slug === 'gaddari';
     this.ui.showClearBanner({
       title: clearTitle,
       deaths: this.deaths,
       ghosts: this.failedAttempts.length,
       hasNext,
+      onWatchStory: isLevel03
+        ? () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.ui.onWatchOriginStory?.();
+          }
+        : null,
       onReplay: () => {
         this.audio.fadeOut?.('theme', 120);
         this.ui.hideSkipButton?.();
