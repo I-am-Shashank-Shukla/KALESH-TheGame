@@ -25,7 +25,9 @@ import {
   recordLevelStarted,
 } from '../storage.js';
 import { chaosDirector } from '../systems/chaosDirector.js';
+import { platformAdapter } from '../systems/platformAdapter.js';
 import { playstyleProfiler } from '../systems/playstyleProfiler.js';
+import { telemetry } from '../systems/telemetry.js';
 import { themeDirector } from '../systems/themeDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
 import { TimerRegistry } from '../utils/timers.js';
@@ -137,11 +139,12 @@ function cloneLevelData(def) {
 }
 
 export class LevelManager {
-  constructor({ input, audio, renderer, ui }) {
+  constructor({ input, audio, renderer, ui, isBotMode = null }) {
     this.input = input;
     this.audio = audio;
     this.renderer = renderer;
     this.ui = ui;
+    this.isBotMode = typeof isBotMode === 'function' ? isBotMode : () => false;
 
     this.levels = [];
     this.slugToIndex = new Map();
@@ -343,6 +346,8 @@ export class LevelManager {
     this.ui.hideSkipButton?.();
     this.ui.setFakeSkipPillVisible?.(false);
     recordLevelStarted(this.activeIndex, this.levels.length);
+    telemetry.recordStart(this.level.slug);
+    platformAdapter.gameplayStart();
 
     this.state = GAME_STATE.PLAYING;
     this.player.clearParticles();
@@ -809,6 +814,7 @@ export class LevelManager {
 
     this.deaths += 1;
     recordCareerDeath(this.level?.slug);
+    telemetry.recordDeath(this.level?.slug, reason);
     this.playstyleProfiler.recordDeath((this.player.x + this.player.w * 0.5) / 32, reason);
     this.chaosDirector.disarm();
     this.lastDeath = {
@@ -1045,6 +1051,9 @@ export class LevelManager {
     this.ui.setDeathSharePillVisible?.(false);
     this.audio.stopMeme();
     recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
+    telemetry.recordClear(this.level?.slug, this.elapsed);
+    platformAdapter.gameplayStop();
+    platformAdapter.happyTime(0.8);
     this.ui.syncCareerUi?.();
 
     const clearToken = ++this._clearToken;
@@ -1140,11 +1149,14 @@ export class LevelManager {
       : rawTitle;
 
     const isLevel03 = this.activeIndex === 2 || this.level?.slug === 'gaddari';
+    const isMilestone5 = (this.activeIndex + 1) % 5 === 0;
     this.ui.showClearBanner({
       title: clearTitle,
       deaths: this.deaths,
       ghosts: this.failedAttempts.length,
       hasNext,
+      hasBpReport: isMilestone5,
+      levelSlug: this.level?.slug || null,
       onWatchStory: isLevel03
         ? () => {
             this.audio.fadeOut?.('theme', 120);
@@ -1158,11 +1170,25 @@ export class LevelManager {
         this.load(this.activeIndex);
       },
       onNext: () => {
-        this.audio.fadeOut?.('theme', 120);
-        this.ui.hideSkipButton?.();
-        this.load(this.activeIndex + 1);
+        this._advanceToLevel(this.activeIndex + 1);
       },
     });
+  }
+
+  _advanceToLevel(targetIndex) {
+    this.audio.fadeOut?.('theme', 120);
+    this.ui.hideSkipButton?.();
+    const isBot = Boolean(
+      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
+    );
+    if (platformAdapter.platform !== 'standalone' && !isBot) {
+      void platformAdapter.showInterstitial({ isBot }).then(() => {
+        this.load(targetIndex);
+      });
+      return;
+    }
+    void platformAdapter.showInterstitial({ isBot });
+    this.load(targetIndex);
   }
 
   _autoAdvanceNextLevel() {
@@ -1171,7 +1197,7 @@ export class LevelManager {
     this._clearCanAutoAdvance = false;
     this.ui.hideSkipButton?.();
     this.ui.hideClearBanner();
-    this.load(this.activeIndex + 1);
+    this._advanceToLevel(this.activeIndex + 1);
   }
 
   _pickRoast() {
@@ -1213,10 +1239,14 @@ export class LevelManager {
     }
   }
 
-  activateClue() {
+  activateClue({ bypassDeathGate = false } = {}) {
     const clueCfg = this.level?.clue;
     const minDeaths = clueCfg?.afterDeaths ?? 3;
-    if (!clueCfg || this.state !== GAME_STATE.PLAYING || this.deaths < minDeaths) {
+    if (
+      !clueCfg ||
+      this.state !== GAME_STATE.PLAYING ||
+      (!bypassDeathGate && this.deaths < minDeaths)
+    ) {
       return false;
     }
 
@@ -1245,6 +1275,16 @@ export class LevelManager {
       },
     });
     return true;
+  }
+
+  async unlockClueWithRewardedAd() {
+    const isBot = Boolean(
+      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
+    );
+    return platformAdapter.showRewarded(
+      () => this.activateClue({ bypassDeathGate: true }),
+      { isBot }
+    );
   }
 
   _updateIdleDisrespect(dt) {

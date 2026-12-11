@@ -467,6 +467,10 @@ a:focus-visible,
   padding: 6px 10px;
 }
 
+.drawer-share-btn .bp-short-text {
+  display: none;
+}
+
 .level-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2156,6 +2160,10 @@ body.is-left-handed .touch-controls {
   .controls-hint,
   .drawer-share-btn .share-full-text {
     display: none;
+  }
+
+  .drawer-share-btn .bp-short-text {
+    display: inline;
   }
 
   .ink-btn,

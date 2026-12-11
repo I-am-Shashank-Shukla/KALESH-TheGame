@@ -13,9 +13,6 @@ export const PACK3_SOUND_PATHS = Object.freeze({
   vault_unlock_clank: 'assets/sounds/vault_unlock_clank.mp3',
   goofy_clown_horn: 'assets/sounds/goofy_clown_horn.mp3',
   challan_whistle: 'assets/sounds/challan_whistle.mp3',
-  dramatic_serial_sting: 'assets/sounds/dramatic_serial_sting.mp3',
-  kanchana_jumpscare: 'assets/sounds/kanchana_jumpscare.mp3',
-  meri_jung_sad: 'assets/sounds/meri_jung_sad.mp3',
   sarcastic_claps: 'assets/sounds/sarcastic_claps.mp3',
   kyc_rejected_buzzer: 'assets/sounds/kyc_rejected_buzzer.mp3',
   paint_bucket_splash: 'assets/sounds/paint_bucket_splash.mp3',
@@ -29,23 +26,18 @@ export const PACK3_DURATION_ESTIMATES = Object.freeze({
   vault_unlock_clank: 1.89,
   goofy_clown_horn: 2.62,
   challan_whistle: 0.80,
-  dramatic_serial_sting: 2.42,
-  kanchana_jumpscare: 2.22,
-  meri_jung_sad: 2.62,
+  dramatic_serial_sting: 0.72,
+  kanchana_jumpscare: 0.65,
+  meri_jung_sad: 0.90,
   sarcastic_claps: 2.22,
   kyc_rejected_buzzer: 2.57,
   paint_bucket_splash: 2.42,
   cartoon_tiptoe: 2.42,
 });
 
-const LONG_MEME_STING_KEYS = new Set([
-  'dramatic_serial_sting',
-  'kanchana_jumpscare',
-  'meri_jung_sad',
-  'sarcastic_claps',
-]);
+const LONG_MEME_STING_KEYS = new Set(['sarcastic_claps']);
 
-// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s (zero 404s)
+// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s / procedural stings (zero 404s)
 export const CH2_SOUND_ALIASES = Object.freeze({
   emi_bounce_siren: 'kyc_rejected_buzzer',
   matka_crack_drop: 'bonk',
@@ -68,7 +60,7 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   tv_static_snap: 'record_scratch',
 });
 
-// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s (zero 404s)
+// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / procedural stings (zero 404s)
 export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   mouse_click_bait: 'click',
   vortex_suck_in: 'saw_gasp',
@@ -80,13 +72,20 @@ export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   fake_ping_bait: 'whatsapp_ping',
 });
 
+// Copyright-safe procedural Web Audio synth cues (never trigger HTTP fetch / 404s)
+const SYNTH_ONLY_KEYS = new Set([
+  'fake_win',
+  'footstep',
+  'dramatic_serial_sting',
+  'kanchana_jumpscare',
+  'meri_jung_sad',
+]);
+
 const REGISTERED_KEY_SET = new Set([
   ...SOUND_KEYS,
   ...Object.keys(PACK3_SOUND_PATHS),
+  ...SYNTH_ONLY_KEYS,
 ]);
-
-// Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
-const SYNTH_ONLY_KEYS = new Set(['fake_win', 'footstep']);
 
 const SOUND_CHANNEL_MAP = new Map([
   // sfx: overlapping short tactile feedback & impacts
@@ -902,7 +901,7 @@ export class AudioManager {
   }
 
   _probeAndDecode(key) {
-    if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
+    if (!REGISTERED_KEY_SET.has(key) || SYNTH_ONLY_KEYS.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
     const url = PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
 
@@ -1207,6 +1206,128 @@ export class AudioManager {
         this._registerSynthNode(osc, key, channel, playbackId, true, 0.12, rec);
         osc.start(t);
         osc.stop(t + 0.12);
+        break;
+      }
+
+      case 'dramatic_serial_sting': {
+        // Classic 3-hit dramatic minor orchestral synth stab (dhoom-tana comedic cadence)
+        const hits = [
+          { start: 0.0, freqs: [293.66, 587.33], dur: 0.14 },
+          { start: 0.16, freqs: [349.23, 698.46], dur: 0.14 },
+          { start: 0.32, freqs: [233.08, 466.16], dur: 0.4 },
+        ];
+        hits.forEach((h, hIdx) => {
+          const hitT = t + h.start;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2400, hitT);
+          filter.frequency.exponentialRampToValueAtTime(620, hitT + h.dur);
+          const hGain = ctx.createGain();
+          hGain.gain.setValueAtTime(0.001, hitT);
+          hGain.gain.linearRampToValueAtTime(0.28, hitT + 0.014);
+          hGain.gain.exponentialRampToValueAtTime(0.001, hitT + h.dur);
+          filter.connect(hGain);
+          hGain.connect(bus);
+
+          h.freqs.forEach((f, fIdx) => {
+            const osc = ctx.createOscillator();
+            osc.type = fIdx === 0 ? 'sawtooth' : 'square';
+            osc.frequency.setValueAtTime(f, hitT);
+            osc.connect(filter);
+            const isLast = hIdx === hits.length - 1 && fIdx === h.freqs.length - 1;
+            this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.72, rec);
+            osc.start(hitT);
+            osc.stop(hitT + h.dur + 0.01);
+          });
+        });
+        break;
+      }
+
+      case 'kanchana_jumpscare': {
+        // Punchy low-bass horror drop + dissonant metallic screech burst (0.65s)
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(145, t);
+        sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
+        subGain.gain.setValueAtTime(0.62, t);
+        subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+        sub.connect(subGain);
+        subGain.connect(bus);
+        this._registerSynthNode(sub, key, channel, playbackId, false, 0.65, rec);
+        sub.start(t);
+        sub.stop(t + 0.59);
+
+        [587.33, 830.61].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = idx === 0 ? 'sawtooth' : 'square';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.linearRampToValueAtTime(freq * 0.92, t + 0.62);
+          gain.gain.setValueAtTime(0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.63);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, false, 0.65, rec);
+          osc.start(t);
+          osc.stop(t + 0.64);
+        });
+
+        // Deterministic metallic screech noise burst
+        const nDur = 0.64;
+        const nBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * nDur), ctx.sampleRate);
+        const nData = nBuf.getChannelData(0);
+        for (let i = 0; i < nData.length; i++) {
+          const u = i / nData.length;
+          const white = ((i * 1103515245 + 12345) & 0x7fffffff) / 0x3fffffff - 1;
+          nData[i] = white * Math.exp(-u * 4.5);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = nBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1950, t);
+        bp.Q.value = 2.4;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.32, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(bus);
+        this._registerSynthNode(noise, key, channel, playbackId, true, 0.65, rec);
+        noise.start(t);
+        break;
+      }
+
+      case 'meri_jung_sad': {
+        // Comedic descending "sad trombone / violin sigh" pitch-bend (0.90s)
+        const steps = [
+          { start: 0.0, freq: 246.94, endFreq: 242.0, dur: 0.17 },
+          { start: 0.19, freq: 233.08, endFreq: 228.0, dur: 0.17 },
+          { start: 0.38, freq: 220.0, endFreq: 214.0, dur: 0.16 },
+          { start: 0.56, freq: 207.65, endFreq: 142.0, dur: 0.34 },
+        ];
+        steps.forEach((st, idx) => {
+          const start = t + st.start;
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(st.freq, start);
+          osc.frequency.exponentialRampToValueAtTime(st.endFreq, start + st.dur);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1080, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.24, start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + st.dur);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(bus);
+          const isLast = idx === steps.length - 1;
+          this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.9, rec);
+          osc.start(start);
+          osc.stop(start + st.dur + 0.01);
+        });
         break;
       }
 

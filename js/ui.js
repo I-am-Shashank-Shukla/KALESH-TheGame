@@ -1,5 +1,7 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
 import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
+import { shareCard } from './systems/shareCard.js';
+import { telemetry } from './systems/telemetry.js';
 import {
   buildRoastShareText,
   loadSettings,
@@ -119,6 +121,7 @@ export class UIManager {
 
     this.btnLevelSelect = document.getElementById('btn-level-select');
     this.btnCloseDrawer = document.getElementById('btn-close-drawer');
+    this.btnDrawerBp = document.getElementById('btn-drawer-bp');
     this.btnDrawerShare = document.getElementById('btn-drawer-share');
     this.levelDrawer = document.getElementById('level-drawer');
     this.levelListEl = document.getElementById('level-list');
@@ -155,6 +158,7 @@ export class UIManager {
     this.bannerTitle = document.getElementById('banner-title');
     this.bannerStats = document.getElementById('banner-stats');
     this.seasonCompleteBox = document.getElementById('season-complete-box');
+    this.btnBannerBp = document.getElementById('btn-banner-bp');
     this.btnBannerShare = document.getElementById('btn-banner-share');
     this.btnBannerReceipt = document.getElementById('btn-banner-receipt');
     this.btnBannerLevels = document.getElementById('btn-banner-levels');
@@ -265,6 +269,12 @@ export class UIManager {
       this.audio.play('click');
       this.setDrawerOpen(false);
     });
+
+    if (this.btnDrawerBp) {
+      this.btnDrawerBp.addEventListener('click', () => {
+        this.shareBpReport();
+      });
+    }
 
     if (this.btnDrawerShare) {
       this.btnDrawerShare.addEventListener('click', () => {
@@ -792,6 +802,42 @@ export class UIManager {
     this.audio.play('whatsapp_ping');
     this.showToast('ROAST COPIED! WHATSAPP PE BHEJ DE ✅', 3000);
     return { method: 'clipboard', text: shareText };
+  }
+
+  async shareBpReport(overrides = {}) {
+    this.audio.unlock();
+    const levels = this._levelsCache || [];
+    const activeIdx = Math.max(
+      0,
+      Math.min(Math.max(0, levels.length - 1), this._activeIndexCache || 0)
+    );
+    const summary = summarizeProgress(levels, activeIdx);
+    const curLvl = levels[activeIdx] || summary.continueLevel || null;
+    const chapterLabel = activeIdx >= 15 ? 'CHAPTER 2' : 'CHAPTER 1';
+
+    return shareCard.shareReport(
+      {
+        levelCode:
+          overrides.levelCode ||
+          curLvl?.code ||
+          `LVL ${String(activeIdx + 1).padStart(2, '0')}`,
+        levelName:
+          overrides.levelName || curLvl?.name || summary.currentLevelName || 'KALESH',
+        levelSlug: overrides.levelSlug || curLvl?.slug || null,
+        chapterLabel: overrides.chapterLabel || chapterLabel,
+        clearedCount: overrides.clearedCount ?? summary.clearedCount,
+        totalLevels: overrides.totalLevels ?? (summary.totalPlayable || BUILT_LEVEL_COUNT),
+        totalDeaths: overrides.totalDeaths ?? summary.careerDeaths,
+        rankTitle: overrides.rankTitle || summary.rankTitle,
+      },
+      {
+        telemetry,
+        onNotify: (msg, sfx) => {
+          if (sfx) this.audio.play(sfx);
+          this.showToast(msg, 3000);
+        },
+      }
+    );
   }
 
   async _copyTextSafe(text) {
@@ -1416,7 +1462,17 @@ export class UIManager {
     this.shameBadge.classList.toggle('hidden', !visible);
   }
 
-  showClearBanner({ title, deaths, ghosts, hasNext, onReplay, onNext, onWatchStory = null }) {
+  showClearBanner({
+    title,
+    deaths,
+    ghosts,
+    hasNext,
+    hasBpReport = false,
+    levelSlug = null,
+    onReplay,
+    onNext,
+    onWatchStory = null,
+  }) {
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = 'STAGE COMPLETE';
     }
@@ -1429,6 +1485,18 @@ export class UIManager {
     if (this.seasonCompleteBox) {
       this.seasonCompleteBox.classList.add('hidden');
       this.seasonCompleteBox.innerHTML = '';
+    }
+    if (this.btnBannerBp) {
+      if (hasBpReport) {
+        this.btnBannerBp.classList.remove('hidden');
+        this.btnBannerBp.onclick = (e) => {
+          e.stopPropagation();
+          this.shareBpReport({ levelSlug });
+        };
+      } else {
+        this.btnBannerBp.classList.add('hidden');
+        this.btnBannerBp.onclick = null;
+      }
     }
     if (this.btnBannerShare) {
       this.btnBannerShare.classList.remove('hidden');
@@ -1525,6 +1593,13 @@ export class UIManager {
       this.seasonCompleteBox.classList.remove('hidden');
     }
 
+    if (this.btnBannerBp) {
+      this.btnBannerBp.classList.remove('hidden');
+      this.btnBannerBp.onclick = (e) => {
+        e.stopPropagation();
+        this.shareBpReport();
+      };
+    }
     if (this.btnBannerShare) {
       this.btnBannerShare.classList.remove('hidden');
       this.btnBannerShare.onclick = (e) => {

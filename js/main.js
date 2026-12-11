@@ -7,6 +7,9 @@ import { markIntroSeen } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
+import { platformAdapter } from './systems/platformAdapter.js';
+import { shareCard } from './systems/shareCard.js';
+import { telemetry } from './systems/telemetry.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
 import level0Sandbox from './levels/level0_sandbox.js';
@@ -55,6 +58,7 @@ function applyQuerySafeAreaOverrides() {
 
 function bootstrap() {
   applyQuerySafeAreaOverrides();
+  void platformAdapter.init();
   const canvas = document.getElementById('game-canvas');
   const touchButtons = {
     left: document.getElementById('btn-left'),
@@ -168,6 +172,7 @@ function bootstrap() {
       }
       audio.stopMeme();
       audio.stopTheme();
+      platformAdapter.gameplayStop();
       ui.showTitleScreen({
         onStart: (targetIndex) => handlePlayStart(targetIndex),
       });
@@ -188,7 +193,7 @@ function bootstrap() {
     slot: 20,
   };
 
-  levelManager = new LevelManager({ input, audio, renderer, ui });
+  levelManager = new LevelManager({ input, audio, renderer, ui, isBotMode: isAutomatedMode });
   levelManager.registerLevels([
     level0Sandbox,
     level1FreeTrial,
@@ -219,6 +224,7 @@ function bootstrap() {
   ]);
   levelManager.load(0);
   syncPortraitGate();
+  platformAdapter.gameplayStop();
   ui.showTitleScreen({
     onStart: (targetIndex) => handlePlayStart(targetIndex),
   });
@@ -293,6 +299,7 @@ function bootstrap() {
   registerDefaultBots(bots);
 
   window.__bots = bots;
+  window.__kaleshStats = () => telemetry.getStats();
   window.__engine = {
     levelManager,
     input,
@@ -302,6 +309,9 @@ function bootstrap() {
     introCutscene,
     roastDirector,
     feverMetaTrolls,
+    shareCard,
+    platformAdapter,
+    telemetry,
     startIntro: (idx = 0) => startIntroCutscene(idx),
     playstyleProfiler: levelManager.playstyleProfiler,
     chaosDirector: levelManager.chaosDirector,

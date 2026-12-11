@@ -7,6 +7,9 @@ import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { ROAST_CATEGORIES, RoastDirector } from '../systems/roastDirector.js';
 import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
+import { PLATFORMS, PlatformAdapter } from '../systems/platformAdapter.js';
+import { BP_CARD_HEIGHT, BP_CARD_WIDTH, ShareCardGenerator, computeMedicalDiagnosis } from '../systems/shareCard.js';
+import { TelemetryTracker } from '../systems/telemetry.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -2609,9 +2612,9 @@ export function registerDefaultBots(harness) {
     const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
     assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
 
-    // 8. Verify all 13 new Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
+    // 8. Verify all 10 copyright-safe Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
     const pack3Entries = Object.entries(PACK3_SOUND_PATHS);
-    assert(pack3Entries.length === 13, `Expected 13 Pack 3 MP3 entries, got ${pack3Entries.length}`);
+    assert(pack3Entries.length === 10, `Expected 10 Pack 3 MP3 entries, got ${pack3Entries.length}`);
     for (const [key, url] of pack3Entries) {
       assert(!url.startsWith('/'), `Asset path must be relative: ${url}`);
       assert(realAudio.resolveSoundKey(key) === key, `Real Pack 3 sound "${key}" shadowed by alias: ${realAudio.resolveSoundKey(key)}`);
@@ -2870,6 +2873,113 @@ export function registerDefaultBots(harness) {
     assert(meta.getState().unlockedIds.length === unlockedCountBefore, 'Expected achievements to stay unlocked once per session');
 
     return { ok: true, slug: 'sandbox', botName: 'feverMetaTrollsSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── Growth & Monetization: ShareCard + PlatformAdapter + Synth Stings + Telemetry Test ──
+  harness.register('sandbox', 'shareCardAndAdapterSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+    const realAudio = harness.levelManager.audio;
+    assert(realAudio, 'Expected AudioManager instance on levelManager');
+
+    // 1. Copyright-safe procedural comic stings (moved out of PACK3_SOUND_PATHS MP3s -> 0 network 404s)
+    const synthStings = ['dramatic_serial_sting', 'kanchana_jumpscare', 'meri_jung_sad'];
+    for (const k of synthStings) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Copyrighted MP3 key "${k}" must not exist in PACK3_SOUND_PATHS`);
+      assert(realAudio.resolveSoundKey(k) === k, `Synth sting "${k}" must resolve directly, got ${realAudio.resolveSoundKey(k)}`);
+      assert(realAudio.hasSound(k), `Synth sting "${k}" must remain registered in AudioManager`);
+      assert(realAudio.getChannelForKey(k) === 'meme', `Synth sting "${k}" should route to meme channel`);
+      const prevMuted = realAudio.muted;
+      realAudio.muted = true;
+      const playRes = realAudio.play(k);
+      realAudio.muted = prevMuted;
+      assert(playRes && playRes.key === k && playRes.wishlist === false, `Expected clean play result for ${k}, got ${JSON.stringify(playRes)}`);
+    }
+    if (typeof realAudio.unlock === 'function' && realAudio.ctx) {
+      for (const k of synthStings) {
+        realAudio._playSynth(k, 'meme', 0.25, 9000, []);
+      }
+      realAudio.stopMeme?.();
+    }
+
+    // 2. 1-Tap Viral BP Medical Report Share Card (1080x1350 pure Paper-Ink canvas)
+    const diagLow = computeMedicalDiagnosis(3);
+    const diagMid = computeMedicalDiagnosis(12);
+    const diagHigh = computeMedicalDiagnosis(24);
+    const diagCrit = computeMedicalDiagnosis(34);
+    assert(diagLow.bpReading === '120/80 · NORMAL' && diagLow.diagnosis === 'LEGENDARY SURVIVOR', `Unexpected diagLow: ${JSON.stringify(diagLow)}`);
+    assert(diagMid.bpReading === '156/100 · ELEVATED' && diagMid.diagnosis === 'TRUST ISSUES DETECTED', `Unexpected diagMid: ${JSON.stringify(diagMid)}`);
+    assert(diagHigh.bpReading === '198/130 · HIGH ALERT', `Unexpected diagHigh: ${JSON.stringify(diagHigh)}`);
+    assert(diagCrit.bpReading === '240/160 · CRITICAL' && diagCrit.diagnosis === 'CERTIFIED RAGE QUITTER', `Unexpected diagCrit: ${JSON.stringify(diagCrit)}`);
+
+    const cardGen = new ShareCardGenerator();
+    const bpCanvas = cardGen.renderToCanvas({
+      levelCode: 'LVL 05',
+      levelName: 'ROBOT',
+      chapterLabel: 'CHAPTER 1',
+      clearedCount: 5,
+      totalLevels: 26,
+      totalDeaths: 34,
+      rankTitle: 'CERTIFIED RAGE QUITTER',
+    });
+    assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, `Expected 1080x1350 BP canvas, got ${bpCanvas.width}x${bpCanvas.height}`);
+    const dataUrl = bpCanvas.toDataURL('image/png');
+    assert(dataUrl.startsWith('data:image/png;base64,') && dataUrl.length > 5000, 'Expected non-empty rendered PNG dataUrl');
+
+    // 3. PlatformAdapter standalone + mocked Poki/CrazyGames lifecycle hooks
+    const adapter = new PlatformAdapter();
+    const initPlat = await adapter.init({});
+    assert(initPlat === PLATFORMS.STANDALONE && adapter.initialized === true, `Expected standalone init, got ${initPlat}`);
+    adapter.gameplayStart();
+    adapter.happyTime(0.8);
+    adapter.gameplayStop();
+    const st = adapter.getState();
+    assert(st.happyTimeCount === 1 && st.gameplayActive === false, `Unexpected adapter state: ${JSON.stringify(st)}`);
+    const interBot = await adapter.showInterstitial({ isBot: true });
+    assert(interBot.shown === false && interBot.reason === 'skipped', `Expected bot interstitial skip, got ${JSON.stringify(interBot)}`);
+    let rewardedFired = false;
+    const rwBot = await adapter.showRewarded(() => {
+      rewardedFired = true;
+    }, { isBot: true });
+    assert(rwBot.rewarded === false && !rewardedFired, 'Expected standalone/bot rewarded break to skip safely');
+    const mockPokiWin = { PokiSDK: { init: async () => {} } };
+    assert(adapter.detectPlatform(mockPokiWin) === PLATFORMS.POKI, 'Expected Poki SDK auto-detection');
+    assert(window.__engine?.platformAdapter?.platform === PLATFORMS.STANDALONE, 'Expected live engine platformAdapter in standalone mode');
+
+    // 4. Lightweight localStorage Funnel Telemetry (restore cleanly after test)
+    const prevStatsRaw = window.localStorage.getItem('kalesh_stats_v1');
+    try {
+      const tracker = new TelemetryTracker();
+      tracker.reset();
+      tracker.recordStart('gaddari');
+      tracker.recordStart('gaddari');
+      tracker.recordDeath('gaddari', 'spike');
+      tracker.recordClear('gaddari', 4.25);
+      tracker.recordShare('gaddari');
+      const snap = tracker.getStats();
+      assert(
+        snap.totalStarts === 2 &&
+          snap.totalDeaths === 1 &&
+          snap.totalClears === 1 &&
+          snap.totalShares === 1 &&
+          snap.levels.gaddari?.bestTimeMs === 4250 &&
+          snap.levels.gaddari?.dropOffPct === 50,
+        `Unexpected telemetry snapshot: ${JSON.stringify(snap)}`
+      );
+      assert(typeof window.__kaleshStats === 'function', 'Expected window.__kaleshStats helper to be exposed');
+      const liveStats = window.__kaleshStats();
+      assert(liveStats && typeof liveStats === 'object' && typeof liveStats.totalStarts === 'number', 'Expected valid live telemetry object');
+    } finally {
+      if (prevStatsRaw === null) {
+        window.localStorage.removeItem('kalesh_stats_v1');
+      } else {
+        window.localStorage.setItem('kalesh_stats_v1', prevStatsRaw);
+      }
+      window.__engine?.telemetry?._load?.();
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'shareCardAndAdapterSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // ── LVL 25 ("aawaz_aa_gayi") Bots ──────────────────────────────────────────
