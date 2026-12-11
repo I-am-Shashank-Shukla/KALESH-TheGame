@@ -1,5 +1,6 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { THEME_ERAS, themeDirector } from '../systems/themeDirector.js';
 import { tiles } from '../utils/tiles.js';
 
@@ -228,7 +229,9 @@ function drawChaiKettleBeat1(g) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(
-    phase === 'warning' ? 'CHAI GIR RAHI HAI!' : 'GARAM CHAI ☕',
+    phase === 'warning'
+      ? i18n.pick('SPILLING HOT TEA!', 'CHAI GIR RAHI HAI!')
+      : i18n.pick('HOT TEA ☕', 'GARAM CHAI ☕'),
     cx,
     signY + signH * 0.5 + 0.5
   );
@@ -369,9 +372,9 @@ function drawChaiPitAndExpress(g) {
   g.font = '900 9.5px "JetBrains Mono", monospace';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('CHAI EXPRESS', p.x + p.w * 0.5, p.y + p.h * 0.5 + 0.5);
+  g.fillText(i18n.pick('TEA EXPRESS', 'CHAI EXPRESS'), p.x + p.w * 0.5, p.y + p.h * 0.5 + 0.5);
 
-  // "CHAI BREAK — 2 SEC ☕" comic bubble right above platform during pause
+  // "TEA BREAK — 2 SEC ☕" comic bubble right above platform during pause
   if (onBreak) {
     const bw = 158;
     const bh = 28;
@@ -399,7 +402,7 @@ function drawChaiPitAndExpress(g) {
 
     g.fillStyle = CHAI_DARK;
     g.font = '900 10px "JetBrains Mono", monospace';
-    g.fillText('CHAI BREAK — 2 SEC ☕', bx + bw * 0.5, by + bh * 0.5 + bob + 0.5);
+    g.fillText(i18n.pick('TEA BREAK — 2 SEC ☕', 'CHAI BREAK — 2 SEC ☕'), bx + bw * 0.5, by + bh * 0.5 + bob + 0.5);
   }
   g.restore();
 }
@@ -570,7 +573,7 @@ export default {
       state.kettlePhase = 'warning';
       state.kettleTicks = 0;
       ctx.audio?.play?.('cartoon_tiptoe');
-      ctx.setNarrator?.('CHAI GIR RAHI HAI!', 1200);
+      ctx.setNarrator?.(i18n.pick('HOT TEA POURING!', 'CHAI GIR RAHI HAI!'), 1200);
     } else if (state.kettlePhase === 'warning') {
       state.kettleTicks += 1;
       if (state.kettleTicks >= KETTLE_WARN_TICKS) {
@@ -582,7 +585,7 @@ export default {
       state.kettleTicks += 1;
       if (rectsOverlap(hero, POUR_HAZARD_BOX)) {
         ctx.triggerDeath(
-          'Chai garam thi bhai! 1 second ruk jaata! ☕😂',
+          i18n.pick('The tea was boiling! Wait 1 second! ☕😂', 'Chai garam thi bhai! 1 second ruk jaata! ☕😂'),
           'sarcastic_claps',
           { reason: 'garam_chai' }
         );
@@ -593,7 +596,7 @@ export default {
       }
     }
 
-    // ─── BEAT 2: Lazy Chai Express Platform ───────────────────────────────
+    // ─── BEAT 2: Lazy Tea Express Platform ───────────────────────────────
     const plat = state.chaiPlat;
     plat.dx = 0;
     plat.dy = 0;
@@ -619,14 +622,14 @@ export default {
         state.ferryPhase = 'break';
         state.ferryBreakTicks = 0;
         ctx.audio?.play?.('goofy_clown_horn');
-        ctx.setNarrator?.('CHAI BREAK — 2 SEC ☕', 1800);
+        ctx.setNarrator?.(i18n.pick('TEA BREAK — 2 SEC ☕', 'CHAI BREAK — 2 SEC ☕'), 1800);
       }
     } else if (state.ferryPhase === 'break') {
       state.ferryBreakTicks += 1;
       if (state.ferryBreakTicks >= CHAI_BREAK_TICKS) {
         state.ferryPhase = 'moving_2';
         ctx.audio?.play?.('yaad_aya');
-        ctx.setNarrator?.('CHALO BHAI!', 1400);
+        ctx.setNarrator?.(i18n.pick('BREAK OVER — LET’S ROLL!', 'CHALO BHAI!'), 1400);
       }
     } else if (state.ferryPhase === 'moving_2') {
       const targetX = tx(CHAI_PLAT_DOCK_X_T);
@@ -647,7 +650,7 @@ export default {
       hero.y + hero.h > FLOOR_Y + 26
     ) {
       ctx.triggerDeath(
-        'Arre ruk jaata! Platform chai pee ke aage jaata hai! ☕🤡',
+        i18n.pick('Should have waited! The ferry moves again after its tea break! ☕🤡', 'Arre ruk jaata! Platform chai pee ke aage jaata hai! ☕🤡'),
         'sarcastic_claps',
         { reason: 'chai_panic_pit' }
       );
@@ -665,7 +668,7 @@ export default {
       state.vipFlapTimer = 0;
       ctx.audio?.play?.('goofy_clown_horn');
       ctx.triggerDeath(
-        'VIP Exit nakli tha! Upar se kood ke chhote Green Door mein jaa! 🚪😂',
+        i18n.pick('That VIP Exit was cardboard! Jump over it to the small green Exit! 🚪😂', 'VIP Exit nakli tha! Upar se kood ke chhote Green Door mein jaa! 🚪😂'),
         'sarcastic_claps',
         { reason: 'vip_cardboard' }
       );
@@ -684,7 +687,7 @@ export default {
       return {
         reason: 'chai_panic_pit',
         soundKey: 'sarcastic_claps',
-        roast: 'Arre ruk jaata! Platform chai pee ke aage jaata hai! ☕🤡',
+        roast: i18n.pick('Should have waited! The ferry moves again after its tea break! ☕🤡', 'Arre ruk jaata! Platform chai pee ke aage jaata hai! ☕🤡'),
       };
     }
     return null;
@@ -719,7 +722,7 @@ export default {
     if (!state) return;
     void ctx;
 
-    drawPaperFloor(g, tx(0), tw(FLOOR_START_END_T), 'CHAI BREAK CAFE', tx(8.4));
+    drawPaperFloor(g, tx(0), tw(FLOOR_START_END_T), i18n.pick('TEA BREAK CAFE', 'CHAI BREAK CAFE'), tx(8.4));
     drawChaiKettleBeat1(g);
     drawChaiPitAndExpress(g);
     drawPaperFloor(

@@ -6,40 +6,82 @@
  * 100% deterministic (zero Math.random, zero ctx.filter, zero CSS filter:, zero Date.now/setTimeout).
  */
 
+import { i18n } from './i18n.js';
+
+function getAchievementCatalog() {
+  return {
+    gravity_works: {
+      id: 'gravity_works',
+      headline: '🏆 ACHIEVEMENT UNLOCKED — "Gravity Works"',
+      title: 'Gravity Works',
+      subtitle: i18n.pick('Tested the floor. Definitely solid.', 'Zameen test kar li. Solid hai.'),
+      soundKey: 'yaad_aya',
+    },
+    respawn_speedrunner: {
+      id: 'respawn_speedrunner',
+      headline: '🏆 ACHIEVEMENT UNLOCKED — "Respawn Speedrunner"',
+      title: 'Respawn Speedrunner',
+      subtitle: i18n.pick('New national speedrun record for dying.', 'Marne ka national record.'),
+      soundKey: 'sarcastic_claps',
+    },
+    rent_free_failure: {
+      id: 'rent_free_failure',
+      headline: '🏆 ACHIEVEMENT UNLOCKED — "Rent-Free Failure"',
+      title: 'Rent-Free Failure',
+      subtitle: i18n.pick('Start paying rent for this room.', 'Is level ka kiraya de de ab.'),
+      soundKey: 'yaad_aya',
+    },
+    professional_choker: {
+      id: 'professional_choker',
+      headline: '🏆 ACHIEVEMENT UNLOCKED — "Professional Choker"',
+      title: 'Professional Choker',
+      subtitle: i18n.pick('Touched the exit handle and bounced back.', 'Darwaze pe aake wapas.'),
+      soundKey: 'sarcastic_claps',
+    },
+    accidental_victory: {
+      id: 'accidental_victory',
+      headline: '🏆 ACHIEVEMENT UNLOCKED — "Accidental Victory"',
+      title: 'Accidental Victory',
+      subtitle: i18n.pick('Won strictly by cosmic accident.', 'Galti se jeet gaya.'),
+      soundKey: 'yaad_aya',
+    },
+  };
+}
+
 export const FEVER_ACHIEVEMENT_DEFS = Object.freeze({
   gravity_works: Object.freeze({
     id: 'gravity_works',
     headline: '🏆 ACHIEVEMENT UNLOCKED — "Gravity Works"',
     title: 'Gravity Works',
-    subtitle: 'Zameen test kar li. Solid hai.',
+    subtitle: 'Tested the floor. Definitely solid.',
     soundKey: 'yaad_aya',
   }),
   respawn_speedrunner: Object.freeze({
     id: 'respawn_speedrunner',
     headline: '🏆 ACHIEVEMENT UNLOCKED — "Respawn Speedrunner"',
     title: 'Respawn Speedrunner',
-    subtitle: 'Marne ka national record.',
+    subtitle: 'New national speedrun record for dying.',
     soundKey: 'sarcastic_claps',
   }),
   rent_free_failure: Object.freeze({
     id: 'rent_free_failure',
     headline: '🏆 ACHIEVEMENT UNLOCKED — "Rent-Free Failure"',
     title: 'Rent-Free Failure',
-    subtitle: 'Is level ka kiraya de de ab.',
+    subtitle: 'Start paying rent for this room.',
     soundKey: 'yaad_aya',
   }),
   professional_choker: Object.freeze({
     id: 'professional_choker',
     headline: '🏆 ACHIEVEMENT UNLOCKED — "Professional Choker"',
     title: 'Professional Choker',
-    subtitle: 'Darwaze pe aake wapas.',
+    subtitle: 'Touched the exit handle and bounced back.',
     soundKey: 'sarcastic_claps',
   }),
   accidental_victory: Object.freeze({
     id: 'accidental_victory',
     headline: '🏆 ACHIEVEMENT UNLOCKED — "Accidental Victory"',
     title: 'Accidental Victory',
-    subtitle: 'Galti se jeet gaya.',
+    subtitle: 'Won strictly by cosmic accident.',
     soundKey: 'yaad_aya',
   }),
 });
@@ -47,7 +89,7 @@ export const FEVER_ACHIEVEMENT_DEFS = Object.freeze({
 export const FEVER_ACHIEVEMENT_TICKS = 180; // 3.0s @ 60Hz
 export const FEVER_GLITCH_TICKS = 45; // 0.75s @ 60Hz
 export const FEVER_SPEEDRUN_WINDOW_TICKS = 720; // < 12s @ 60Hz
-export const FEVER_GLITCH_LABELS = Object.freeze(['999+', '∞', 'CHHOD DE', '🤡']);
+export const FEVER_GLITCH_LABELS = Object.freeze(['999+', '∞', 'GIVE UP', '🤡']);
 
 const BANNER_W = 340;
 const BANNER_H = 52;
@@ -136,14 +178,17 @@ export class FeverMetaTrolls {
       this.ui?.setEasyModeBaitState?.({
         visible: true,
         dodged: this.easyModeState === 'dodged',
-        label: this.easyModeState === 'dodged' ? 'PAKAD KE DIKHA' : '✨ EASY MODE',
+        label:
+          this.easyModeState === 'dodged'
+            ? i18n.pick('CATCH ME FIRST', 'PAKAD KE DIKHA')
+            : '✨ EASY MODE',
       });
     }
   }
 
   _queueAchievement(id) {
     if (this.unlockedAchievements.has(id)) return false;
-    const def = FEVER_ACHIEVEMENT_DEFS[id];
+    const def = getAchievementCatalog()[id];
     if (!def) return false;
     this.unlockedAchievements.add(id);
 
@@ -196,7 +241,10 @@ export class FeverMetaTrolls {
 
     // 2. Lying Death Counter on every 4th death in same level
     if (this.levelDeaths > 0 && this.levelDeaths % 4 === 0) {
-      this.glitchLabel = FEVER_GLITCH_LABELS[this._glitchIdx % FEVER_GLITCH_LABELS.length];
+      const glitchSet = i18n.isHinglish()
+        ? ['999+', '∞', 'CHHOD DE', '🤡']
+        : FEVER_GLITCH_LABELS;
+      this.glitchLabel = glitchSet[this._glitchIdx % glitchSet.length];
       this._glitchIdx += 1;
       this.glitchTicksLeft = FEVER_GLITCH_TICKS;
       this.ui?.setDeathCounterGlitch?.(this.glitchLabel);
@@ -237,7 +285,7 @@ export class FeverMetaTrolls {
       this.ui?.setEasyModeBaitState?.({
         visible: true,
         dodged: true,
-        label: 'PAKAD KE DIKHA',
+        label: i18n.pick('CATCH ME FIRST', 'PAKAD KE DIKHA'),
       });
       return 'dodged';
     }
@@ -246,7 +294,10 @@ export class FeverMetaTrolls {
       this.easyModeDismissedThisLevel = true;
       this.audio?.play?.('goofy_clown_horn');
       this.ui?.setEasyModeBaitState?.({ visible: false, puff: true });
-      this.ui?.showToast?.('Easy mode? Yeh game nahi, zindagi hai.', 2600);
+      this.ui?.showToast?.(
+        i18n.pick('Easy mode? Life does not have one either.', 'Easy mode? Yeh game nahi, zindagi hai.'),
+        2600
+      );
       return 'dismissed';
     }
     return 'ignored';

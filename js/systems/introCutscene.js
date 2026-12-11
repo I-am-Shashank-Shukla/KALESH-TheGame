@@ -1,4 +1,5 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../config.js';
+import { i18n } from './i18n.js';
 
 export const INTRO_TOTAL_TICKS = 1200; // 20.0s @ 60Hz deterministic
 export const INTRO_FPS = 60;
@@ -14,12 +15,27 @@ const ACT_BOUNDS = Object.freeze({
 });
 
 const ACT_SUBTITLES = Object.freeze({
-  1: "02:14 AM. Guddu ne 'Free GTA 6 (1.4 MB)' pe click kar diya...",
-  2: 'Terms & Conditions padha nahi — aatma aur BP dono zapt!',
-  3: 'Ab Guddu is Cursed Rage Engine mein phans chuka hai.',
-  4: 'Bahar jaane ka ek hi rasta — woh Green Exit Door.',
-  5: 'Par yeh game tera BP choosne ke liye bana hai. ITNA AASAAN THODI HAI!',
-  6: '',
+  1: {
+    en: "02:14 AM. Leo clicked on 'Free Mega Game 6 (1.4 MB)'...",
+    hinglish: "02:14 AM. Guddu ne 'Free Mega Game 6 (1.4 MB)' pe click kar diya...",
+  },
+  2: {
+    en: 'Skipped the Terms & Conditions — Soul AND sanity confiscated!',
+    hinglish: 'Terms & Conditions padha nahi — aatma aur BP dono zapt!',
+  },
+  3: {
+    en: 'Now he is trapped inside this Cursed Rage Engine.',
+    hinglish: 'Ab Guddu is Cursed Rage Engine mein phans chuka hai.',
+  },
+  4: {
+    en: 'Only one way out — that Green Exit Door.',
+    hinglish: 'Bahar jaane ka ek hi rasta — woh Green Exit Door.',
+  },
+  5: {
+    en: 'But this game is built to drain your sanity. NOT THAT EASY!',
+    hinglish: 'Par yeh game tera BP choosne ke liye bana hai. ITNA AASAAN THODI HAI!',
+  },
+  6: { en: '', hinglish: '' },
 });
 
 export const INTRO_PANEL_PATHS = Object.freeze([
@@ -483,8 +499,9 @@ export class IntroCutscene {
     ctx.fillStyle = C_VERMILION;
     ctx.fillRect(0, botY, LOGICAL_WIDTH * progress, 2);
 
-    // Cinema-tracked Hinglish subtitle with smooth 0.25s fade-in/out per act
-    const subtitle = ACT_SUBTITLES[act] || '';
+    // Cinema-tracked subtitle (EN / Hinglish) with smooth 0.25s fade-in/out per act
+    const subObj = ACT_SUBTITLES[act];
+    const subtitle = subObj ? (i18n.isHinglish() ? subObj.hinglish : subObj.en) : '';
     if (subtitle) {
       const subAlpha = this._computeSubtitleAlpha(act, t);
       if (subAlpha > 0.01) {
@@ -605,7 +622,7 @@ export class IntroCutscene {
     ctx.fillText('2%', 160, 86);
     ctx.restore();
 
-    // At 1.1s (tick 66), Paper-Ink FREE GTA 6 popup springs cleanly into dark right space
+    // At 1.1s (tick 66), Paper-Ink FREE MEGA GAME 6 popup springs cleanly into dark right space
     if (t >= 66) {
       const popP = easeOutBack(clamp01((t - 66) / 18));
       const popX = 796;
@@ -618,10 +635,10 @@ export class IntroCutscene {
       ctx.fillStyle = C_GREEN;
       ctx.fillRect(-109, -81, 218, 34);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 13px "JetBrains Mono", monospace';
+      ctx.font = '900 11.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('FREE GTA 6 (1.4 MB)', 0, -64);
+      ctx.fillText('FREE MEGA GAME 6 (1.4 MB)', 0, -64);
 
       ctx.fillStyle = C_AMBER;
       drawPaperBox(ctx, -64, -38, 128, 22, C_AMBER, C_INK, 2, 2, 4);

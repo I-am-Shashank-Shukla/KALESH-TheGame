@@ -170,7 +170,7 @@ function resetAttempt(ctx) {
   td.setDetailLevel(1);
   state = createInitialState();
   syncPlatforms(ctx);
-  ctx.narrator.say('Har jump pe MS Paint canvas chhota hoga! Upar 100% dhoondh!');
+  ctx.narrator.say('Every jump shrinks the SketchPad canvas! Find 100% up top!');
 }
 
 function computeShrinkBox(scale) {
@@ -564,7 +564,7 @@ function drawMsPaintForeground(g) {
   g.font = '800 10px "JetBrains Mono", monospace';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('untitled - Paint', 15, 17);
+  g.fillText('untitled - SketchPad', 15, 17);
 
   const tools = [
     { id: 'RESIZE', label: 'RESIZE', badge: '⤡' },
@@ -725,7 +725,7 @@ export default {
     // Pit 1 Spikes (6.2 .. 8.2t — only lethal once descending below ledge FLOOR_Y + 4)
     const inPit1 = heroCenterT >= PIT_1_START_T && heroCenterT <= PIT_1_END_T;
     if (inPit1 && hero.y + hero.h > FLOOR_Y + 4) {
-      ctx.triggerDeath('MS Paint ke gaddhe mein gir gaya!', 'bonk', {
+      ctx.triggerDeath('Fell into the SketchPad pit!', 'bonk', {
         reason: 'mspaint_pit',
       });
       return;

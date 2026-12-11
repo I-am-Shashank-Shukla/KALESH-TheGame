@@ -3,6 +3,8 @@
  * Pure client-side 1080x1350 offscreen Canvas renderer (allocated ONLY on demand,
  * zero ctx.filter, zero Math.random(), zero level-loop allocations).
  */
+import { i18n } from './i18n.js';
+import { platformAdapter } from './platformAdapter.js';
 
 export const BP_CARD_WIDTH = 1080;
 export const BP_CARD_HEIGHT = 1350;
@@ -46,7 +48,7 @@ export function computeMedicalDiagnosis(totalDeaths = 0) {
     bpReading: '240/160 · CRITICAL',
     diagnosis: 'CERTIFIED RAGE QUITTER',
     accentColor: VERMILION,
-    note: 'Emergency Garam Chai prescribed immediately.',
+    note: 'Emergency Tea prescribed immediately.',
   });
 }
 
@@ -351,9 +353,14 @@ export class ShareCardGenerator {
     ctx.textAlign = 'center';
     ctx.fillStyle = MUTED_INK;
     ctx.font = '700 20px "JetBrains Mono", monospace';
-    ctx.fillText(`RX: ${diag.note}`, BP_CARD_WIDTH * 0.5, stampY + 86);
+    ctx.fillText(
+      diag.note || i18n.pick('Emergency Tea prescribed immediately.', 'Emergency Garam Chai prescribed immediately.'),
+      BP_CARD_WIDTH * 0.5,
+      stampY + 86
+    );
 
-    // Footer CTA Strip
+    // Footer CTA Strip (outbound URL hidden automatically on portal builds)
+    const hideExternalUrl = Boolean(platformAdapter.isPortalRestricted?.());
     const footH = 96;
     const footY = cardY + cardH - footH - 24;
     ctx.fillStyle = AMBER;
@@ -364,9 +371,21 @@ export class ShareCardGenerator {
 
     ctx.fillStyle = INK;
     ctx.font = '800 30px "Space Grotesk", sans-serif';
-    ctx.fillText('PLAY FREE: kalesh-thegame.pages.dev', BP_CARD_WIDTH * 0.5, footY + 36);
+    ctx.fillText(
+      hideExternalUrl
+        ? 'OFFICIAL DIAGNOSTIC REPORT · KALESH'
+        : 'PLAY FREE: kalesh-thegame.pages.dev',
+      BP_CARD_WIDTH * 0.5,
+      footY + 36
+    );
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('CHALLENGE A FRIEND · CHECK THEIR BP TOO', BP_CARD_WIDTH * 0.5, footY + 72);
+    ctx.fillText(
+      hideExternalUrl
+        ? i18n.pick('CHECK YOUR BLOOD PRESSURE TOO', 'APNA BP BHI CHECK KARO')
+        : i18n.pick('CHALLENGE A FRIEND · CHECK THEIR BP TOO', 'CHALLENGE A FRIEND · UNKA BHI BP CHECK KARO'),
+      BP_CARD_WIDTH * 0.5,
+      footY + 72
+    );
 
     return canvas;
   }
@@ -374,7 +393,15 @@ export class ShareCardGenerator {
   async shareReport(reportData = {}, { telemetry = null, onNotify = null } = {}) {
     const canvas = this.renderToCanvas(reportData);
     const diag = computeMedicalDiagnosis(reportData.totalDeaths || 0);
-    const shareText = `Mera KALESH BP Report aaya: ${diag.bpReading} (${diag.diagnosis}) 💀 ${reportData.totalDeaths || 0} deaths! Tu check kar: https://kalesh-thegame.pages.dev`;
+    const hideUrl = Boolean(platformAdapter.isPortalRestricted?.());
+    const deathsVal = reportData.totalDeaths || 0;
+    const baseText = i18n.pick(
+      `My KALESH BP Report: ${diag.bpReading} (${diag.diagnosis}) 💀 ${deathsVal} deaths!`,
+      `Mera KALESH BP Report aaya: ${diag.bpReading} (${diag.diagnosis}) 💀 ${deathsVal} deaths!`
+    );
+    const shareText = hideUrl
+      ? baseText
+      : `${baseText} ${i18n.pick('Check yours:', 'Tu check kar:')} https://kalesh-thegame.pages.dev`;
 
     telemetry?.recordShare?.(reportData.levelSlug || null);
 
@@ -395,7 +422,7 @@ export class ShareCardGenerator {
         };
         if (!navigator.canShare || navigator.canShare({ files: [file] })) {
           await navigator.share(payload);
-          onNotify?.('BP REPORT SHARED! 📲', 'whatsapp_ping');
+          onNotify?.(i18n.t('toast_bp_shared'), 'whatsapp_ping');
           return { method: 'web_share_file', canvas };
         }
       } catch (err) {
@@ -421,7 +448,7 @@ export class ShareCardGenerator {
       // Ignore download denial in restricted headless sandboxes
     }
 
-    onNotify?.('BP REPORT SAVED! WHATSAPP / REELS PE DAAL DE 📤', 'whatsapp_ping');
+    onNotify?.(i18n.t('toast_bp_saved'), 'whatsapp_ping');
     return { method: 'download', canvas };
   }
 }

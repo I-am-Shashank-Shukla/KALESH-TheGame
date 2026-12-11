@@ -1,12 +1,13 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { THEME_ERAS, themeDirector } from '../systems/themeDirector.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, pxToTileYFromFloor, rectTiles } =
   tiles;
 
-// ─── Broken Doordarshan CRT Palette (Zero ctx.filter, Zero Math.random) ────
+// ─── Broken RetroTV CRT Palette (Zero ctx.filter, Zero Math.random) ─────────
 const CRT_NEON = '#22FF66';
 const CRT_NEON_SOFT = '#99FFBB';
 const CRT_INNER = '#0B3D1A';
@@ -377,7 +378,7 @@ function drawFakeFloorBeat1(g) {
     g.font = '900 9px "JetBrains Mono", monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('JHOOTH THA 🤡', fx + fw * 0.5, FLOOR_Y + 62);
+    g.fillText(i18n.pick('IT WAS A LIE 🤡', 'JHOOTH THA 🤡'), fx + fw * 0.5, FLOOR_Y + 62);
   }
 }
 
@@ -582,7 +583,7 @@ function drawExitDoorAndGaslight(g) {
     g.strokeRect(-34, -8, 68, 16);
     g.fillStyle = INK;
     g.font = '900 8.5px "JetBrains Mono", monospace';
-    g.fillText('NAKLI DOOR!', 0, 0.5);
+    g.fillText(i18n.pick('FAKE DOOR!', 'NAKLI DOOR!'), 0, 0.5);
     g.restore();
   }
 
@@ -716,14 +717,31 @@ export default {
     // ─── Opening Line (tick >= 12) ────────────────────────────────────────
     if (!state.startLineFired && state.tick >= 12 && !state.narratorBanner.active) {
       state.startLineFired = true;
-      setNarratorBanner(ctx, 'start', 'Relax... iss level mein main help karunga.', 145, 'calm', 'click');
+      setNarratorBanner(
+        ctx,
+        'start',
+        i18n.pick(
+          "Relax... I'll help you beat this level.",
+          'Relax... iss level mein main help karunga.'
+        ),
+        145,
+        'calm',
+        'click'
+      );
     }
 
     // ─── BEAT 1: The Lying Safe Floor (5.8 .. 8.0t) ────────────────────────
     if (!state.baitWalkFired && heroCenterT >= 3.0) {
       state.startLineFired = true;
       state.baitWalkFired = true;
-      setNarratorBanner(ctx, 'bait_walk', 'Seedha chal... floor bilkul safe hai.', 140, 'calm', 'click');
+      setNarratorBanner(
+        ctx,
+        'bait_walk',
+        i18n.pick('Keep walking... the floor is 100% safe.', 'Seedha chal... floor bilkul safe hai.'),
+        140,
+        'calm',
+        'click'
+      );
     }
 
     if (
@@ -736,9 +754,18 @@ export default {
       state.trap1Collapsed = true;
       state.trap1CollapseTimer = 0;
       state.fakeFloor1.solid = false;
-      setNarratorBanner(ctx, 'trap1_die', 'Maine kaha tha na? ...Achha, jhooth tha.', 150, 'mock');
+      setNarratorBanner(
+        ctx,
+        'trap1_die',
+        i18n.pick('See? ...Just kidding, I lied.', 'Maine kaha tha na? ...Achha, jhooth tha.'),
+        150,
+        'mock'
+      );
       ctx.triggerDeath(
-        'Narrator pe bharosa? 100% Solid Floor tha na? 🤡',
+        i18n.pick(
+          'Trusted the Narrator? "100% Solid Floor", right? 🤡',
+          'Narrator pe bharosa? 100% Solid Floor tha na? 🤡'
+        ),
         'sarcastic_claps',
         { reason: 'narrator_pit_lie' }
       );
@@ -753,13 +780,27 @@ export default {
       heroBottomUpT <= 0.15
     ) {
       state.trap1DodgeFired = true;
-      setNarratorBanner(ctx, 'trap1_dodge', 'Ohho... bharosa uth gaya mujhse?', 125, 'mock', 'click');
+      setNarratorBanner(
+        ctx,
+        'trap1_dodge',
+        i18n.pick('Oh... stopped trusting me already?', 'Ohho... bharosa uth gaya mujhse?'),
+        125,
+        'mock',
+        'click'
+      );
     }
 
-    // ─── BEAT 2: "Kasam Se Jump Mat Maarna" Pop-Up Spikes (12.2 .. 13.3t) ───
+    // ─── BEAT 2: "Don't Jump" Pop-Up Spikes (12.2 .. 13.3t) ─────────────────
     if (!state.baitNoJumpFired && heroCenterT >= 9.6) {
       state.baitNoJumpFired = true;
-      setNarratorBanner(ctx, 'bait_nojump', 'Yahaan jump mat maarna. Kasam se.', 135, 'urgent', 'click');
+      setNarratorBanner(
+        ctx,
+        'bait_nojump',
+        i18n.pick('Do NOT jump here. I swear.', 'Yahaan jump mat maarna. Kasam se.'),
+        135,
+        'urgent',
+        'click'
+      );
     }
 
     if (!state.trap2Popped && heroCenterT >= 11.4) {
@@ -769,9 +810,18 @@ export default {
     }
 
     if (state.trap2Popped && rectsOverlap(hero, TRAP2_HAZARD_BOX)) {
-      setNarratorBanner(ctx, 'trap2_die', 'Mera sun ke mar gaya? Akal kahaan hai?', 150, 'mock');
+      setNarratorBanner(
+        ctx,
+        'trap2_die',
+        i18n.pick('Listened to me and died? Zero braincells?', 'Mera sun ke mar gaya? Akal kahaan hai?'),
+        150,
+        'mock'
+      );
       ctx.triggerDeath(
-        'Narrator bola jump mat maar... aur tu maan gaya?! 💀',
+        i18n.pick(
+          'Narrator said don’t jump... and you actually obeyed?! 💀',
+          'Narrator bola jump mat maar... aur tu maan gaya?! 💀'
+        ),
         'goofy_clown_horn',
         { reason: 'narrator_spike_lie' }
       );
@@ -781,13 +831,29 @@ export default {
     // ─── BEAT 3: Reverse-Psychology Ceiling Spikes (16.4 .. 19.6t) ─────────
     if (!state.baitReverseFired && heroCenterT >= 14.5) {
       state.baitReverseFired = true;
-      setNarratorBanner(ctx, 'bait_reverse', 'Ab aage gaddha hai... jaldi jump maar!', 130, 'urgent', 'click');
+      setNarratorBanner(
+        ctx,
+        'bait_reverse',
+        i18n.pick('Pit ahead... JUMP NOW!', 'Ab aage gaddha hai... jaldi jump maar!'),
+        130,
+        'urgent',
+        'click'
+      );
     }
 
     if (rectsOverlap(hero, CEIL_HAZARD_BOX)) {
-      setNarratorBanner(ctx, 'trap3_die', 'Haan, uupar waale spikes bhi dekh lete.', 145, 'mock');
+      setNarratorBanner(
+        ctx,
+        'trap3_die',
+        i18n.pick('Yes, please inspect the ceiling spikes too.', 'Haan, uupar waale spikes bhi dekh lete.'),
+        145,
+        'mock'
+      );
       ctx.triggerDeath(
-        'Reverse psychology mein aa gaya! Neeche se seedha chalna tha! 🔼🤡',
+        i18n.pick(
+          'Fell for reverse psychology! Just walk straight under! 🔼🤡',
+          'Reverse psychology mein aa gaya! Neeche se seedha chalna tha! 🔼🤡'
+        ),
         'meri_jung_sad',
         { reason: 'narrator_ceiling_lie' }
       );
@@ -798,14 +864,19 @@ export default {
     if (heroCenterT > PIT_REAL_START_T && heroCenterT < PIT_REAL_END_T && hero.y + hero.h > FLOOR_Y + 12) {
       if (state.doorGaslightFired) {
         ctx.triggerDeath(
-          'Sacchi darwaza chhod ke peeche kood gaya?! 🚪🤡',
+          i18n.pick(
+            'Seriously left the real door and jumped backward?! 🚪🤡',
+            'Sacchi darwaza chhod ke peeche kood gaya?! 🚪🤡'
+          ),
           'sarcastic_claps',
           { reason: 'narrator_door_bluff' }
         );
       } else {
-        ctx.triggerDeath('2 tile ka khula gaddha bhi nahi dekha?! 🕳️', 'faaah', {
-          reason: 'real_pit',
-        });
+        ctx.triggerDeath(
+          i18n.pick('Missed a literal 2-tile open pit?! 🕳️', '2 tile ka khula gaddha bhi nahi dekha?! 🕳️'),
+          'faaah',
+          { reason: 'real_pit' }
+        );
       }
       return;
     }
@@ -813,7 +884,14 @@ export default {
     // ─── BEAT 4: Exit Door Gaslight (FLOOR_END 22.6 .. 29.8t) ──────────────
     if (!state.doorGaslightFired && heroCenterT >= 23.0 && hero.grounded) {
       state.doorGaslightFired = true;
-      setNarratorBanner(ctx, 'door_gaslight', 'Ruk! Woh darwaza nakli hai! Mat jaa!', 155, 'urgent', 'click');
+      setNarratorBanner(
+        ctx,
+        'door_gaslight',
+        i18n.pick("WAIT! That door is FAKE! Don't go!", 'Ruk! Woh darwaza nakli hai! Mat jaa!'),
+        155,
+        'urgent',
+        'click'
+      );
       ctx.renderer?.triggerShake?.(5, 0.25);
     }
 
@@ -828,7 +906,14 @@ export default {
       state.idleOnEndTicks += 1;
       if (state.idleOnEndTicks >= 150) {
         state.idleFired = true;
-        setNarratorBanner(ctx, 'idle', 'Haan, sochte reh... shaam ho jaayegi.', 140, 'mock', 'click');
+        setNarratorBanner(
+          ctx,
+          'idle',
+          i18n.pick('Keep overthinking... sunset is free.', 'Haan, sochte reh... shaam ho jaayegi.'),
+          140,
+          'mock',
+          'click'
+        );
       }
     } else {
       state.idleOnEndTicks = 0;
@@ -836,7 +921,13 @@ export default {
   },
 
   onExit() {
-    setNarratorBanner(null, 'win', 'Jeet gaya? Tukka tha. Dekhta hoon aage.', 150, 'salty');
+    setNarratorBanner(
+      null,
+      'win',
+      i18n.pick("Won? Pure fluke. Let's see the next one.", 'Jeet gaya? Tukka tha. Dekhta hoon aage.'),
+      150,
+      'salty'
+    );
     return true;
   },
 
@@ -847,13 +938,16 @@ export default {
         return {
           reason: 'narrator_door_bluff',
           soundKey: 'sarcastic_claps',
-          roast: 'Sacchi darwaza chhod ke peeche kood gaya?! 🚪🤡',
+          roast: i18n.pick(
+            'Seriously left the real door and jumped backward?! 🚪🤡',
+            'Sacchi darwaza chhod ke peeche kood gaya?! 🚪🤡'
+          ),
         };
       }
       return {
         reason: 'real_pit',
         soundKey: 'faaah',
-        roast: '2 tile ka khula gaddha bhi nahi dekha?! 🕳️',
+        roast: i18n.pick('Missed a literal 2-tile open pit?! 🕳️', '2 tile ka khula gaddha bhi nahi dekha?! 🕳️'),
       };
     }
     return null;

@@ -208,7 +208,7 @@ function resetAttempt(ctx) {
   });
   state = createInitialState();
   syncPlatforms(ctx);
-  ctx.narrator.say('Doordarshan Test Card! Har rang ka alag physics rule hai!');
+  ctx.narrator.say('RetroTV Test Card! Every color follows its own crazy physics rule!');
 }
 
 function getLogicalCanvasPoint(canvas, clientX, clientY) {
@@ -539,11 +539,11 @@ export default {
   slot: 22,
   slug: 'rang_badalta_duniya',
   code: 'LVL 23',
-  name: 'RANG BADALTA DUNIYA',
+  name: 'COLOR CHAOS',
   adapter: true,
-  narratorIntro: 'Doordarshan Test Card! Har rang ka apna physics kalesh hai!',
-  narratorShame: 'Yellow mein phisla, Cyan mein chhat todi, Magenta mein ulta bhaag gaya — full spectrum roast!',
-  narratorZeroDeath: 'SMPTE Master! Saare rangon aur 1% nakli battery ko aaram se beat kar diya! 📺🌈',
+  narratorIntro: 'RetroTV Test Card! Every color follows its own chaotic physics!',
+  narratorShame: 'Slipped on Yellow, bonked on Cyan, reversed on Magenta — full spectrum roast!',
+  narratorZeroDeath: 'SMPTE Master! Beat every color and the fake 1% battery effortlessly! 📺🌈',
   clearTitle: 'LVL 23 CLEARED — TEST CARD MASTERED! 🌈✅',
   clue: {
     afterDeaths: 3,

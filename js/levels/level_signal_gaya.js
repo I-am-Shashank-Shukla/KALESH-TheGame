@@ -1,6 +1,7 @@
 import { AUDIO_CHANNELS } from '../audio.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { THEME_ERAS, themeDirector } from '../systems/themeDirector.js';
 import { tiles } from '../utils/tiles.js';
 
@@ -177,11 +178,21 @@ function resetAttempt(ctx) {
   const td = ctx.themeDirector || themeDirector;
   td.setEra(THEME_ERAS.MSPAINT);
   td.setDetailLevel(1);
-  td.setTvOsd({ channel: 'CH-01', subtitle: 'KANCHANA HORROR', danger: true, hidden: false });
+  td.setTvOsd({
+    channel: 'CH-01',
+    subtitle: i18n.pick('HORROR CHANNEL', 'HORROR CHANNEL'),
+    danger: true,
+    hidden: false,
+  });
   state = createInitialState();
   syncPlatforms(ctx);
   syncExit(ctx);
-  ctx.narrator.say('MS Paint shortcut dekh ke mat pighalna — aage Mummy ka phone bhi aayega!');
+  ctx.narrator.say(
+    i18n.pick(
+      "Don't fall for the SketchPad shortcut — Mom's phone call is coming up next!",
+      'SketchPad shortcut dekh ke mat pighalna — aage Mom ka phone bhi aayega!'
+    )
+  );
 }
 
 function getLogicalCanvasPoint(canvas, clientX, clientY) {
@@ -258,8 +269,12 @@ function triggerMummyDecline(ctx) {
 
   ctx.audio.play('kanchana_jumpscare', { channel: AUDIO_CHANNELS.MEME });
   ctx.renderer.triggerShake(10, 0.25);
-  ctx.ui.showToast?.('MUMMY KA CALL KAAT DIYA?! GHAR AA TU! 🩴🔥', 2400);
-  ctx.narrator.roast('MUMMY KA CALL KAAT DIYA?! GHAR AA TU! 🩴🔥', {
+  const msg = i18n.pick(
+    'YOU HUNG UP ON MOM?! GET OVER HERE! 🩴🔥',
+    'MOM KA CALL KAAT DIYA?! GHAR AA TU! 🩴🔥'
+  );
+  ctx.ui.showToast?.(msg, 2400);
+  ctx.narrator.roast(msg, {
     duration: 2.0,
     syncHud: true,
   });
@@ -283,15 +298,19 @@ function triggerMummyAccept(ctx) {
   });
   td.setTvOsd({
     channel: 'CH-01',
-    subtitle: 'KANCHANA HORROR',
+    subtitle: 'HORROR CHANNEL',
     danger: true,
     hidden: false,
   });
 
   ctx.audio.play('tv_static_snap', { channel: AUDIO_CHANNELS.SFX });
   ctx.renderer.triggerShake(8, 0.22);
-  ctx.ui.showToast?.('Mummy: Beta dhaniya lete aana... krrrrr... SIGNAL GAYA! 📺', 2800);
-  ctx.narrator.say('Mummy: Beta dhaniya lete aana... krrrrr... SIGNAL GAYA! 📺', 2600);
+  const msg = i18n.pick(
+    'Mom: Pick up groceries on the way... krrrr... SIGNAL LOST! 📺',
+    'Mom: Beta dhaniya lete aana... krrrrr... SIGNAL GAYA! 📺'
+  );
+  ctx.ui.showToast?.(msg, 2800);
+  ctx.narrator.say(msg, 2600);
 }
 
 function triggerChannelPlus(ctx) {
@@ -303,7 +322,7 @@ function triggerChannelPlus(ctx) {
   const td = ctx.themeDirector || themeDirector;
   td.setTvOsd({
     channel: 'CH-02',
-    subtitle: 'DOORDARSHAN EXIT',
+    subtitle: 'RETROTV EXIT',
     danger: false,
     hidden: false,
   });
@@ -311,8 +330,17 @@ function triggerChannelPlus(ctx) {
   ctx.audio.play('tv_static_snap', { channel: AUDIO_CHANNELS.SFX });
   ctx.audio.play('yaad_aya', { channel: AUDIO_CHANNELS.MEME });
   ctx.renderer.triggerShake(6, 0.16);
-  ctx.ui.showToast?.('CH-02: DOORDARSHAN EXIT! Darwaza safe hai — bhaag! 📺✅', 2400);
-  ctx.narrator.say('CH-02 DOORDARSHAN! Ab darwaza safe hai! 📺✅', 2000);
+  ctx.ui.showToast?.(
+    i18n.pick(
+      'CH-02: RETROTV EXIT! Door is safe now — RUN! 📺✅',
+      'CH-02: RETROTV EXIT! Darwaza safe hai — bhaag! 📺✅'
+    ),
+    2400
+  );
+  ctx.narrator.say(
+    i18n.pick('CH-02 RETROTV! Exit door unlocked safely! 📺✅', 'CH-02 RETROTV! Ab darwaza safe hai! 📺✅'),
+    2000
+  );
 }
 
 // ─── Deterministic Drawing Primitives (Zero ctx.filter, Zero Math.random) ──
@@ -596,12 +624,17 @@ function drawArenaFloorAndProps(ctx, g) {
     g.font = '900 9.5px "JetBrains Mono", monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('📞 INCOMING CALL — MUMMY ❤️', card.x + card.w * 0.5, card.y + 13);
+    g.fillText(i18n.pick('📞 INCOMING CALL — MOM ❤️', '📞 INCOMING CALL — MOM ❤️'), card.x + card.w * 0.5, card.y + 13);
 
     // Subtext
     g.fillStyle = PAPER_INK;
     g.font = '800 7.2px "JetBrains Mono", monospace';
-    g.fillText('2 Missed Calls · Utha le warna chappal padegi', card.x + card.w * 0.5, card.y + 43, card.w - 14);
+    g.fillText(
+      i18n.pick('2 Missed Calls · Answer or face the slipper!', '2 Missed Calls · Utha le warna chappal padegi'),
+      card.x + card.w * 0.5,
+      card.y + 43,
+      card.w - 14
+    );
 
     // [ 🔴 DECLINE ] Button
     g.fillStyle = PAINT_BLACK;
@@ -676,7 +709,7 @@ function drawOverlayForeground(ctx, g) {
     g.font = '800 10px "JetBrains Mono", monospace';
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.fillText('signal_gaya.bmp - Paint', 15, 17);
+    g.fillText('signal_gaya.bmp - SketchPad', 15, 17);
 
     g.fillStyle = PAINT_WHITE;
     g.strokeStyle = PAINT_BLACK;
@@ -686,7 +719,7 @@ function drawOverlayForeground(ctx, g) {
     g.fillStyle = state.callActive ? '#DC2626' : PAINT_BLACK;
     g.font = '900 9.5px "JetBrains Mono", monospace';
     g.textAlign = 'center';
-    g.fillText(state.callActive ? '📶 CALL: MUMMY ❤️' : '📶 SIGNAL: 100%', LOGICAL_WIDTH - 83, 17.5);
+    g.fillText(state.callActive ? '📶 CALL: MOM ❤️' : '📶 SIGNAL: 100%', LOGICAL_WIDTH - 83, 17.5);
   }
 
   // Crimson Chappal Rage Flash after Declining Mummy's Call
@@ -704,16 +737,16 @@ export default {
   slot: 21,
   slug: 'signal_gaya',
   code: 'LVL 22',
-  name: 'SIGNAL GAYA',
+  name: 'SIGNAL LOST',
   adapter: true,
-  narratorIntro: 'MS Paint mein "100% SAFE SHORTCUT" dikh raha hai... pakka safe hoga na?',
-  narratorShame: 'Mummy ka phone kaata, aur Horror channel pe Exit khol diya — double kalesh!',
-  narratorZeroDeath: 'Dhaniya bhi le aaya aur Doordarshan CH-02 bhi laga diya! Pro beta! 📺✅',
-  clearTitle: 'LVL 22 CLEARED — DOORDARSHAN TUNED! 📺✅',
+  narratorIntro: 'That "100% SAFE SHORTCUT" in SketchPad looks totally legit... right?',
+  narratorShame: 'Hung up on Mom AND opened the exit on a horror channel — double chaos!',
+  narratorZeroDeath: 'Picked up groceries AND tuned RetroTV CH-02 cleanly! Pro move! 📺✅',
+  clearTitle: 'LVL 22 CLEARED — RETROTV TUNED! 📺✅',
   clue: {
     afterDeaths: 3,
     sound: 'yaad_aya',
-    text: "Pehla 'Safe Shortcut' nakli hai — uski chhat ke upar se kood! Aage Mummy ka call aayega: DECLINE mat karna warna chappal padegi, GREEN ACCEPT dabaa (ya neeche se headbutt maar) tab signal bars banenge! Aakhir mein darwaza Horror channel pe hai — pehle [CH+] button dabaake channel badal!",
+    text: "The first 'Safe Shortcut' is a trap — jump over its roof! Next, Mom calls: do NOT hit DECLINE or slippers fly, tap GREEN ACCEPT (or headbutt it) to spawn signal bars! Finally the door is on the horror channel — hit [CH+] first to switch!",
   },
 
   spawn: SPAWN_POS,
@@ -723,10 +756,10 @@ export default {
   entities: [],
   triggers: [],
   roasts: [
-    'Free shortcut dekh ke fisal gaya? Upar se kood bhai! 🤡🥊',
-    'Mummy ka call kaatne ki himmat?! Chappal Express pahunch gayi! 🩴💀',
-    'Signal aane se pehle hi static void mein kood gaya! 📺⚡',
-    'Horror channel pe Exit khol diya! Upar CH+ dabaa ke channel badal! 👻📺',
+    'Fell for the free shortcut? Jump OVER the roof instead! 🤡🥊',
+    'Dared to reject Mom’s call?! The Flying Slipper arrived! 🩴💀',
+    'Jumped into the static void before picking up the signal! 📺⚡',
+    'Opened the exit on a Horror Channel! Hit CH+ to switch first! 👻📺',
   ],
 
   getLevelState() {
@@ -819,7 +852,10 @@ export default {
       const roofBotY = state.clownRoof.y + state.clownRoof.h;
       if ((hero.y <= roofBotY + 3 && state.clownSpringTimer >= 0.08) || state.clownSpringTimer >= 0.14) {
         ctx.triggerDeath(
-          'Free shortcut dekh ke fisal gaya? Upar se kood bhai! 🤡🥊',
+          i18n.pick(
+            'Fell for the "free shortcut"? Jump OVER the roof instead! 🤡🥊',
+            'Free shortcut dekh ke fisal gaya? Upar se kood bhai! 🤡🥊'
+          ),
           'sarcastic_claps',
           { reason: 'clown_shortcut' }
         );
@@ -827,14 +863,17 @@ export default {
       }
     }
 
-    // Beat 2: Mummy Calling Hijack @ x >= 11.2t
+    // Beat 2: Mom Calling Hijack @ x >= 11.2t
     if (!state.callTriggered && heroCenterT >= CALL_TRIGGER_X_T) {
       state.callTriggered = true;
       state.callActive = true;
       state.callDropT = 0;
       state.ringPulseTimer = 0;
       ctx.audio.play('phone_ring_mummy', { channel: AUDIO_CHANNELS.SFX });
-      ctx.narrator.say('📞 MUMMY CALLING! DECLINE ya ACCEPT?', 2400);
+      ctx.narrator.say(
+        i18n.pick('📞 MOM CALLING! DECLINE or ACCEPT?', '📞 MOM CALLING! DECLINE ya ACCEPT?'),
+        2400
+      );
     }
 
     if (state.callActive && !state.callHandled) {
@@ -872,7 +911,7 @@ export default {
       }
     }
 
-    // Crimson Decline Flash & Flying Chappal Express Volley
+    // Crimson Decline Flash & Flying Slipper Express Volley
     if (state.declineFlashTimer > 0) {
       state.declineFlashTimer = Math.max(0, state.declineFlashTimer - dt);
     }
@@ -885,7 +924,7 @@ export default {
           ch.delay = Math.max(0, ch.delay - dt);
           continue;
         }
-        // Subtle homing pull toward Guddu so dodging across FLOOR_1 never stalls death
+        // Subtle homing pull toward hero so dodging across FLOOR_1 never stalls death
         const dx = hCx - ch.x;
         const dy = hCy - ch.y;
         const len = Math.max(1, Math.hypot(dx, dy));
@@ -899,7 +938,10 @@ export default {
         const chBox = { x: ch.x - 12, y: ch.y - 7, w: 24, h: 14 };
         if (rectsOverlap(hero, chBox)) {
           ctx.triggerDeath(
-            'Mummy ka call kaatne ki himmat?! Chappal Express pahunch gayi! 🩴💀',
+            i18n.pick(
+              'Dared to reject Mom’s call?! The Flying Slipper arrived! 🩴💀',
+              'Mom ka call kaatne ki himmat?! Chappal Express pahunch gayi! 🩴💀'
+            ),
             'kanchana_jumpscare',
             { reason: 'mummy_chappal' }
           );
@@ -912,7 +954,10 @@ export default {
     const inPitSignal = heroCenterT > PIT_SIGNAL_START_T && heroCenterT < PIT_SIGNAL_END_T;
     if (inPitSignal && hero.y + hero.h > FLOOR_Y + 12) {
       ctx.triggerDeath(
-        'Signal aane se pehle hi static void mein kood gaya! 📺⚡',
+        i18n.pick(
+          'Jumped into the static void before picking up the signal! 📺⚡',
+          'Signal aane se pehle hi static void mein kood gaya! 📺⚡'
+        ),
         'tv_static_snap',
         { reason: 'static_void' }
       );
@@ -923,7 +968,13 @@ export default {
     if (!state.landedFloorTv && hero.grounded && heroCenterT >= PIT_SIGNAL_END_T) {
       state.landedFloorTv = true;
       if (state.channel === 1) {
-        ctx.narrator.say('📺 CH-01: KANCHANA HORROR! Upar [CH+] dabaa ke channel badal!', 2400);
+        ctx.narrator.say(
+          i18n.pick(
+            '📺 CH-01: HORROR CHANNEL! Hit [CH+] above to switch channels!',
+            '📺 CH-01: HORROR CHANNEL! Upar [CH+] dabaa ke channel badal!'
+          ),
+          2400
+        );
       }
     }
 
@@ -944,7 +995,10 @@ export default {
       return {
         reason: 'static_void',
         soundKey: 'tv_static_snap',
-        roast: 'Signal aane se pehle hi static void mein kood gaya! 📺⚡',
+        roast: i18n.pick(
+          'Jumped into the static void before picking up the signal! 📺⚡',
+          'Signal aane se pehle hi static void mein kood gaya! 📺⚡'
+        ),
       };
     }
     if (reason === 'mummy_chappal' && ctx.audio.isPlaying('meme', 'kanchana_jumpscare')) {
@@ -958,7 +1012,10 @@ export default {
     if (state.channel !== 2) {
       state.ghostScareActive = true;
       ctx.triggerDeath(
-        'Horror channel pe Exit khol diya! Upar CH+ dabaa ke channel badal! 👻📺',
+        i18n.pick(
+          'Opened the exit on a Horror Channel! Hit CH+ to switch first! 👻📺',
+          'Horror channel pe Exit khol diya! Upar CH+ dabaa ke channel badal! 👻📺'
+        ),
         'kanchana_jumpscare',
         { reason: 'wrong_channel_ghost' }
       );

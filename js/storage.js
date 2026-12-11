@@ -1,3 +1,5 @@
+import { i18n } from './systems/i18n.js';
+import { platformAdapter } from './systems/platformAdapter.js';
 import {
   createDefaultPlaystyleData,
   sanitizePlaystyleData,
@@ -81,12 +83,13 @@ let memoryFallback = createDefaultSave();
 
 export function getRoastRankTitle(careerDeaths = 0) {
   const n = Math.max(0, Math.floor(Number(careerDeaths) || 0));
-  for (const tier of ROAST_RANKS) {
+  for (let i = 0; i < ROAST_RANKS.length; i++) {
+    const tier = ROAST_RANKS[i];
     if (n >= tier.min && n <= tier.max) {
-      return tier.title;
+      return i18n.getRankTitle(i);
     }
   }
-  return ROAST_RANKS[ROAST_RANKS.length - 1].title;
+  return i18n.getRankTitle(ROAST_RANKS.length - 1);
 }
 
 export function loadSaveData() {
@@ -281,15 +284,23 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     hasProgress,
     continueIndex,
     continueLevel,
-    hardestLevelName: hardestLvl?.name || 'Bharosa Mat Kar',
-    currentLevelName: currentLvl?.name || 'KALESH',
+    hardestLevelName: i18n.getLevelField(hardestLvl?.slug, 'name', hardestLvl?.name || 'TRUST NOBODY'),
+    currentLevelName: i18n.getLevelField(currentLvl?.slug, 'name', currentLvl?.name || 'KALESH'),
   };
 }
 
 export function buildRoastShareText({ levels = [], activeIndex = 0, url = window.location.href } = {}) {
   const summary = summarizeProgress(levels, activeIndex);
+  const hideUrl = Boolean(platformAdapter.isPortalRestricted?.());
+  const tail = hideUrl ? '' : ` 👉 ${url}`;
   if (summary.season1Cleared) {
-    return `Maine KALESH ke saare ${summary.totalPlayable} levels ${summary.careerDeaths} deaths mein paar kiye 💀 '${summary.hardestLevelName}' ne dimaag kharab kar diya! Agar dum hai toh mujhse kam deaths mein jeet ke dikha 👉 ${url}`;
+    return i18n.pick(
+      `I cleared all ${summary.totalPlayable} KALESH stages in ${summary.careerDeaths} deaths 💀 '${summary.hardestLevelName}' broke my sanity! Beat my death count if you dare.${tail}`,
+      `Maine KALESH ke saare ${summary.totalPlayable} levels ${summary.careerDeaths} deaths mein paar kiye 💀 '${summary.hardestLevelName}' ne dimaag kharab kar diya! Agar dum hai toh mujhse kam deaths mein jeet ke dikha${tail}`
+    );
   }
-  return `Bhai ye KALESH game mujhe ${summary.careerDeaths} baar maar chuka hai 😭 '${summary.currentLevelName}' bina rage-quit kiye paar karke dikha 👉 ${url}`;
+  return i18n.pick(
+    `KALESH has killed me ${summary.careerDeaths} times already 😭 Bet you can't beat '${summary.currentLevelName}' without rage-quitting!${tail}`,
+    `Bhai ye KALESH game mujhe ${summary.careerDeaths} baar maar chuka hai 😭 '${summary.currentLevelName}' bina rage-quit kiye paar karke dikha${tail}`
+  );
 }

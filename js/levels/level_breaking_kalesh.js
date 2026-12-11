@@ -1,13 +1,14 @@
 import { AUDIO_CHANNELS } from '../audio.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { THEME_ERAS, themeDirector } from '../systems/themeDirector.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, pxToTileYFromFloor, rectTiles } =
   tiles;
 
-// ─── 24x7 Hindi News Studio Colors (Zero ctx.filter, Zero Math.random) ───────
+// ─── 24x7 TV News Studio Colors (Zero ctx.filter, Zero Math.random) ─────────
 const CRT_NEON = '#22FF66';
 const CRT_INNER = '#0B3D1A';
 const CRT_DARK = '#111318';
@@ -19,8 +20,12 @@ const STUDIO_STEEL = '#334155';
 const STUDIO_INK = '#0F172A';
 const WHITE = '#F8FAFC';
 
-const TICKER_HEADLINE =
-  'BREAKING: GUDDU PHIR HAAREGA • LIVE • EXCLUSIVE • DESH JAANNA CHAHTA HAI • ';
+function getTickerHeadline() {
+  return i18n.pick(
+    'BREAKING: PLAYER ABOUT TO FAIL AGAIN • LIVE • EXCLUSIVE • RATINGS THROUGH THE ROOF • ',
+    'BREAKING: GUDDU PHIR HAAREGA • LIVE • EXCLUSIVE • DESH JAANNA CHAHTA HAI • '
+  );
+}
 
 // ─── Arena Constants (30 x 16.875 Tile Grid) ────────────────────────────────
 const SPAWN_X_T = 1.2;
@@ -178,7 +183,12 @@ function resetAttempt(ctx) {
   state = createInitialState();
   syncPlatforms(ctx);
   syncVolumeBridgeGeometry();
-  ctx.narrator.say('KALESH TAK LIVE! News Ticker peeche dhakelta hai — bhaag!');
+  ctx.narrator.say(
+    i18n.pick(
+      'KALESH TV LIVE! The News Ticker pushes you left — RUN!',
+      'KALESH TAK LIVE! News Ticker peeche dhakelta hai — bhaag!'
+    )
+  );
 }
 
 function getLogicalCanvasPoint(canvas, clientX, clientY) {
@@ -222,7 +232,13 @@ function triggerVolumeUp(ctx) {
     syncVolumeBridgeGeometry();
     ctx.audio.play('cartoon_tiptoe', { channel: AUDIO_CHANNELS.SFX });
     const pct = state.volLevel * 25;
-    ctx.narrator.say(`🔊 VOL ${pct}%! Bridge aur badhaane ke liye phir dabaa!`, 1600);
+    ctx.narrator.say(
+      i18n.pick(
+        `🔊 VOL ${pct}%! Hit it again to extend the bridge!`,
+        `🔊 VOL ${pct}%! Bridge aur badhaane ke liye phir dabaa!`
+      ),
+      1600
+    );
     return true;
   }
 
@@ -230,8 +246,17 @@ function triggerVolumeUp(ctx) {
     syncVolumeBridgeGeometry();
     ctx.audio.play('yaad_aya', { channel: AUDIO_CHANNELS.MEME });
     ctx.renderer.triggerShake(6, 0.16);
-    ctx.ui.showToast?.('VOL 100% · BRIDGE READY ✅ Ab OVERLOAD mat karna!', 2400);
-    ctx.narrator.say('VOL 100% · BRIDGE READY ✅ Ab EXIT mein bhaag!', 2400);
+    ctx.ui.showToast?.(
+      i18n.pick(
+        'VOL 100% · BRIDGE READY ✅ Do NOT overload it!',
+        'VOL 100% · BRIDGE READY ✅ Ab OVERLOAD mat karna!'
+      ),
+      2400
+    );
+    ctx.narrator.say(
+      i18n.pick('VOL 100% · BRIDGE READY ✅ Now run to EXIT!', 'VOL 100% · BRIDGE READY ✅ Ab EXIT mein bhaag!'),
+      2400
+    );
     return true;
   }
 
@@ -242,8 +267,9 @@ function triggerVolumeUp(ctx) {
   spawnOverloadShards();
   ctx.audio.play('kanchana_jumpscare', { channel: AUDIO_CHANNELS.MEME });
   ctx.renderer.triggerShake(12, 0.3);
-  ctx.ui.showToast?.('SPEAKER PHAT GAYA! 🔊💥', 2200);
-  ctx.narrator.say('SPEAKER PHAT GAYA! 🔊💥', 2000);
+  const overloadMsg = i18n.pick('SPEAKER BLOWN UP! 🔊💥', 'SPEAKER PHAT GAYA! 🔊💥');
+  ctx.ui.showToast?.(overloadMsg, 2200);
+  ctx.narrator.say(overloadMsg, 2000);
   return true;
 }
 
@@ -316,7 +342,8 @@ function drawArenaWorld(ctx, g) {
   g.font = '900 10.5px "JetBrains Mono", monospace';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  const marquee = TICKER_HEADLINE + TICKER_HEADLINE;
+  const headline = getTickerHeadline();
+  const marquee = headline + headline;
   g.fillText(marquee, tkX - scrollPx, FLOOR_Y + 17);
   g.restore();
 
@@ -377,7 +404,7 @@ function drawArenaWorld(ctx, g) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(
-      c.phase === 'SHAKE' ? 'SOOTRON KE HAWALE...' : c.label,
+      c.phase === 'SHAKE' ? i18n.pick('INCOMING REPORT...', 'SOOTRON KE HAWALE...') : c.label,
       cx + cw * 0.5,
       cy + ch * 0.5,
       cw - 6
@@ -392,7 +419,7 @@ function drawArenaWorld(ctx, g) {
   g.fillStyle = NEWS_RED;
   g.font = '900 9px "JetBrains Mono", monospace';
   g.textAlign = 'center';
-  g.fillText('5.2t TRP VOID · HIT VOL+ 4x', pitX + pitW * 0.5, FLOOR_Y + 54);
+  g.fillText('5.2t VOID · HIT VOL+ 4x', pitX + pitW * 0.5, FLOOR_Y + 54);
 
   // Beat 3 Chunky [ 🔊 VOL + ] Remote Button (x = 18.4..19.6t, y = 2.2t)
   const vb = VOL_BTN_RECT;
@@ -457,7 +484,11 @@ function drawArenaWorld(ctx, g) {
     g.fillStyle = NEWS_RED;
     g.font = '900 11px "JetBrains Mono", monospace';
     g.textAlign = 'center';
-    g.fillText('VOL 120% · SPEAKER PHAT GAYA! 🔊💥', pitX + pitW * 0.5, barY - 14);
+    g.fillText(
+      i18n.pick('VOL 120% · SPEAKER BLOWN UP! 🔊💥', 'VOL 120% · SPEAKER PHAT GAYA! 🔊💥'),
+      pitX + pitW * 0.5,
+      barY - 14
+    );
   }
 
   // FLOOR_END (25.0..29.8t) & Exit Door (28.2t)
@@ -518,7 +549,13 @@ function drawStudioHudOverlays(ctx, g) {
   g.font = '900 10px "JetBrains Mono", monospace';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText(pulse ? '🔴 LIVE · KALESH TAK' : '⚪ LIVE · KALESH TAK', liveX + 10, liveY + liveH * 0.5);
+  g.fillText(
+    pulse
+      ? i18n.pick('🔴 LIVE · KALESH TV', '🔴 LIVE · KALESH TAK')
+      : i18n.pick('⚪ LIVE · KALESH TV', '⚪ LIVE · KALESH TAK'),
+    liveX + 10,
+    liveY + liveH * 0.5
+  );
 
   // Upper-Right Studio TRP Ticker (below skip area, cleanly right of clue slot)
   const trpW = 290;
@@ -534,7 +571,11 @@ function drawStudioHudOverlays(ctx, g) {
   g.font = '900 9.5px "JetBrains Mono", monospace';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('TRP: 999% (DESH JAANNA CHAHTA HAI)', trpX + trpW * 0.5, trpY + trpH * 0.5);
+  g.fillText(
+    i18n.pick('TRP: 999% (BREAKING COVERAGE)', 'TRP: 999% (DESH JAANNA CHAHTA HAI)'),
+    trpX + trpW * 0.5,
+    trpY + trpH * 0.5
+  );
 
   // Blinding Crimson Flash when Speaker Overload triggers
   if (state.overloadActive) {
@@ -639,7 +680,10 @@ export default {
       }
       if (state.overloadTimer >= 0.1) {
         ctx.triggerDeath(
-          '100% pe ruk jaana tha bhai! Speaker phaad diya! 🔊💀',
+          i18n.pick(
+            'Should have stopped at 100%! You blew up the speaker! 🔊💀',
+            '100% pe ruk jaana tha bhai! Speaker phaad diya! 🔊💀'
+          ),
           'kanchana_jumpscare',
           { reason: 'volume_overload' }
         );
@@ -656,7 +700,10 @@ export default {
     };
     if (rectsOverlap(hero, backSpikeBox)) {
       ctx.triggerDeath(
-        'Breaking News ne peeche dhakel diya! Chalta reh bhai! 📺🏃',
+        i18n.pick(
+          'Breaking News pushed you backward! Keep running! 📺🏃',
+          'Breaking News ne peeche dhakel diya! Chalta reh bhai! 📺🏃'
+        ),
         'goofy_clown_horn',
         { reason: 'ticker_shred' }
       );
@@ -677,7 +724,10 @@ export default {
       };
       if (rectsOverlap(hero, mBox)) {
         ctx.triggerDeath(
-          'Breaking News ne peeche dhakel diya! Chalta reh bhai! 📺🏃',
+          i18n.pick(
+            'Breaking News pushed you backward! Keep running! 📺🏃',
+            'Breaking News ne peeche dhakel diya! Chalta reh bhai! 📺🏃'
+          ),
           'goofy_clown_horn',
           { reason: 'ticker_shred' }
         );
@@ -730,7 +780,10 @@ export default {
       };
       if (rectsOverlap(hero, cBox)) {
         ctx.triggerDeath(
-          'Headline ke neeche dab gaya! TRP aasmaan chhoo gayi! 📺💥',
+          i18n.pick(
+            'Crushed under the headline! Ratings just skyrocketed! 📺💥',
+            'Headline ke neeche dab gaya! TRP aasmaan chhoo gayi! 📺💥'
+          ),
           'title_slam_hit',
           { reason: 'breaking_crushed' }
         );
@@ -753,7 +806,10 @@ export default {
     const inTrpVoid = heroCenterT > PIT_TRP_START_T && heroCenterT < PIT_TRP_END_T;
     if (inTrpVoid && hero.y + hero.h > FLOOR_Y + 12) {
       ctx.triggerDeath(
-        '5 tile ka gaddha! Pehle upar VOL+ dabaa ke bridge bana! 🔊🕳️',
+        i18n.pick(
+          '5-tile studio void! Hit VOL+ above to build the bridge first! 🔊🕳️',
+          '5 tile ka gaddha! Pehle upar VOL+ dabaa ke bridge bana! 🔊🕳️'
+        ),
         'meri_jung_sad',
         { reason: 'trp_pit' }
       );
@@ -767,7 +823,10 @@ export default {
       return {
         reason: 'trp_pit',
         soundKey: 'meri_jung_sad',
-        roast: '5 tile ka gaddha! Pehle upar VOL+ dabaa ke bridge bana! 🔊🕳️',
+        roast: i18n.pick(
+          '5-tile studio void! Hit VOL+ above to build the bridge first! 🔊🕳️',
+          '5 tile ka gaddha! Pehle upar VOL+ dabaa ke bridge bana! 🔊🕳️'
+        ),
       };
     }
     if (reason === 'volume_overload' && ctx.audio.isPlaying('meme', 'kanchana_jumpscare')) {

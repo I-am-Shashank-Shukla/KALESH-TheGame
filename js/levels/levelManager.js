@@ -25,6 +25,7 @@ import {
   recordLevelStarted,
 } from '../storage.js';
 import { chaosDirector } from '../systems/chaosDirector.js';
+import { i18n } from '../systems/i18n.js';
 import { platformAdapter } from '../systems/platformAdapter.js';
 import { playstyleProfiler } from '../systems/playstyleProfiler.js';
 import { telemetry } from '../systems/telemetry.js';
@@ -381,7 +382,11 @@ export class LevelManager {
     this.ui.hideClearBanner();
     this.ui.setShameReplayVisible(false);
 
-    const intro = this.level.narratorIntro || 'Good luck. You will need it.';
+    const intro = i18n.getLevelField(
+      this.level.slug,
+      'narratorIntro',
+      this.level.narratorIntro || 'Good luck. You will need it.'
+    );
     this._baseNarratorText = intro;
     this.ui.setHudMode({
       detached: false,
@@ -1027,8 +1032,11 @@ export class LevelManager {
       this._shameSkipShown = false;
       this.ui.setShameReplayVisible(true);
       this.ui.setNarrator(
-        this.level.narratorShame ||
-          'Behold: every terrible choice you just made.'
+        i18n.getLevelField(
+          this.level.slug,
+          'narratorShame',
+          this.level.narratorShame || 'Behold: every terrible choice you just made.'
+        )
       );
 
       if (this.audio.muted) {
@@ -1058,10 +1066,13 @@ export class LevelManager {
       return;
     }
 
-    // Zero deaths -> show clear banner + play full alag_level.mp3 right away
+    // Zero deaths -> show clear banner + play full fanfare right away
     this.ui.setNarrator(
-      this.level.narratorZeroDeath ||
-        'Zero deaths? Suspicious. Enjoy the confetti anyway.'
+      i18n.getLevelField(
+        this.level.slug,
+        'narratorZeroDeath',
+        this.level.narratorZeroDeath || 'Zero deaths? Suspicious. Enjoy the confetti anyway.'
+      )
     );
     this._finishLevelClear();
   }
@@ -1167,10 +1178,14 @@ export class LevelManager {
       return;
     }
 
-    const rawTitle = this.level.clearTitle || 'Stage Cleared!';
-    const clearTitle = /^LVL \d+\b/.test(rawTitle)
-      ? rawTitle.replace(/^LVL \d+\b/, this.level.code)
-      : rawTitle;
+    const localizedRaw = i18n.getLevelField(
+      this.level?.slug,
+      'clearTitle',
+      this.level.clearTitle || 'Stage Cleared!'
+    );
+    const clearTitle = /^LVL \d+\b/.test(localizedRaw)
+      ? localizedRaw.replace(/^LVL \d+\b/, this.level.code)
+      : localizedRaw;
 
     const isLevel03 = this.activeIndex === 2 || this.level?.slug === 'gaddari';
     const isMilestone5 = (this.activeIndex + 1) % 5 === 0;
@@ -1233,16 +1248,41 @@ export class LevelManager {
   }
 
   _getEffectiveClueConfig() {
-    if (this.level?.clue) return this.level.clue;
-    if (this.canRunAiDemo?.(this.level?.slug)) {
+    const slug = this.level?.slug;
+    if (this.level?.clue) {
+      return {
+        ...this.level.clue,
+        text: i18n.getLevelField(slug, 'clueText', this.level.clue.text || ''),
+      };
+    }
+    if (this.canRunAiDemo?.(slug)) {
       return {
         afterDeaths: 3,
         buttonLabel: 'CLUE? 🤡',
-        text: 'Stuck? Watch the deterministic AI Bot clear it cleanly!',
+        text: i18n.getLevelField(
+          slug,
+          'clueText',
+          'Stuck? Tap AI BOT DEMO to watch the deterministic bot clear this level!'
+        ),
         sound: 'yaad_aya',
       };
     }
     return null;
+  }
+
+  applyLocale() {
+    if (!this.level) return;
+    if (this.state === GAME_STATE.PLAYING) {
+      const intro = i18n.getLevelField(
+        this.level.slug,
+        'narratorIntro',
+        this.level.narratorIntro || 'Good luck. You will need it.'
+      );
+      this._baseNarratorText = intro;
+      this.ui.setNarrator?.(intro);
+      this._syncClueUi();
+    }
+    this.ui.populateLevels?.(this.levels, this.activeIndex);
   }
 
   _syncClueUi() {

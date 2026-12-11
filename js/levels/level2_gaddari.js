@@ -1,5 +1,6 @@
 import { COLORS, PHYSICS, LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 
 // ─── Layout Constants ────────────────────────────────────────────────────────
 const FLOOR_Y    = 440;
@@ -75,25 +76,64 @@ const BS = Object.freeze({
 });
 
 // ─── Narrator lines ──────────────────────────────────────────────────────────
-const NAR = Object.freeze({
-  INTRO:        "Don't worry bhai, your BRO will carry you across.",
-  RIDING:       'True friendship right here ❤️',
-  TELEGRAPH:    'Wait... why is BRO looking at you like that? 👀',
-  SHOVE:        "BRO said 'nahi yaar' and yeeted you.",
-  DOOR_STEAL:   'Too slow bhai, BRO took the door!',
-  STUNNED:      'UNO REVERSE! Run to the door before he wakes up! 🏃',
-  SHAME:        'Behold: every time BRO played you.',
-  ZERO:         'Zero deaths? BRO would never betray someone this good.',
-});
+const NAR = {
+  get INTRO() {
+    return i18n.pick(
+      "Don't worry pal, your BRO will carry you across.",
+      "Don't worry bhai, your BRO will carry you across."
+    );
+  },
+  get RIDING() {
+    return i18n.pick('True friendship right here ❤️', 'True friendship right here ❤️');
+  },
+  get TELEGRAPH() {
+    return i18n.pick(
+      'Wait... why is BRO looking at you like that? 👀',
+      'Wait... why is BRO looking at you like that? 👀'
+    );
+  },
+  get SHOVE() {
+    return i18n.pick(
+      "BRO said 'nah bro' and yeeted you.",
+      "BRO said 'nahi yaar' and yeeted you."
+    );
+  },
+  get DOOR_STEAL() {
+    return i18n.pick(
+      'Too slow, BRO stole the door!',
+      'Too slow bhai, BRO took the door!'
+    );
+  },
+  get STUNNED() {
+    return 'UNO REVERSE! Run to the door before he wakes up! 🏃';
+  },
+  get SHAME() {
+    return 'Behold: every time BRO played you.';
+  },
+  get ZERO() {
+    return 'Zero deaths? BRO would never betray someone this good.';
+  },
+};
 
 // ─── Roast pool ──────────────────────────────────────────────────────────────
-const ROASTS = [
-  'BRO was a double agent.',
-  'Never trust anyone. Not even BRO.',
-  'Friendship ended with BRO.',
-  'Sold out for ₹0.',
-  'You were the gaddaar all along.',
-];
+function getRoasts() {
+  return i18n.pick(
+    [
+      'BRO was a double agent.',
+      'Never trust anyone. Not even BRO.',
+      'Friendship ended with BRO.',
+      'Sold out for $0.',
+      'You got played all along.',
+    ],
+    [
+      'BRO was a double agent.',
+      'Never trust anyone. Not even BRO.',
+      'Friendship ended with BRO.',
+      'Sold out for ₹0.',
+      'You were the gaddaar all along.',
+    ]
+  );
+}
 
 // ─── Default mutable state factory ───────────────────────────────────────────
 function makeState() {
@@ -458,6 +498,7 @@ function _initLevel(api) {
   api._levelPlatforms.push(ferry);
 
   // Push spikes into live hazards array
+  const hazardRoasts = getRoasts();
   api._levelHazards.push({
     x: SPIKE_X,
     y: TRENCH_FLOOR - SPIKE_H,
@@ -466,7 +507,7 @@ function _initLevel(api) {
     type: 'spikes',
     direction: 'up',
     sound: 'ghop_ghop',
-    roast: ROASTS[Math.floor(Math.random() * ROASTS.length)],
+    roast: hazardRoasts[0],
   });
 
   // Reset BRO state on api
@@ -513,8 +554,8 @@ function _update(dt, api) {
       api.audio.play('huss_huss');
       api.setNarrator(
         s.padlockShown
-          ? 'OCCUPIED 🔒 BRO is inside!'
-          : 'Door locked! Stomp BRO first.'
+          ? i18n.pick('OCCUPIED 🔒 BRO is inside!', 'OCCUPIED 🔒 BRO is inside!')
+          : i18n.pick('Door locked! Stomp BRO first.', 'Door locked! Stomp BRO first.')
       );
     }
   }
@@ -894,7 +935,9 @@ const level2Gaddari = {
   entities: [],
   triggers: [],
 
-  roasts: ROASTS,
+  get roasts() {
+    return getRoasts();
+  },
 
   onLoad(api) {
     // Wire live cloned arrays (levelManager ran cloneLevelData before calling us,
@@ -950,7 +993,8 @@ const level2Gaddari = {
     if (s.broState === BS.DOOR_STEAL || s.broState === BS.LANDED) {
       return { roast: 'Too slow. BRO wins again.', soundKey: 'evil_laugh' };
     }
-    return { roast: ROASTS[Math.floor(Math.random() * ROASTS.length)] };
+    const roasts = getRoasts();
+    return { roast: roasts[Math.floor(Math.random() * roasts.length)] };
   },
 
   onExit(api) {
@@ -959,7 +1003,12 @@ const level2Gaddari = {
     // Door is locked if BRO not stunned
     if (this.exit.disabled) {
       api.audio.play('huss_huss');
-      api.setNarrator("Nahi bhai. BRO locked the door. Stomp him first.");
+      api.setNarrator(
+        i18n.pick(
+          'No chance. BRO locked the door. Stomp him first.',
+          'Nahi bhai. BRO locked the door. Stomp him first.'
+        )
+      );
       return false;
     }
     return true;

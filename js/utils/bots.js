@@ -1,8 +1,8 @@
-import { FIXED_DT, GAME_STATE } from '../config.js';
+import { FIXED_DT, GAME_STATE, SOUND_KEYS } from '../config.js';
 import { PACK3_SOUND_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
-import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
+import { PlaystyleProfiler, PLAYSTYLE_ARCHETYPES } from '../systems/playstyleProfiler.js';
 import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { ROAST_CATEGORIES, RoastDirector } from '../systems/roastDirector.js';
@@ -10,6 +10,7 @@ import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
 import { PLATFORMS, PlatformAdapter } from '../systems/platformAdapter.js';
 import { BP_CARD_HEIGHT, BP_CARD_WIDTH, ShareCardGenerator, computeMedicalDiagnosis } from '../systems/shareCard.js';
 import { TelemetryTracker } from '../systems/telemetry.js';
+import { i18n, LANGS } from '../systems/i18n.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -2707,9 +2708,9 @@ export function registerDefaultBots(harness) {
     const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
     assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
 
-    // 8. Verify all 10 copyright-safe Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
+    // 8. Verify all 9 copyright-safe Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
     const pack3Entries = Object.entries(PACK3_SOUND_PATHS);
-    assert(pack3Entries.length === 10, `Expected 10 Pack 3 MP3 entries, got ${pack3Entries.length}`);
+    assert(pack3Entries.length === 9, `Expected 9 Pack 3 MP3 entries, got ${pack3Entries.length}`);
     for (const [key, url] of pack3Entries) {
       assert(!url.startsWith('/'), `Asset path must be relative: ${url}`);
       assert(realAudio.resolveSoundKey(key) === key, `Real Pack 3 sound "${key}" shadowed by alias: ${realAudio.resolveSoundKey(key)}`);
@@ -2942,20 +2943,30 @@ export function registerDefaultBots(harness) {
       baitState.visible === true && baitState.dodged === false && baitState.label === '✨ EASY MODE',
       `Expected Easy Mode bait on death #6, got ${JSON.stringify(baitState)}`
     );
-    const tap1 = meta.onEasyModeTap();
-    assert(
-      tap1 === 'dodged' && baitState.visible === true && baitState.dodged === true && baitState.label === 'PAKAD KE DIKHA' && playedSounds.includes('cartoon_tiptoe'),
-      `Expected Tap 1 dodge, got ${tap1} ${JSON.stringify(baitState)}`
-    );
-    const tap2 = meta.onEasyModeTap();
-    assert(
-      tap2 === 'dismissed' &&
-        baitState.visible === false &&
-        meta.getState().easyModeDismissedThisLevel === true &&
-        playedSounds.includes('goofy_clown_horn') &&
-        toasts.includes('Easy mode? Yeh game nahi, zindagi hai.'),
-      `Expected Tap 2 dismiss + toast, got ${tap2} ${JSON.stringify(baitState)}`
-    );
+    const prevMetaLang = i18n.getLang();
+    try {
+      i18n.setLang(LANGS.EN, { persist: false });
+      const tap1 = meta.onEasyModeTap();
+      assert(
+        tap1 === 'dodged' &&
+          baitState.visible === true &&
+          baitState.dodged === true &&
+          baitState.label === 'CATCH ME FIRST' &&
+          playedSounds.includes('cartoon_tiptoe'),
+        `Expected Tap 1 dodge, got ${tap1} ${JSON.stringify(baitState)}`
+      );
+      const tap2 = meta.onEasyModeTap();
+      assert(
+        tap2 === 'dismissed' &&
+          baitState.visible === false &&
+          meta.getState().easyModeDismissedThisLevel === true &&
+          playedSounds.includes('goofy_clown_horn') &&
+          toasts.includes('Easy mode? Life does not have one either.'),
+        `Expected Tap 2 dismiss + toast, got ${tap2} ${JSON.stringify(baitState)}`
+      );
+    } finally {
+      i18n.setLang(prevMetaLang, { persist: false });
+    }
 
     // 6. Level Clear after 5+ deaths -> 'accidental_victory' once per session
     meta.onLevelClear({ levelDeaths: 6 });
@@ -3256,5 +3267,122 @@ export function registerDefaultBots(harness) {
     await chaiCrossFerryCleanly(bot);
     await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 140);
     return bot.assertOutcome('die:vip_cardboard', 4);
+  });
+
+  // ── Portal Release Compliance Test (i18n EN Default, Copyright Audio, CrazyGames SDK v3) ──
+  harness.register('sandbox', 'portalComplianceSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+    const realAudio = harness.levelManager.audio;
+    assert(realAudio, 'Expected live AudioManager instance');
+
+    // 1. Copyrighted MP3s scrubbed + all SOUND_KEYS resolve without 404s
+    const forbidden = ['kanchana_jumpscare', 'meri_jung_sad', 'dramatic_serial_sting', 'title_slam_hit'];
+    for (const k of forbidden) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Forbidden MP3 "${k}" still in PACK3_SOUND_PATHS`);
+    }
+    const pack3Urls = Object.values(PACK3_SOUND_PATHS);
+    assert(pack3Urls.length === 9, `Expected 9 copyright-safe Pack 3 MP3s, got ${pack3Urls.length}`);
+    for (const key of SOUND_KEYS) {
+      assert(realAudio.hasSound(key), `Missing sound registration for "${key}"`);
+      const resKey = realAudio.resolveSoundKey(key);
+      assert(typeof resKey === 'string' && resKey.length > 0, `Invalid resolveSoundKey for "${key}"`);
+    }
+
+    // 2. i18n EN Default & EN | HINGLISH persistence
+    const prevSavedLang = window.localStorage.getItem('kalesh_lang_v1');
+    const prevLang = i18n.getLang();
+    try {
+      window.localStorage.removeItem('kalesh_lang_v1');
+      assert(
+        i18n._loadInitialLang() === LANGS.EN,
+        'Expected fresh load without localStorage key to default strictly to EN'
+      );
+      i18n.setLang(LANGS.EN);
+      assert(i18n.getLang() === LANGS.EN, 'Expected lang === en');
+      assert(i18n.pick('Mom', 'Mummy') === 'Mom', 'Expected EN pick result');
+      assert(
+        i18n.getLevelField('free_trial', 'name') === 'TRUST NOBODY' &&
+          i18n.getLevelField('signal_gaya', 'name') === 'SIGNAL LOST' &&
+          i18n.getLevelField('chai_break', 'name') === 'TEA BREAK',
+        'Expected EN default localized level titles'
+      );
+
+      i18n.setLang(LANGS.HINGLISH);
+      assert(window.localStorage.getItem('kalesh_lang_v1') === 'hinglish', 'Expected kalesh_lang_v1 persisted as hinglish');
+      assert(i18n.pick('Mom', 'Mummy') === 'Mummy', 'Expected Hinglish pick result');
+      assert(i18n.getLevelField('free_trial', 'name') === 'Bharosa Mat Kar', 'Expected Hinglish level name toggle');
+    } finally {
+      i18n.setLang(prevLang);
+      if (prevSavedLang === null) {
+        window.localStorage.removeItem('kalesh_lang_v1');
+      } else {
+        window.localStorage.setItem('kalesh_lang_v1', prevSavedLang);
+      }
+    }
+
+    // 3. CrazyGames SDK v3 lifecycle, ad mute/pause, and portal outbound-link suppression
+    const cgAdapter = new PlatformAdapter();
+    assert(
+      cgAdapter.detectPlatform({ location: { search: '?platform=crazygames', hostname: 'localhost' } }) ===
+        PLATFORMS.CRAZYGAMES,
+      'Expected ?platform=crazygames detection'
+    );
+    assert(
+      cgAdapter.detectPlatform({ CrazyGames: { SDK: {} }, location: { search: '', hostname: 'example.com' } }) ===
+        PLATFORMS.CRAZYGAMES,
+      'Expected window.CrazyGames.SDK detection'
+    );
+    cgAdapter.platform = PLATFORMS.CRAZYGAMES;
+    assert(cgAdapter.isPortalRestricted() === true, 'Expected CRAZYGAMES to restrict outbound URLs');
+
+    let pausedByAd = false;
+    let resumedByAd = false;
+    cgAdapter.setAdHandlers({
+      onAdStarted: () => {
+        pausedByAd = true;
+      },
+      onAdFinished: () => {
+        resumedByAd = true;
+      },
+    });
+    cgAdapter.gameplayStart();
+    cgAdapter.handleAdStarted();
+    assert(cgAdapter.isAdPaused() === true && pausedByAd === true && cgAdapter.getState().gameplayActive === false, 'Ad start must pause & stop gameplay');
+    cgAdapter.handleAdFinished();
+    assert(cgAdapter.isAdPaused() === false && resumedByAd === true, 'Ad finish must clear adPaused and invoke resume');
+
+    // Live audio mute/pause roundtrip via live platformAdapter
+    const liveAdapter = window.__engine?.platformAdapter;
+    if (liveAdapter) {
+      const prevPlat = liveAdapter.platform;
+      const prevMuted = realAudio.muted;
+      try {
+        realAudio.muted = false;
+        liveAdapter.handleAdStarted();
+        assert(liveAdapter.isAdPaused() === true && realAudio.muted === true, 'Live adStarted must mute audio & set adPaused');
+        liveAdapter.handleAdFinished();
+        assert(liveAdapter.isAdPaused() === false && realAudio.muted === false, 'Live adFinished must restore prior unmuted state');
+
+        liveAdapter.platform = PLATFORMS.CRAZYGAMES;
+        assert(liveAdapter.isPortalRestricted() === true, 'Expected live portal restriction under crazygames');
+        const bpCanvas = new ShareCardGenerator().renderToCanvas({
+          levelCode: 'LVL 02',
+          levelName: 'TRUST NOBODY',
+          chapterLabel: 'CHAPTER 1',
+          clearedCount: 2,
+          totalLevels: 26,
+          totalDeaths: 4,
+        });
+        assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, 'Portal BP card render failed');
+      } finally {
+        liveAdapter.handleAdFinished();
+        realAudio.muted = prevMuted;
+        liveAdapter.platform = prevPlat;
+      }
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'portalComplianceSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 }

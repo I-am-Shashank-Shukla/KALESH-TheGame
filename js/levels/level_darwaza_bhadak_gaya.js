@@ -268,7 +268,7 @@ function drawMsPaintToolbar(g) {
   g.font = '800 10px "JetBrains Mono", monospace';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('untitled - Paint', 15, 17);
+  g.fillText('untitled - SketchPad', 15, 17);
 
   // Interactive Tool Buttons highlighting whichever tool is currently trolling player
   const tools = [
@@ -705,11 +705,11 @@ export default {
   slot: 18,
   slug: 'darwaza_bhadak_gaya',
   code: 'LVL 19',
-  name: 'DARWAZA BHADAK GAYA',
+  name: 'RAGING DOOR',
   adapter: true,
-  narratorIntro: 'MS Paint khul gaya! Eraser chalne se pehle bhaag!',
-  narratorShame: 'Darwaze aur Eraser dono ne mil ke MS Paint mein dho diya!',
-  narratorZeroDeath: 'Seedha Door ke pair erase kar diye! True MS Paint Picasso! 🎨',
+  narratorIntro: 'SketchPad opened! Run before the Eraser wakes up!',
+  narratorShame: 'The Door and the Eraser teamed up to scrub you off SketchPad!',
+  narratorZeroDeath: 'Erased the Door legs cleanly! True SketchPad Picasso! 🎨',
   clearTitle: 'LVL 19 CLEARED — ARTIST DEFEATED! 🎨🚪',
   clue: {
     afterDeaths: 3,
@@ -902,7 +902,7 @@ export default {
     // Paint Bucket Lava Basin Check (x = 9.2 .. 17.5t)
     if (heroCenterT >= FLOOR_LEFT_END_T && heroCenterT <= LAVA_END_T) {
       if (state.lavaFilled && hero.y + hero.h >= FLOOR_Y - th(0.92)) {
-        ctx.triggerDeath('MS Paint Bucket ne tera aachaar bana diya! 🪣🔥', 'paint_bucket_splash', {
+        ctx.triggerDeath('The SketchPad Bucket turned you into pickles! 🪣🔥', 'paint_bucket_splash', {
           reason: 'paint_lava',
         });
         return;

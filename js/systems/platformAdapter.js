@@ -14,38 +14,118 @@ const DEFAULT_INTERSTITIAL_COOLDOWN_MS = 90000;
 
 export class PlatformAdapter {
   constructor() {
-    this.platform = PLATFORMS.STANDALONE;
+    this.platform = this.detectPlatform();
     this.initialized = false;
     this.gameplayActive = false;
+    this.adPaused = false;
     this.happyTimeCount = 0;
     this.interstitialAttempts = 0;
     this.rewardedAttempts = 0;
     this._lastInterstitialAt = -Infinity;
+    this._adHandlers = { onAdStarted: null, onAdFinished: null };
+    this._wasPlayingBeforeAd = false;
     this._nowFn = () =>
       typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
         : 0;
   }
 
+  setAdHandlers({ onAdStarted = null, onAdFinished = null } = {}) {
+    this._adHandlers = {
+      onAdStarted: typeof onAdStarted === 'function' ? onAdStarted : null,
+      onAdFinished: typeof onAdFinished === 'function' ? onAdFinished : null,
+    };
+  }
+
+  isPortalRestricted() {
+    return this.platform !== PLATFORMS.STANDALONE;
+  }
+
+  isAdPaused() {
+    return Boolean(this.adPaused);
+  }
+
+  handleAdStarted() {
+    if (this.adPaused) return;
+    this._wasPlayingBeforeAd = this.gameplayActive;
+    if (this.gameplayActive) this.gameplayStop();
+    this.adPaused = true;
+    try {
+      this._adHandlers.onAdStarted?.();
+    } catch {}
+  }
+
+  handleAdFinished() {
+    if (!this.adPaused) return;
+    this.adPaused = false;
+    try {
+      this._adHandlers.onAdFinished?.();
+    } catch {}
+    if (this._wasPlayingBeforeAd) {
+      this._wasPlayingBeforeAd = false;
+      this.gameplayStart();
+    }
+  }
+
   detectPlatform(win = typeof window !== 'undefined' ? window : null) {
-    if (win?.PokiSDK) return PLATFORMS.POKI;
+    try {
+      const search = win?.location?.search || '';
+      const params = new URLSearchParams(search);
+      const forced = String(params.get('platform') || '').trim().toLowerCase();
+      if (forced === PLATFORMS.CRAZYGAMES) return PLATFORMS.CRAZYGAMES;
+      if (forced === PLATFORMS.POKI) return PLATFORMS.POKI;
+      if (forced === PLATFORMS.STANDALONE) return PLATFORMS.STANDALONE;
+    } catch {}
     if (win?.CrazyGames?.SDK) return PLATFORMS.CRAZYGAMES;
+    if (win?.PokiSDK) return PLATFORMS.POKI;
+    try {
+      const host = String(win?.location?.hostname || '').toLowerCase();
+      if (host.endsWith('crazygames.com') || host.endsWith('crazygames.io')) {
+        return PLATFORMS.CRAZYGAMES;
+      }
+      if (host.endsWith('poki.com') || host.endsWith('poki-gdn.com')) {
+        return PLATFORMS.POKI;
+      }
+    } catch {}
     return PLATFORMS.STANDALONE;
+  }
+
+  _tryLoadCrazyGamesScript(win) {
+    try {
+      const host = String(win?.location?.hostname || '').toLowerCase();
+      const onRealCgHost = host.endsWith('crazygames.com') || host.endsWith('crazygames.io');
+      if (!onRealCgHost || win?.CrazyGames?.SDK || typeof document === 'undefined') {
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+        s.async = true;
+        s.onload = () => resolve(true);
+        s.onerror = () => resolve(false);
+        document.head?.appendChild(s);
+      });
+    } catch {
+      return Promise.resolve(false);
+    }
   }
 
   async init(win = typeof window !== 'undefined' ? window : null) {
     this.platform = this.detectPlatform(win);
     try {
-      if (this.platform === PLATFORMS.POKI && typeof win.PokiSDK.init === 'function') {
+      if (this.platform === PLATFORMS.CRAZYGAMES && !win?.CrazyGames?.SDK) {
+        await this._tryLoadCrazyGamesScript(win);
+      }
+      if (this.platform === PLATFORMS.POKI && typeof win?.PokiSDK?.init === 'function') {
         await win.PokiSDK.init();
       } else if (
         this.platform === PLATFORMS.CRAZYGAMES &&
-        typeof win.CrazyGames.SDK.init === 'function'
+        typeof win?.CrazyGames?.SDK?.init === 'function'
       ) {
         await win.CrazyGames.SDK.init();
       }
     } catch {
-      // Never block boot if an ad-blocker disables external portal SDKs
+      // Never block boot if offline or an ad-blocker disables external portal SDKs
     }
     this.initialized = true;
     return this.platform;
@@ -108,11 +188,9 @@ export class PlatformAdapter {
       return { shown: false, platform: this.platform, reason: 'cooldown' };
     }
 
-    const wasPlaying = this.gameplayActive;
-    if (wasPlaying) this.gameplayStop();
-    onPause?.();
-
     let shown = false;
+    this.handleAdStarted();
+    onPause?.();
     try {
       if (
         this.platform === PLATFORMS.POKI &&
@@ -124,7 +202,11 @@ export class PlatformAdapter {
         this.platform === PLATFORMS.CRAZYGAMES &&
         typeof window.CrazyGames?.SDK?.ad?.requestAd === 'function'
       ) {
-        await window.CrazyGames.SDK.ad.requestAd('midgame');
+        await window.CrazyGames.SDK.ad.requestAd('midgame', {
+          adStarted: () => this.handleAdStarted(),
+          adFinished: () => this.handleAdFinished(),
+          adError: () => this.handleAdFinished(),
+        });
         shown = true;
       }
       if (shown) {
@@ -133,8 +215,8 @@ export class PlatformAdapter {
     } catch {
       shown = false;
     } finally {
+      this.handleAdFinished();
       onResume?.();
-      if (wasPlaying) this.gameplayStart();
     }
 
     return { shown, platform: this.platform };
@@ -146,11 +228,9 @@ export class PlatformAdapter {
       return { rewarded: false, platform: this.platform, reason: 'standalone_or_bot' };
     }
 
-    const wasPlaying = this.gameplayActive;
-    if (wasPlaying) this.gameplayStop();
-    onPause?.();
-
     let rewarded = false;
+    this.handleAdStarted();
+    onPause?.();
     try {
       if (
         this.platform === PLATFORMS.POKI &&
@@ -161,7 +241,17 @@ export class PlatformAdapter {
         this.platform === PLATFORMS.CRAZYGAMES &&
         typeof window.CrazyGames?.SDK?.ad?.requestAd === 'function'
       ) {
-        await window.CrazyGames.SDK.ad.requestAd('rewarded');
+        await window.CrazyGames.SDK.ad.requestAd('rewarded', {
+          adStarted: () => this.handleAdStarted(),
+          adFinished: () => {
+            rewarded = true;
+            this.handleAdFinished();
+          },
+          adError: () => {
+            rewarded = false;
+            this.handleAdFinished();
+          },
+        });
         rewarded = true;
       }
       if (rewarded && typeof onReward === 'function') {
@@ -170,8 +260,8 @@ export class PlatformAdapter {
     } catch {
       rewarded = false;
     } finally {
+      this.handleAdFinished();
       onResume?.();
-      if (wasPlaying) this.gameplayStart();
     }
 
     return { rewarded, platform: this.platform };
@@ -182,6 +272,7 @@ export class PlatformAdapter {
       platform: this.platform,
       initialized: this.initialized,
       gameplayActive: this.gameplayActive,
+      adPaused: this.adPaused,
       happyTimeCount: this.happyTimeCount,
       interstitialAttempts: this.interstitialAttempts,
       rewardedAttempts: this.rewardedAttempts,

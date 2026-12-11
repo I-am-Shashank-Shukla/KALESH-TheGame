@@ -7,6 +7,7 @@ import { markIntroSeen, summarizeProgress } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
+import { i18n } from './systems/i18n.js';
 import { platformAdapter } from './systems/platformAdapter.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
@@ -58,7 +59,6 @@ function applyQuerySafeAreaOverrides() {
 
 function bootstrap() {
   applyQuerySafeAreaOverrides();
-  void platformAdapter.init();
   const canvas = document.getElementById('game-canvas');
   const touchButtons = {
     left: document.getElementById('btn-left'),
@@ -295,6 +295,25 @@ function bootstrap() {
     },
   });
 
+  let preAdMuted = audio.muted;
+  platformAdapter.setAdHandlers({
+    onAdStarted: () => {
+      preAdMuted = audio.pauseForAd();
+      ui?.setMutedState(true);
+      ui?.setPausedModalState?.(true);
+    },
+    onAdFinished: () => {
+      const restored = audio.resumeFromAd(preAdMuted);
+      ui?.setMutedState(restored);
+      ui?.setPausedModalState?.(false);
+      lastTime = performance.now();
+      accumulator = 0;
+    },
+  });
+  void platformAdapter.init().then(() => {
+    ui?.syncPortalCompliance?.();
+  });
+
   roastDirector.setDependencies({ ui });
   feverMetaTrolls.setDependencies({ audio, ui });
   renderer.setMetaOverlay(feverMetaTrolls);
@@ -428,6 +447,11 @@ function bootstrap() {
   });
   registerDefaultBots(bots);
 
+  i18n.onChange(() => {
+    ui.applyLocale?.();
+    levelManager.applyLocale?.();
+  });
+
   window.__bots = bots;
   window.__kaleshStats = () => telemetry.getStats();
   window.__engine = {
@@ -439,6 +463,7 @@ function bootstrap() {
     introCutscene,
     roastDirector,
     feverMetaTrolls,
+    i18n,
     shareCard,
     platformAdapter,
     telemetry,
@@ -635,7 +660,7 @@ function bootstrap() {
       return;
     }
 
-    if (portraitPaused || ui.isPortraitLocked?.()) {
+    if (portraitPaused || ui.isPortraitLocked?.() || platformAdapter.isAdPaused()) {
       lastTime = now;
       accumulator = 0;
       input.consumeGlobalEdges();

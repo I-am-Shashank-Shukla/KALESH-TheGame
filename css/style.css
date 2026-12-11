@@ -1642,6 +1642,28 @@ a:focus-visible,
   font-size: 0.86rem;
 }
 
+.menu-lang-btn {
+  height: 34px;
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.menu-lang-btn .lang-opt.is-active {
+  background: var(--ink);
+  color: var(--amber);
+  padding: 1px 4px;
+}
+
+body.is-portal-restricted [data-outbound-link] {
+  display: none !important;
+}
+
 .menu-reset-btn.is-confirm {
   background: var(--vermilion);
   color: #FFFFFF;

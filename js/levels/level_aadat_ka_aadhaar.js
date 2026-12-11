@@ -295,7 +295,7 @@ function drawBiometricCard(g) {
   g.font = '800 10.5px "JetBrains Mono", monospace';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('🪪 KALESH AADHAAR SCAN', cardX + 22, cardY + 15);
+  g.fillText('🪪 KALESH ID SCAN', cardX + 22, cardY + 15);
 
   g.fillStyle = INK_DARK;
   g.font = '800 11.5px "Space Grotesk", "JetBrains Mono", sans-serif';
@@ -699,16 +699,16 @@ export default {
   slot: 15,
   slug: 'aadat_ka_aadhaar',
   code: 'LVL 16',
-  name: 'AADAT KA AADHAAR',
+  name: 'ID SCAN HABITS',
   adapter: true,
-  narratorIntro: 'Biometric scan chal raha hai... apni aadat chhupa ke dikhao.',
-  narratorShame: 'Aadhaar verify karne mein itni laashein bicha di?',
-  narratorZeroDeath: 'Seedha Aadhaar-to-Bank link! Pakka robot hai kya? 🤖',
-  clearTitle: 'LVL 16 CLEARED — AADHAAR LINKED! 🪪✅',
+  narratorIntro: 'Biometric scan running... try hiding your worst habits.',
+  narratorShame: 'So many bodies just to pass one ID verification?',
+  narratorZeroDeath: 'Instant ID-to-Bank link! Are you even human? 🤖',
+  clearTitle: 'LVL 16 CLEARED — ID VERIFIED! 🪪✅',
   clue: {
     afterDeaths: 3,
     sound: 'yaad_aya',
-    text: 'Apna Aadhaar Card padh ke pehle trap se bach! Upar KYC Key uthaa, laser kood ke left Override Lever dabaa, aur aakhri darwaze se pehle OTP spike pe ek aur jump maar!',
+    text: 'Read your ID Scan Card carefully to survive Trap 1! Grab the KYC Key above, hop the laser, hit Override Lever left, and jump that final OTP spike before the exit!',
   },
 
   spawn: SPAWN_POS,

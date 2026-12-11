@@ -1,5 +1,7 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
 import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
+import { i18n } from './systems/i18n.js';
+import { platformAdapter } from './systems/platformAdapter.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import {
@@ -10,12 +12,7 @@ import {
   summarizeProgress,
 } from './storage.js';
 
-const MENU_TICKER_LINES = Object.freeze([
-  '100% Honest Game. Promise.',
-  'Skill issue, but respectfully.',
-  'Doston ko bhejo, unka bhi BP badhao.',
-  'Phone todne ki zimmedari hamari nahi.',
-]);
+const MENU_TICKER_KEYS = Object.freeze(['ticker_1', 'ticker_2', 'ticker_3', 'ticker_4']);
 
 const SEASON2_TEASERS = Object.freeze([
   'Neural Betrayal',
@@ -40,7 +37,7 @@ const SEASON3_TEASERS = Object.freeze([
   'Reverse Physics Lab',
   'Ego Tax Collector',
   'Zero Mercy Corridor',
-  'Mummy Ki Aankh',
+  'Panic Stare Hall',
   'Keypad Shuffle',
   'Schrödinger Floor',
   'Unfair Advantage',
@@ -50,13 +47,14 @@ const SEASON3_TEASERS = Object.freeze([
   'Stopwatch Execution',
   'Frame-1 Checkmate',
   'Final Breakdown',
-  'Kalesh Supreme',
+  'Chaos Supreme',
 ]);
 
-const SEASON3_LOCKED_ROASTS = Object.freeze([
-  'Itna jaldi marne ka shauk hai?',
-  'Season 3 ke liye abhi dimaag kam padega.',
-]);
+function getSeason3LockedRoast(idx) {
+  return idx % 2 === 0
+    ? i18n.pick('So eager to suffer already?', 'Itna jaldi marne ka shauk hai?')
+    : i18n.pick('Season 3 needs at least two more brain cells.', 'Season 3 ke liye abhi dimaag kam padega.');
+}
 
 export function isMobilePortraitViewport() {
   const w = window.innerWidth || document.documentElement?.clientWidth || 1280;
@@ -178,9 +176,16 @@ export class UIManager {
     this.menuTickerEl = document.getElementById('menu-ticker-text');
     this.menuCareerDeathsEl = document.getElementById('menu-career-deaths');
     this.menuRankTitleEl = document.getElementById('menu-rank-title');
+    this.btnLangToggle = document.getElementById('btn-lang-toggle');
     this.btnMenuMute = document.getElementById('btn-menu-mute');
     this.btnMenuSettings = document.getElementById('btn-menu-settings');
     this.btnMenuReset = document.getElementById('btn-menu-reset');
+    this.btnFakeSkip = document.getElementById('btn-fake-skip');
+    this.s1BannerTitleEl = document.getElementById('s1-banner-title');
+    this.s2BannerTitleEl = document.getElementById('s2-banner-title');
+    this.s2BannerSubEl = document.getElementById('s2-banner-sub');
+    this.s3SlantedStampEl = document.getElementById('s3-slanted-stamp');
+    this.faqAboutEl = document.getElementById('faq-about');
 
     this.settingsModal = document.getElementById('settings-modal');
     this.btnCloseSettings = document.getElementById('btn-close-settings');
@@ -239,6 +244,8 @@ export class UIManager {
     this._bindEvents();
     this._buildTeaserGrids();
     this.applySettings();
+    this.applyLocale();
+    this.syncPortalCompliance();
     this.syncPortraitLock();
     this.syncStageLayout();
     this.syncResponsiveHints();
@@ -559,11 +566,24 @@ export class UIManager {
       });
     }
 
+    if (this.btnLangToggle) {
+      this.btnLangToggle.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        const next = i18n.toggleLang();
+        this.applyLocale();
+        this.showToast(
+          next === 'hinglish' ? 'Hinglish Mode ON 🇮🇳' : 'English Mode ON 🌐',
+          1800
+        );
+      });
+    }
+
     if (this.btnReportBug) {
       this.btnReportBug.addEventListener('click', () => {
         this.audio.unlock();
         this.audio.play('wrong');
-        this.showToast('Not a bug. Certified Skill Issue.', 2600);
+        this.showToast(i18n.t('toast_bug_report'), 2600);
       });
     }
 
@@ -615,10 +635,10 @@ export class UIManager {
         const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
         if (summary.unlockedIndex >= 15 || summary.season1Cleared) {
           this.audio.play('alag_level');
-          this.showToast('LVL 16 live hai! Baaki 17–30 jaldi aa rahe hain 🤖', 3200);
+          this.showToast(i18n.t('toast_s2_unlocked'), 3200);
         } else {
           this.audio.play('shakal_dekhi');
-          this.showToast(`Pehle Page 1 ke ${summary.s1TotalPlayable || 15} levels toh paar kar le, legend.`, 3200);
+          this.showToast(i18n.t('toast_s2_locked'), 3200);
         }
       });
     }
@@ -663,7 +683,7 @@ export class UIManager {
         card.addEventListener('click', () => {
           this.audio.unlock();
           this.audio.play('evil_laugh');
-          const msg = SEASON3_LOCKED_ROASTS[this._s3RoastClicks % SEASON3_LOCKED_ROASTS.length];
+          const msg = getSeason3LockedRoast(this._s3RoastClicks);
           this._s3RoastClicks += 1;
           this.showToast(msg, 2800);
         });
@@ -679,7 +699,7 @@ export class UIManager {
 
     if (this._easyModePranked) {
       this._shakeMenuCard();
-      this.showToast('Nice try 🤡 Easy Mode yahaan exist nahi karta.', 2200);
+      this.showToast(i18n.t('toast_easy_mode_troll'), 2200);
       return;
     }
 
@@ -699,7 +719,7 @@ export class UIManager {
         this.easyModeLabelEl.textContent = 'NICE TRY 🤡';
       }
       this._shakeMenuCard();
-      this.showToast('NICE TRY 🤡 Easy Mode removed by Sarkar.', 2500);
+      this.showToast(i18n.pick('NICE TRY 🤡 Easy Mode denied by HQ.', 'NICE TRY 🤡 Easy Mode removed by Sarkar.'), 2500);
     }, 250);
   }
 
@@ -732,7 +752,7 @@ export class UIManager {
     this.audio.play('record_scratch');
     this.syncCareerUi();
     this.populateLevels(this._levelsCache, 0);
-    this.showToast('Progress reset! Fresh Bakra once again 💀', 2400);
+    this.showToast(i18n.t('toast_reset_done'), 2400);
   }
 
   _clearResetConfirm() {
@@ -743,17 +763,70 @@ export class UIManager {
     }
   }
 
+  applyLocale() {
+    const activeLang = i18n.getLang();
+    if (this.btnLangToggle) {
+      for (const span of this.btnLangToggle.querySelectorAll('.lang-opt')) {
+        span.classList.toggle('is-active', span.dataset.lang === activeLang);
+      }
+    }
+    if (this.menuTickerEl) {
+      const key = MENU_TICKER_KEYS[this._tickerIndex % MENU_TICKER_KEYS.length];
+      this.menuTickerEl.textContent = i18n.t(key);
+    }
+    if (this.btnMenuShare) {
+      this.btnMenuShare.textContent = i18n.t('menu_send_victim');
+    }
+    if (this.deathSharePill) {
+      this.deathSharePill.textContent = i18n.t('death_share_pill');
+    }
+    if (this.btnFakeSkip) {
+      this.btnFakeSkip.textContent = i18n.t('skip_50_pill');
+    }
+    if (this.s1BannerTitleEl) {
+      this.s1BannerTitleEl.textContent = i18n.t('drawer_s1_title');
+    }
+    if (this.s2BannerTitleEl) {
+      this.s2BannerTitleEl.textContent = i18n.t('drawer_s2_title');
+    }
+    if (this.s2BannerSubEl) {
+      this.s2BannerSubEl.textContent = i18n.t('drawer_s2_sub');
+    }
+    if (this.s3SlantedStampEl) {
+      this.s3SlantedStampEl.textContent = i18n.t('drawer_s3_stamp');
+    }
+    if (this.faqAboutEl) {
+      this.faqAboutEl.innerHTML = i18n.t('menu_faq_about');
+    }
+    this.syncCareerUi();
+    if (this._levelsCache?.length > 0) {
+      this.populateLevels(this._levelsCache, this._activeIndexCache);
+    }
+  }
+
+  syncPortalCompliance() {
+    const restricted = Boolean(platformAdapter.isPortalRestricted?.());
+    document.body.classList.toggle('is-portal-restricted', restricted);
+    if (restricted) {
+      for (const anchor of document.querySelectorAll('a[href^="http"]')) {
+        anchor.classList.add('hidden');
+        anchor.setAttribute('aria-hidden', 'true');
+      }
+    }
+  }
+
   _startMenuTicker() {
     this._stopMenuTicker();
     if (!this.menuTickerEl) return;
+    this.menuTickerEl.textContent = i18n.t(MENU_TICKER_KEYS[this._tickerIndex % MENU_TICKER_KEYS.length]);
     this._tickerTimer = setInterval(() => {
       if (!this.isTitleScreenVisible()) return;
       this.menuTickerEl.classList.add('is-switching');
       clearTimeout(this._tickerSwapTimer);
       this._tickerSwapTimer = setTimeout(() => {
-        this._tickerIndex = (this._tickerIndex + 1) % MENU_TICKER_LINES.length;
+        this._tickerIndex = (this._tickerIndex + 1) % MENU_TICKER_KEYS.length;
         if (this.menuTickerEl) {
-          this.menuTickerEl.textContent = MENU_TICKER_LINES[this._tickerIndex];
+          this.menuTickerEl.textContent = i18n.t(MENU_TICKER_KEYS[this._tickerIndex]);
           this.menuTickerEl.classList.remove('is-switching');
         }
       }, 170);
@@ -807,13 +880,16 @@ export class UIManager {
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
-        await navigator.share({
+        const sharePayload = {
           title: 'KALESH — Trust Nobody',
           text: shareText,
-          url: window.location.href,
-        });
+        };
+        if (!platformAdapter.isPortalRestricted?.()) {
+          sharePayload.url = window.location.href;
+        }
+        await navigator.share(sharePayload);
         this.audio.play('whatsapp_ping');
-        this.showToast('ROAST SHARED! WHATSAPP PE BHEJ DE ✅', 3000);
+        this.showToast(i18n.t('toast_share_ok'), 3000);
         return { method: 'share', text: shareText };
       } catch (err) {
         if (err && err.name === 'AbortError') {
@@ -825,7 +901,7 @@ export class UIManager {
 
     await this._copyTextSafe(shareText);
     this.audio.play('whatsapp_ping');
-    this.showToast('ROAST COPIED! WHATSAPP PE BHEJ DE ✅', 3000);
+    this.showToast(i18n.t('toast_copy_ok'), 3000);
     return { method: 'clipboard', text: shareText };
   }
 
@@ -847,7 +923,9 @@ export class UIManager {
           curLvl?.code ||
           `LVL ${String(activeIdx + 1).padStart(2, '0')}`,
         levelName:
-          overrides.levelName || curLvl?.name || summary.currentLevelName || 'KALESH',
+          overrides.levelName ||
+          i18n.getLevelField(curLvl?.slug, 'name', curLvl?.name || summary.currentLevelName) ||
+          'KALESH',
         levelSlug: overrides.levelSlug || curLvl?.slug || null,
         chapterLabel: overrides.chapterLabel || chapterLabel,
         clearedCount: overrides.clearedCount ?? summary.clearedCount,
@@ -1150,14 +1228,15 @@ export class UIManager {
             : 'DONE ✓'
           : 'PLAY';
 
+    const localizedLvlName = i18n.getLevelField(lvl.slug, 'name', lvl.name);
     btn.innerHTML = `
       <div class="level-item-top">
         <span class="level-code-tag">${displayCode}</span>
         ${statusHtml}
       </div>
-      <span class="level-item-name">${lvl.name}</span>
+      <span class="level-item-name">${localizedLvlName}</span>
       <div class="level-item-meta">
-        <span>${isCleared ? 'CLEARED' : isLocked ? 'STAGE LOCKED' : 'READY'}</span>
+        <span>${isCleared ? i18n.t('drawer_cleared') : isLocked ? i18n.t('drawer_locked') : i18n.t('drawer_ready')}</span>
         <span>${rightMeta}</span>
       </div>
     `;
@@ -1166,7 +1245,7 @@ export class UIManager {
       this.audio.unlock();
       if (isLocked) {
         this.audio.play('wrong');
-        this.showToast('Pehle pichhla level paar kar le, legend 🔒', 2400);
+        this.showToast(i18n.t('toast_level_locked'), 2400);
         return;
       }
       this.audio.play('click');
