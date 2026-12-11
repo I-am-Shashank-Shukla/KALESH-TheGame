@@ -1,12 +1,11 @@
 import { FIXED_DT, GAME_STATE } from '../config.js';
-import { INTRO_VOICE_PATHS, LVL25_VOICE_PATHS, NARRATOR_PACK2_PATHS, PACK3_SOUND_PATHS } from '../audio.js';
+import { PACK3_SOUND_PATHS } from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PLAYSTYLE_ARCHETYPES, PlaystyleProfiler } from '../systems/playstyleProfiler.js';
 import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
-import { RoastDirector } from '../systems/roastDirector.js';
-import { VoiceDirector, voiceDirector } from '../systems/voiceDirector.js';
+import { ROAST_CATEGORIES, RoastDirector } from '../systems/roastDirector.js';
 import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
 import { tiles } from './tiles.js';
 
@@ -2443,7 +2442,6 @@ export function registerDefaultBots(harness) {
     const realAudio = harness.levelManager.audio;
     assert(INTRO_TOTAL_TICKS === 1200, `Expected INTRO_TOTAL_TICKS=1200, got ${INTRO_TOTAL_TICKS}`);
     assert(INTRO_PANEL_PATHS.length === 6, `Expected 6 intro panels, got ${INTRO_PANEL_PATHS.length}`);
-    assert(typeof realAudio.playVoice === 'function' && typeof realAudio.stopVoice === 'function', 'Expected AudioManager playVoice & stopVoice API');
 
     for (const src of INTRO_PANEL_PATHS) {
       assert(!src.startsWith('/'), `Asset path must be relative: ${src}`);
@@ -2451,23 +2449,9 @@ export function registerDefaultBots(harness) {
       assert(resp.status === 200, `Expected HTTP 200 for ${src}, got ${resp.status}`);
     }
 
-    const voiceKeys = Object.keys(INTRO_VOICE_PATHS);
-    assert(voiceKeys.length === 7, `Expected 7 intro voice paths, got ${voiceKeys.length}`);
-    for (const [vk, vUrl] of Object.entries(INTRO_VOICE_PATHS)) {
-      assert(!vUrl.startsWith('/'), `Voice path must be relative: ${vUrl}`);
-      assert(realAudio.hasSound(vk), `AudioManager missing registered voice key: ${vk}`);
-      const resp = await fetch(vUrl);
-      assert(resp.status === 200, `Expected HTTP 200 for ${vUrl}, got ${resp.status}`);
-    }
-
     const playedCues = [];
     const cueTicks = {};
-    const playedVoices = [];
-    const voiceTicks = {};
-    let stopVoiceCalls = 0;
-    let preloadVoiceCalls = 0;
     let currentTick = 0;
-    const eventSeq = [];
 
     const mockAudio = {
       play: (key) => {
@@ -2477,19 +2461,6 @@ export function registerDefaultBots(harness) {
         const resolved = realAudio.resolveSoundKey(key);
         assert(Boolean(resolved), `Unresolved audio key: ${key}`);
         assert(realAudio.hasSound(key), `Missing sound fallback for: ${key}`);
-      },
-      playVoice: (key) => {
-        playedVoices.push(key);
-        voiceTicks[key] = currentTick;
-        eventSeq.push(`playVoice:${key}`);
-        assert(realAudio.hasSound(key), `Missing registered voice key: ${key}`);
-      },
-      stopVoice: () => {
-        stopVoiceCalls += 1;
-        eventSeq.push('stopVoice');
-      },
-      preloadIntroVoices: () => {
-        preloadVoiceCalls += 1;
       },
     };
 
@@ -2509,7 +2480,6 @@ export function registerDefaultBots(harness) {
     assert(preloaded === true, 'Expected all 6 WebP panels to preload cleanly');
 
     cutscene.start();
-    assert(preloadVoiceCalls === 1 && stopVoiceCalls === 1, 'Expected start() to stop old voice & preload voiceovers');
     const ctx = harness.levelManager.renderer.ctx;
     const actsSeen = new Set();
     for (let i = 0; i < INTRO_TOTAL_TICKS; i++) {
@@ -2548,19 +2518,6 @@ export function registerDefaultBots(harness) {
     assert(endSt.tick === INTRO_TOTAL_TICKS, `Expected tick=${INTRO_TOTAL_TICKS}, got ${endSt.tick}`);
     assert(completedCount === 1, `Expected 1 onComplete callback, got ${completedCount}`);
 
-    // Verify all 6 voiceover cues fired on exact choreography ticks
-    const expectedVoiceTicks = {
-      vo_act1: 12,
-      vo_act2: 240,
-      vo_act3: 456,
-      vo_act4: 654,
-      vo_act5: 849,
-      vo_act6: 1052,
-    };
-    for (const [vk, expectedTick] of Object.entries(expectedVoiceTicks)) {
-      assert(voiceTicks[vk] === expectedTick, `Expected "${vk}" at tick ${expectedTick}, got ${voiceTicks[vk]}`);
-    }
-
     // Verify all 10 Intro SFX cues fired deterministically on expected ticks
     const expectedSfx = [
       'mouse_click_bait',
@@ -2580,24 +2537,16 @@ export function registerDefaultBots(harness) {
     assert(cueTicks.glitch_error_pop?.join(',') === '264,306,348', `Unexpected glitch_error_pop ticks: ${cueTicks.glitch_error_pop}`);
     assert(cueTicks.bp_thump_fast?.join(',') === '480,540,600', `Unexpected bp_thump_fast ticks: ${cueTicks.bp_thump_fast}`);
 
-    // Test mid-cutscene SKIP >> stops previous voice then plays vo_skip cleanly
-    eventSeq.length = 0;
+    // Test mid-cutscene SKIP >> skips cleanly
     cutscene.start();
     cutscene.step(120);
     const didSkip = cutscene.skip();
     assert(didSkip === true && skipCount === 1, 'Expected SKIP >> to trigger onSkip cleanly');
     assert(cutscene.getState().active === false && cutscene.getState().skipped === true, 'Expected skipped=true & inactive');
-    const skipStopIdx = eventSeq.lastIndexOf('stopVoice');
-    const skipPlayIdx = eventSeq.lastIndexOf('playVoice:vo_skip');
-    assert(skipStopIdx >= 0 && skipPlayIdx > skipStopIdx, `Expected stopVoice before playVoice:vo_skip, got ${JSON.stringify(eventSeq)}`);
 
     cutscene.start();
     cutscene.step(60);
     assert(cutscene.handlePointerDown(900, 24) === true && skipCount === 2, 'Expected top-right bar tap to trigger skip');
-
-    // Smoke-check real AudioManager voice API cleanly even under headless/muted state
-    realAudio.playVoice('vo_act1', 1.0);
-    realAudio.stopVoice();
 
     return { ok: true, slug: 'sandbox', botName: 'introCutsceneSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
@@ -2624,14 +2573,14 @@ export function registerDefaultBots(harness) {
       `Expected sarcastic_claps instant death, got ${JSON.stringify(fastRes)}`
     );
 
-    // 4. 3x same-spot victim within 1.2 tiles -> standard Pack 02 on #1/#2, meri_jung_sad + repeated/ai voice on #3
+    // 4. 3x same-spot victim within 1.2 tiles -> text roast on #1/#2, meri_jung_sad + repeat_spot on #3
     rd.resetLevel('trap_test');
     const r1 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.1, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 14 });
     const r2 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.6, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 14 });
     const r3 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.3, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 3, localHour: 14 });
     assert(
-      r1?.code === 'narrator_pack2' && r2?.code === 'narrator_pack2',
-      `Expected standard Pack 02 roasts before 3rd hit, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`
+      r1?.code === 'text_roast' && r2?.code === 'text_roast',
+      `Expected text_roast before 3rd hit, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`
     );
     assert(
       r3?.code === 'repeat_spot' && r3?.sfxKey === 'meri_jung_sad',
@@ -2718,47 +2667,33 @@ export function registerDefaultBots(harness) {
     for (let i = 0; i < 45; i++) td.update(FIXED_DT);
     assert(!td.isTransitioning(), 'Expected Movie Transition #2 to finish at tick 45');
 
-    // 12. Verify all 50 Narrator Pack 02 MP3 files return HTTP 200 & register cleanly on 'voice'
-    const np2Entries = Object.entries(NARRATOR_PACK2_PATHS);
-    assert(np2Entries.length === 50, `Expected 50 Pack 02 MP3 entries, got ${np2Entries.length}`);
-    for (const [k, url] of np2Entries) {
-      assert(!url.startsWith('/'), `Pack 02 path must be relative: ${url}`);
-      assert(realAudio.hasSound(k), `Missing Pack 02 registration for ${k}`);
-      assert(realAudio.getChannelForKey(k) === 'voice', `Expected voice channel for ${k}`);
-      const resp = await fetch(url);
-      assert(resp.status === 200, `Expected HTTP 200 for ${url}, got ${resp.status}`);
-    }
-
-    // 13. Deterministic Pack 02 category rotation, 360-tick ambient cooldown, 300ms silence bonk, & LVL 25 guard
+    // 12. Deterministic text roast category rotation, 360-tick ambient cooldown, & 300ms silence bonk
     const isoPlayLog = [];
     const isoToastLog = [];
-    const isoStopLog = [];
-    const isoVd = new VoiceDirector({
-      audio: {
-        playVoice: (k) => isoPlayLog.push({ type: 'voice', key: k }),
-        stopVoice: () => isoStopLog.push('stopVoice'),
-      },
-    });
     const isoRd = new RoastDirector({
       audio: {
         play: (k, v) => isoPlayLog.push({ type: 'sfx', key: k, vol: v }),
       },
-      voiceDirector: isoVd,
       ui: {
         showToast: (txt) => isoToastLog.push(txt),
       },
     });
 
-    // 13a. near_miss rotation (np2_26 -> np2_27 -> np2_28, never repeating back-to-back)
+    // 12a. near_miss rotation + non-repeating taglines
     const nm1 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.0, doorX: 28.0, attemptAgeSec: 3.0 });
     const nm2 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.1, doorX: 28.0, attemptAgeSec: 3.0 });
     const nm3 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.2, doorX: 28.0, attemptAgeSec: 3.0 });
     assert(
-      nm1?.voiceKey === 'np2_26' && nm2?.voiceKey === 'np2_27' && nm3?.voiceKey === 'np2_28',
-      `Expected sequential near_miss np2_26..28, got ${nm1?.voiceKey}, ${nm2?.voiceKey}, ${nm3?.voiceKey}`
+      nm1?.sfxKey === 'dramatic_serial_sting' &&
+        nm1?.tagline &&
+        nm2?.tagline &&
+        nm3?.tagline &&
+        nm1.tagline !== nm2.tagline &&
+        nm2.tagline !== nm3.tagline,
+      `Expected sequential near_miss taglines, got ${JSON.stringify([nm1, nm2, nm3])}`
     );
 
-    // 13b. repeated_death <-> ai_profiling alternation on 3x repeat spot
+    // 12b. repeated_death <-> ai_profiling alternation on 3x repeat spot
     isoRd.resetSession();
     isoRd.resetLevel('rep_test');
     isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 1
@@ -2766,17 +2701,19 @@ export function registerDefaultBots(harness) {
     const repA = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 3
     const repB = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 4
     assert(
-      repA?.voiceKey === 'np2_31' && repB?.voiceKey === 'np2_16',
-      `Expected repeat alternation np2_31 -> np2_16, got ${repA?.voiceKey} -> ${repB?.voiceKey}`
+      repA?.category === ROAST_CATEGORIES.REPEATED_DEATH &&
+        repB?.category === ROAST_CATEGORIES.AI_PROFILING &&
+        repA?.sfxKey === 'meri_jung_sad',
+      `Expected repeat alternation repeated_death -> ai_profiling, got ${repA?.category} -> ${repB?.category}`
     );
 
-    // 13c. 6th death -> 18-tick (300ms) Deadpan Silence + quiet bonk (0.45) + "..."
+    // 12c. 6th death -> 18-tick (300ms) Deadpan Silence + quiet bonk (0.45) + "..."
     isoRd.onDeath({ levelSlug: 'rep_test', deathX: 18.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 5
     isoPlayLog.length = 0;
     isoToastLog.length = 0;
     const silenceDeath = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 22.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 6th!
     assert(
-      silenceDeath?.deadpanSilence === true && silenceDeath?.silenceTicks === 18 && !isoVd.getState().active,
+      silenceDeath?.deadpanSilence === true && silenceDeath?.silenceTicks === 18,
       `Expected 18-tick deadpan silence on 6th death, got ${JSON.stringify(silenceDeath)}`
     );
     for (let t = 0; t < 17; t++) {
@@ -2794,117 +2731,39 @@ export function registerDefaultBots(harness) {
       `Expected quiet bonk (0.45) + "..." toast on 18th tick, got evt=${JSON.stringify(bonkEvt)} log=${JSON.stringify(isoPlayLog)}`
     );
 
-    // 13d. Jumping spam (>= 4 rapid jumps within 3.0s) + 360-tick ambient cooldown
+    // 12d. Jumping spam (>= 4 rapid jumps within 3.0s) + 360-tick ambient cooldown
+    isoToastLog.length = 0;
+    let jumpEvt1 = null;
     for (let j = 0; j < 4; j++) {
-      isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+      const ev = isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+      if (ev) jumpEvt1 = ev;
     }
-    assert(isoVd.getState().key === 'np2_06', `Expected jumping Pack 02 np2_06, got ${JSON.stringify(isoVd.getState())}`);
-    // Cooldown should block immediate second ambient jump line even after 4 more jumps
-    for (let j = 0; j < 4; j++) {
-      isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
-    }
-    assert(isoVd.getState().key === 'np2_06', 'Expected 360-tick ambient cooldown to block repeat jumping line');
-
-    // 13e. Victory roasts (hater np2_38..40 on 2nd clear or >=3 deaths)
-    const v1 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 1st clear -> skipped
-    const v2 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 2nd clear -> np2_38!
-    const v3 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 3 }); // >=3 deaths -> np2_39!
     assert(
-      !v1 && v2?.voiceKey === 'np2_38' && v2?.voiceMood === 'hater' && v3?.voiceKey === 'np2_39',
-      `Expected hater victory lines np2_38/np2_39, got v1=${JSON.stringify(v1)} v2=${JSON.stringify(v2)} v3=${JSON.stringify(v3)}`
+      jumpEvt1?.code === 'ambient_jumping' && jumpEvt1?.text && isoToastLog.includes(jumpEvt1.text),
+      `Expected ambient_jumping text roast, got ${JSON.stringify(jumpEvt1)}`
     );
+    let jumpEvt2 = null;
+    for (let j = 0; j < 4; j++) {
+      const ev = isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+      if (ev) jumpEvt2 = ev;
+    }
+    assert(!jumpEvt2, 'Expected 360-tick ambient cooldown to block repeat jumping roast');
 
-    // 13f. LVL 25 priority guard: scripted l25_* voice must NEVER be interrupted by Pack 02 or 6th death stop
-    isoRd.resetSession();
-    isoVd.speak('l25_bait_walk', 'Seedha chal... floor bilkul safe hai.', 140, 'calm');
-    const blockedDeath = isoRd.onDeath({ levelSlug: 'aawaz_aa_gayi', deathX: 5.0, doorX: 28.0, attemptAgeSec: 3.0 });
-    const blockedClear = isoRd.onLevelClear({ levelSlug: 'aawaz_aa_gayi', deathCount: 4 });
+    // 12e. Victory roasts (on 2nd clear or >=3 deaths)
+    const v1 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 1st clear -> skipped
+    const v2 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 2nd clear -> fires
+    const v3 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 3 }); // >=3 deaths -> fires
     assert(
-      !blockedDeath && !blockedClear && isoVd.getState().key === 'l25_bait_walk',
-      `Expected LVL 25 scripted line to stay protected, got key=${isoVd.getState().key}`
+      !v1 &&
+        v2?.code === 'victory_roast' &&
+        v2?.text &&
+        v3?.code === 'victory_roast' &&
+        v3?.text &&
+        v2.text !== v3.text,
+      `Expected sequential victory text roasts, got v1=${JSON.stringify(v1)} v2=${JSON.stringify(v2)} v3=${JSON.stringify(v3)}`
     );
 
     return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
-  });
-
-  // ── System Test: VoiceDirector & 11 LVL 25 edge-tts MP3s ──────────────────
-  harness.register('sandbox', 'voiceDirectorSystemTest', async () => {
-    const assert = (cond, msg) => {
-      if (!cond) throw new Error(`voiceDirectorSystemTest failed: ${msg}`);
-    };
-    const realAudio = harness.levelManager.audio;
-    const lvl25Entries = Object.entries(LVL25_VOICE_PATHS);
-    assert(lvl25Entries.length === 11, `Expected 11 LVL 25 voice clips, got ${lvl25Entries.length}`);
-    for (const [vk, vUrl] of lvl25Entries) {
-      assert(!vUrl.startsWith('/'), `Voice path must be relative: ${vUrl}`);
-      assert(realAudio.hasSound(vk), `Missing AudioManager registration for ${vk}`);
-      assert(realAudio.getChannelForKey(vk) === 'voice', `Expected voice channel for ${vk}`);
-      const resp = await fetch(vUrl);
-      assert(resp.status === 200, `Expected HTTP 200 for ${vUrl}, got ${resp.status}`);
-    }
-
-    const playedVoices = [];
-    let stopCalls = 0;
-    const vd = new VoiceDirector({
-      audio: {
-        playVoice: (key) => {
-          playedVoices.push(key);
-        },
-        stopVoice: () => {
-          stopCalls += 1;
-        },
-      },
-    });
-
-    vd.speak('l25_start', 'Test subtitle 1', 120, 'calm');
-    let st = vd.getState();
-    assert(
-      st.active === true &&
-        st.key === 'l25_start' &&
-        st.subtitle === 'Test subtitle 1' &&
-        st.ticksLeft === 120 &&
-        st.mood === 'calm',
-      `Initial speak state mismatch: ${JSON.stringify(st)}`
-    );
-
-    for (let i = 0; i < 10; i++) vd.update(FIXED_DT);
-    st = vd.getState();
-    assert(st.ticksLeft === 110 && vd.phase > 0, `Expected deterministic decrement to 110, got ${JSON.stringify(st)}`);
-
-    // Immediate cut & replace on second speak()
-    vd.speak('l25_bait_nojump', 'Test subtitle 2', 20, 'urgent');
-    st = vd.getState();
-    assert(
-      st.active === true &&
-        st.key === 'l25_bait_nojump' &&
-        st.subtitle === 'Test subtitle 2' &&
-        st.ticksLeft === 20 &&
-        st.mood === 'urgent',
-      `Interrupt speak state mismatch: ${JSON.stringify(st)}`
-    );
-    assert(
-      playedVoices.length === 2 &&
-        playedVoices[0] === 'l25_start' &&
-        playedVoices[1] === 'l25_bait_nojump',
-      `Expected sequential playVoice calls, got ${JSON.stringify(playedVoices)}`
-    );
-
-    for (let i = 0; i < 20; i++) vd.update(FIXED_DT);
-    st = vd.getState();
-    assert(
-      st.active === false && st.ticksLeft === 0 && st.key === '' && st.subtitle === '',
-      `Expected expiry to clear state cleanly, got ${JSON.stringify(st)}`
-    );
-
-    vd.speak('l25_win', 'Sub 3', 90, 'salty');
-    vd.stop();
-    st = vd.getState();
-    assert(
-      stopCalls === 1 && !st.active && st.ticksLeft === 0 && st.subtitle === '',
-      `Expected stop() to clear state and call stopVoice, got ${JSON.stringify(st)}`
-    );
-
-    return { ok: true, slug: 'sandbox', botName: 'voiceDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // ── System Test: FeverMetaTrolls (5 Achievements, Lying HUD, Easy Mode Bait) ─
@@ -2914,25 +2773,13 @@ export function registerDefaultBots(harness) {
     };
 
     const playedSounds = [];
-    let stopVoiceCalls = 0;
     const toasts = [];
     let currentGlitch = null;
     let baitState = { visible: false, dodged: false, label: '' };
 
-    const mockVd = new VoiceDirector({
-      audio: {
-        playVoice: () => {},
-        stopVoice: () => {
-          stopVoiceCalls += 1;
-        },
-      },
-    });
     const meta = new FeverMetaTrolls({
       audio: {
         play: (k) => playedSounds.push(k),
-        stopVoice: () => {
-          stopVoiceCalls += 1;
-        },
       },
       ui: {
         setDeathCounterGlitch: (lbl) => {
@@ -2945,7 +2792,6 @@ export function registerDefaultBots(harness) {
           toasts.push(msg);
         },
       },
-      voiceDirector: mockVd,
     });
 
     // 1. Death #1 -> 'gravity_works' (180 ticks) + yaad_aya
@@ -3022,11 +2868,6 @@ export function registerDefaultBots(harness) {
     meta.onDeath({ levelDeaths: 1, deathX: 27.5, doorX: 28.0 });
     assert(meta.getState().unlockedIds.length === unlockedCountBefore, 'Expected achievements to stay unlocked once per session');
 
-    // 7. Instant mid-sentence narrator interruption cuts non-death script voice immediately
-    mockVd.speak('np2_01', 'Itna confidence kis EMI pe?', 120, 'roommate');
-    const wasCut = meta.interruptMidSentenceVoice();
-    assert(wasCut === true && stopVoiceCalls >= 2 && !mockVd.getState().active, 'Expected mid-sentence voice cut with 0ms lag');
-
     return { ok: true, slug: 'sandbox', botName: 'feverMetaTrollsSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
@@ -3043,7 +2884,7 @@ export function registerDefaultBots(harness) {
     await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 14.0 * 32, 90);
   };
 
-  // 1. Clean Win Bot: ignores all 4 narrator lies, clears beats 1-4, enters real Exit -> WIN (l25_win fired)
+  // 1. Clean Win Bot: ignores all 4 narrator lies, clears beats 1-4, enters real Exit -> WIN (win banner fired)
   harness.register('aawaz_aa_gayi', 'winBot', async (bot) => {
     await aawazJumpBeat1(bot);
     await aawazJumpBeat2(bot);
@@ -3054,9 +2895,9 @@ export function registerDefaultBots(harness) {
     await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.0 * 32, 90);
     // Walk straight into real Exit Door despite FAKE EXIT gaslight
     await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.5 * 32, 160);
-    const vState = voiceDirector.getState();
-    if (vState.key !== 'l25_win') {
-      throw new Error(`Expected voice key 'l25_win' on clear, got ${JSON.stringify(vState)}`);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'win') {
+      throw new Error(`Expected bannerKey 'win' on clear, got ${JSON.stringify(lState)}`);
     }
     return bot.assertOutcome('win', 6);
   });
@@ -3064,9 +2905,9 @@ export function registerDefaultBots(harness) {
   // 2. Beat 1 Pit Lie Fail: trusts "floor bilkul safe hai" and walks onto FAKE_FLOOR_1
   harness.register('aawaz_aa_gayi', 'pitLieFail', async (bot) => {
     await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 180);
-    const vState = voiceDirector.getState();
-    if (vState.key !== 'l25_trap1_die') {
-      throw new Error(`Expected 'l25_trap1_die', got ${JSON.stringify(vState)}`);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap1_die') {
+      throw new Error(`Expected 'trap1_die', got ${JSON.stringify(lState)}`);
     }
     return bot.assertOutcome('die:narrator_pit_lie', 4);
   });
@@ -3075,9 +2916,9 @@ export function registerDefaultBots(harness) {
   harness.register('aawaz_aa_gayi', 'spikeLieFail', async (bot) => {
     await aawazJumpBeat1(bot);
     await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
-    const vState = voiceDirector.getState();
-    if (vState.key !== 'l25_trap2_die') {
-      throw new Error(`Expected 'l25_trap2_die', got ${JSON.stringify(vState)}`);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap2_die') {
+      throw new Error(`Expected 'trap2_die', got ${JSON.stringify(lState)}`);
     }
     return bot.assertOutcome('die:narrator_spike_lie', 4);
   });
@@ -3089,24 +2930,24 @@ export function registerDefaultBots(harness) {
     await holdUntil(bot, ['right'], (s) => s.hero.x >= 17.2 * 32, 120);
     await bot.press(['right', 'jump'], 12);
     await bot.until((s) => s.state !== GAME_STATE.PLAYING, 60);
-    const vState = voiceDirector.getState();
-    if (vState.key !== 'l25_trap3_die') {
-      throw new Error(`Expected 'l25_trap3_die', got ${JSON.stringify(vState)}`);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap3_die') {
+      throw new Error(`Expected 'trap3_die', got ${JSON.stringify(lState)}`);
     }
     return bot.assertOutcome('die:narrator_ceiling_lie', 4);
   });
 
-  // 5. Beat 4 Door Bluff Fail: triggers l25_door_gaslight on FLOOR_END, turns left into PIT_REAL
+  // 5. Beat 4 Door Bluff Fail: triggers door_gaslight banner on FLOOR_END, turns left into PIT_REAL
   harness.register('aawaz_aa_gayi', 'doorBluffFail', async (bot) => {
     await aawazJumpBeat1(bot);
     await aawazJumpBeat2(bot);
     await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.62 * 32, 160);
     await bot.press(['right', 'jump'], 6);
     await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.4 * 32, 90);
-    await bot.until(() => voiceDirector.getState().key === 'l25_door_gaslight', 15);
-    const gasState = voiceDirector.getState();
-    if (gasState.key !== 'l25_door_gaslight') {
-      throw new Error(`Expected 'l25_door_gaslight', got ${JSON.stringify(gasState)}`);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.bannerKey === 'door_gaslight', 15);
+    const gasState = harness.levelManager.level.getLevelState();
+    if (gasState?.bannerKey !== 'door_gaslight') {
+      throw new Error(`Expected 'door_gaslight', got ${JSON.stringify(gasState)}`);
     }
     await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 160);
     return bot.assertOutcome('die:narrator_door_bluff', 4);

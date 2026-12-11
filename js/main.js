@@ -6,7 +6,6 @@ import { UIManager, tryForceLandscape } from './ui.js';
 import { isIntroSeen, markIntroSeen } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
-import { voiceDirector } from './systems/voiceDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
@@ -78,7 +77,7 @@ function bootstrap() {
   const searchParams = new URLSearchParams(window.location.search);
   const isAutomatedMode = () => botBusy || searchParams.has('bot') || searchParams.has('level');
 
-  const roastDirector = new RoastDirector({ audio, voiceDirector });
+  const roastDirector = new RoastDirector({ audio });
   const introCutscene = new IntroCutscene({ audio });
 
   let ui = null;
@@ -183,8 +182,6 @@ function bootstrap() {
       }
       audio.stopMeme();
       audio.stopTheme();
-      voiceDirector.stop();
-      audio.stopVoice?.();
       ui.showTitleScreen({
         onStart: (targetIndex) => handlePlayStart(targetIndex),
       });
@@ -192,7 +189,7 @@ function bootstrap() {
   });
 
   roastDirector.setDependencies({ ui });
-  feverMetaTrolls.setDependencies({ audio, ui, voiceDirector });
+  feverMetaTrolls.setDependencies({ audio, ui });
   renderer.setMetaOverlay(feverMetaTrolls);
 
   const level21Stub = {
@@ -385,7 +382,6 @@ function bootstrap() {
       const deathX = p ? (p.x + p.w * 0.5) / 32 : NaN;
       const exitObj = levelManager.level?.exit;
       const doorX = exitObj ? (exitObj.x + (exitObj.w || 44) * 0.5) / 32 : NaN;
-      const cutMidSentence = feverMetaTrolls.interruptMidSentenceVoice();
       feverMetaTrolls.onDeath({ levelDeaths: curDeaths, deathX, doorX });
       const roast = roastDirector.onDeath({
         levelSlug: slug,
@@ -397,8 +393,6 @@ function bootstrap() {
       if (roast?.text && !roast.deadpanSilence) {
         if (roast.sfxKey) audio.play(roast.sfxKey);
         ui.showToast?.(roast.text, 2800);
-      } else if (cutMidSentence && !roast?.deadpanSilence && !roast?.voiceKey) {
-        audio.play('bonk');
       }
     }
 

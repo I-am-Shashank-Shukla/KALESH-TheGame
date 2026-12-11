@@ -264,8 +264,6 @@ export class IntroCutscene {
     this.completed = false;
     this.skipped = false;
     this._firedCues.clear();
-    this.audio?.stopVoice?.();
-    this.audio?.preloadIntroVoices?.();
   }
 
   getAct(t = this.tick) {
@@ -307,49 +305,33 @@ export class IntroCutscene {
     }
   }
 
-  _playVoiceOnce(cueId, voiceKey, volume = 1.0) {
-    if (this._firedCues.has(cueId)) return;
-    this._firedCues.add(cueId);
-    this.audio?.playVoice?.(voiceKey, volume);
-  }
-
   _evaluateAudioCues(t) {
-    // Act 1: 02:14 AM narration -> cursor slams DOWNLOAD NOW
-    if (t === 12) this._playVoiceOnce('vo_act1', 'vo_act1', 1.0);
+    // Act 1: 02:14 AM -> cursor slams DOWNLOAD NOW
     if (t === 189) this._playCueOnce('act1_click', 'mouse_click_bait', 0.85);
 
-    // Act 2: breach sting, vortex & narration, 3 error pops, white crunch flash
+    // Act 2: breach sting, vortex, 3 error pops, white crunch flash
     if (t === 228) this._playCueOnce('act2_sting', 'dramatic_serial_sting', 0.8);
-    if (t === 240) {
-      this._playCueOnce('act2_vortex', 'vortex_suck_in', 0.42);
-      this._playVoiceOnce('vo_act2', 'vo_act2', 1.0);
-    }
+    if (t === 240) this._playCueOnce('act2_vortex', 'vortex_suck_in', 0.42);
     if (t === 264) this._playCueOnce('act2_err1', 'glitch_error_pop', 0.44);
     if (t === 306) this._playCueOnce('act2_err2', 'glitch_error_pop', 0.44);
     if (t === 348) this._playCueOnce('act2_err3', 'glitch_error_pop', 0.44);
     if (t === 435) this._playCueOnce('act2_crunch', 'eyebrow_slam_boom', 0.85);
 
-    // Act 3: Rage Engine narration + soft ECG heartbeat thumps
-    if (t === 456) this._playVoiceOnce('vo_act3', 'vo_act3', 1.0);
+    // Act 3: soft ECG heartbeat thumps
     if (t === 480) this._playCueOnce('act3_bp_1', 'bp_thump_fast', 0.36);
     if (t === 540) this._playCueOnce('act3_bp_2', 'bp_thump_fast', 0.36);
     if (t === 600) this._playCueOnce('act3_bp_3', 'bp_thump_fast', 0.36);
 
-    // Act 4: whip-pan whoosh, Exit Door narration, soft tiptoe hop
+    // Act 4: whip-pan whoosh, soft tiptoe hop
     if (t === 636) this._playCueOnce('act4_whip', 'whip_pan_whoosh', 0.72);
-    if (t === 654) this._playVoiceOnce('vo_act4', 'vo_act4', 1.0);
     if (t === 672) this._playCueOnce('act4_tiptoe', 'cartoon_tiptoe', 0.38);
 
-    // Act 5: abrupt door-snatch cutoff, impact flash + eyebrows slam & narration
+    // Act 5: abrupt door-snatch cutoff, impact flash + eyebrows slam
     if (t === 828) this._playCueOnce('act5_rip', 'fake_win_rip', 0.8);
-    if (t === 849) {
-      this._playCueOnce('act5_slam', 'eyebrow_slam_boom', 0.62);
-      this._playVoiceOnce('vo_act5', 'vo_act5', 1.0);
-    }
+    if (t === 849) this._playCueOnce('act5_slam', 'eyebrow_slam_boom', 0.62);
 
-    // Act 6: KALESH title slam + final sting narration
+    // Act 6: KALESH title slam
     if (t === 1044) this._playCueOnce('act6_title', 'title_slam_hit', 0.88);
-    if (t === 1052) this._playVoiceOnce('vo_act6', 'vo_act6', 1.0);
   }
 
   step(ticks = 1) {
@@ -374,8 +356,6 @@ export class IntroCutscene {
     if (!this.active) return false;
     this.active = false;
     this.skipped = true;
-    this.audio?.stopVoice?.();
-    this.audio?.playVoice?.('vo_skip', 1.0);
     this.onSkip?.();
     return true;
   }

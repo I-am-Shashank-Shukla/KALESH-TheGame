@@ -144,7 +144,6 @@ export class Renderer {
     timers = [],
     chaosDirector = null,
     themeDirector = null,
-    voiceDirector = null,
   }) {
     const ctx = this.ctx;
     const palette = themeDirector?.getPalette?.() || null;
@@ -308,11 +307,6 @@ export class Renderer {
     // Chapter 2 ChaosDirector top-center Paper-Ink telegraph pill (inert unless armed)
     if (chaosDirector?.armed) {
       chaosDirector.drawTelegraph(ctx);
-    }
-
-    // Chapter 2 VoiceDirector CRT Narrator broadcast pill & waveform
-    if (voiceDirector?.active) {
-      voiceDirector.draw(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
 
     // Chapter 2 FeverMetaTrolls Fake Sarcastic Achievement banner (screen-space)

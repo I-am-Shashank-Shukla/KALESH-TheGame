@@ -1,64 +1,9 @@
 import { AUDIO_DURATION_ESTIMATES, SOUND_KEYS } from './config.js';
-import { NARRATOR_PACK_02_PATHS } from './data/narratorPack02.js';
 
 export const AUDIO_CHANNELS = Object.freeze({
   SFX: 'sfx',
   MEME: 'meme',
   THEME: 'theme',
-  VOICE: 'voice',
-});
-
-export const INTRO_VOICE_PATHS = Object.freeze({
-  vo_act1: 'assets/sounds/intro/vo_act1.mp3',
-  vo_act2: 'assets/sounds/intro/vo_act2.mp3',
-  vo_act3: 'assets/sounds/intro/vo_act3.mp3',
-  vo_act4: 'assets/sounds/intro/vo_act4.mp3',
-  vo_act5: 'assets/sounds/intro/vo_act5.mp3',
-  vo_act6: 'assets/sounds/intro/vo_act6.mp3',
-  vo_skip: 'assets/sounds/intro/vo_skip.mp3',
-});
-
-export const LVL25_VOICE_PATHS = Object.freeze({
-  l25_start: 'assets/sounds/lvl25/l25_start.mp3',
-  l25_bait_walk: 'assets/sounds/lvl25/l25_bait_walk.mp3',
-  l25_trap1_die: 'assets/sounds/lvl25/l25_trap1_die.mp3',
-  l25_trap1_dodge: 'assets/sounds/lvl25/l25_trap1_dodge.mp3',
-  l25_bait_nojump: 'assets/sounds/lvl25/l25_bait_nojump.mp3',
-  l25_trap2_die: 'assets/sounds/lvl25/l25_trap2_die.mp3',
-  l25_bait_reverse: 'assets/sounds/lvl25/l25_bait_reverse.mp3',
-  l25_trap3_die: 'assets/sounds/lvl25/l25_trap3_die.mp3',
-  l25_door_gaslight: 'assets/sounds/lvl25/l25_door_gaslight.mp3',
-  l25_idle: 'assets/sounds/lvl25/l25_idle.mp3',
-  l25_win: 'assets/sounds/lvl25/l25_win.mp3',
-});
-
-export const LVL25_VOICE_DURATION_ESTIMATES = Object.freeze({
-  l25_start: 1.97,
-  l25_bait_walk: 1.84,
-  l25_trap1_die: 1.99,
-  l25_trap1_dodge: 1.61,
-  l25_bait_nojump: 1.77,
-  l25_trap2_die: 1.84,
-  l25_bait_reverse: 1.94,
-  l25_trap3_die: 2.1,
-  l25_door_gaslight: 1.95,
-  l25_idle: 1.85,
-  l25_win: 2.3,
-});
-
-export const NARRATOR_PACK2_PATHS = NARRATOR_PACK_02_PATHS;
-
-export const NARRATOR_PACK2_DURATION_ESTIMATES = Object.freeze({
-  np2_01: 1.68, np2_02: 1.37, np2_03: 1.67, np2_04: 1.52, np2_05: 0.98,
-  np2_06: 1.42, np2_07: 1.65, np2_08: 1.38, np2_09: 1.39, np2_10: 1.42,
-  np2_11: 1.49, np2_12: 1.44, np2_13: 1.24, np2_14: 1.95, np2_15: 1.32,
-  np2_16: 1.84, np2_17: 1.88, np2_18: 1.91, np2_19: 1.21, np2_20: 1.3,
-  np2_21: 1.44, np2_22: 1.36, np2_23: 1.45, np2_24: 1.66, np2_25: 1.44,
-  np2_26: 1.38, np2_27: 1.53, np2_28: 1.5, np2_29: 1.44, np2_30: 1.35,
-  np2_31: 1.62, np2_32: 1.47, np2_33: 1.36, np2_34: 1.23, np2_35: 1.56,
-  np2_36: 1.26, np2_37: 1.56, np2_38: 1.49, np2_39: 1.57, np2_40: 1.35,
-  np2_41: 1.25, np2_42: 1.11, np2_43: 1.57, np2_44: 1.5, np2_45: 1.42,
-  np2_46: 1.44, np2_47: 1.25, np2_48: 1.63, np2_49: 1.56, np2_50: 1.65,
 });
 
 export const PACK3_SOUND_PATHS = Object.freeze({
@@ -138,9 +83,6 @@ export const CINEMATIC_SOUND_ALIASES = Object.freeze({
 const REGISTERED_KEY_SET = new Set([
   ...SOUND_KEYS,
   ...Object.keys(PACK3_SOUND_PATHS),
-  ...Object.keys(INTRO_VOICE_PATHS),
-  ...Object.keys(LVL25_VOICE_PATHS),
-  ...Object.keys(NARRATOR_PACK2_PATHS),
 ]);
 
 // Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
@@ -211,11 +153,6 @@ const SOUND_CHANNEL_MAP = new Map([
   ['kanchana_jumpscare', AUDIO_CHANNELS.MEME],
   ['meri_jung_sad', AUDIO_CHANNELS.MEME],
   ['sarcastic_claps', AUDIO_CHANNELS.MEME],
-
-  // voice: dedicated single-instance AI narrator clips (zero overlap)
-  ...Object.keys(INTRO_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
-  ...Object.keys(LVL25_VOICE_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
-  ...Object.keys(NARRATOR_PACK2_PATHS).map((k) => [k, AUDIO_CHANNELS.VOICE]),
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -234,13 +171,11 @@ export class AudioManager {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
-      [AUDIO_CHANNELS.VOICE]: null,
     };
     this._channelGainValues = {
       [AUDIO_CHANNELS.SFX]: 1,
       [AUDIO_CHANNELS.MEME]: 1,
       [AUDIO_CHANNELS.THEME]: 1,
-      [AUDIO_CHANNELS.VOICE]: 1,
     };
 
     this.muted = false;
@@ -254,31 +189,26 @@ export class AudioManager {
       [AUDIO_CHANNELS.SFX]: new Set(),
       [AUDIO_CHANNELS.MEME]: new Set(),
       [AUDIO_CHANNELS.THEME]: new Set(),
-      [AUDIO_CHANNELS.VOICE]: new Set(),
     };
     this._nodeOutGains = {
       [AUDIO_CHANNELS.SFX]: new Map(),
       [AUDIO_CHANNELS.MEME]: new Map(),
       [AUDIO_CHANNELS.THEME]: new Map(),
-      [AUDIO_CHANNELS.VOICE]: new Map(),
     };
     this.activeKeys = {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
-      [AUDIO_CHANNELS.VOICE]: null,
     };
     this.activeMeta = {
       [AUDIO_CHANNELS.SFX]: null,
       [AUDIO_CHANNELS.MEME]: null,
       [AUDIO_CHANNELS.THEME]: null,
-      [AUDIO_CHANNELS.VOICE]: null,
     };
     this._channelTokens = {
       [AUDIO_CHANNELS.SFX]: 0,
       [AUDIO_CHANNELS.MEME]: 0,
       [AUDIO_CHANNELS.THEME]: 0,
-      [AUDIO_CHANNELS.VOICE]: 0,
     };
     // Map<playbackId, { cancelled: boolean, callbacks: Array<Function>, resolved: boolean }>
     this._playbackRecords = new Map();
@@ -407,7 +337,6 @@ export class AudioManager {
     this.setChannelGain(AUDIO_CHANNELS.SFX, 1);
     this.setChannelGain(AUDIO_CHANNELS.MEME, 1);
     this.setChannelGain(AUDIO_CHANNELS.THEME, 1);
-    this.setChannelGain(AUDIO_CHANNELS.VOICE, 1);
   }
 
   resolveSoundKey(key) {
@@ -455,8 +384,6 @@ export class AudioManager {
     return (
       AUDIO_DURATION_ESTIMATES[resolved] ??
       PACK3_DURATION_ESTIMATES[resolved] ??
-      LVL25_VOICE_DURATION_ESTIMATES[resolved] ??
-      NARRATOR_PACK2_DURATION_ESTIMATES[resolved] ??
       0.6
     );
   }
@@ -670,10 +597,6 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.THEME, onlyKey);
   }
 
-  stopVoice(onlyKey = null) {
-    this.stopChannel(AUDIO_CHANNELS.VOICE, onlyKey);
-  }
-
   stopDeathChannel() {
     this.stopMeme();
   }
@@ -682,7 +605,6 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.SFX);
     this.stopChannel(AUDIO_CHANNELS.MEME);
     this.stopChannel(AUDIO_CHANNELS.THEME);
-    this.stopChannel(AUDIO_CHANNELS.VOICE);
   }
 
   play(rawKey, optionsOrVolume = {}) {
@@ -709,11 +631,9 @@ export class AudioManager {
         ? 3.2
         : channel === AUDIO_CHANNELS.MEME
           ? 1.15
-          : channel === AUDIO_CHANNELS.VOICE
-            ? 2.8
-            : channel === AUDIO_CHANNELS.THEME
-              ? 2.0
-              : 0.35;
+          : channel === AUDIO_CHANNELS.THEME
+            ? 2.0
+            : 0.35;
     const estDuration = isOptionalWishlist
       ? options.duration ?? fallbackEst
       : this.getDuration(key);
@@ -732,11 +652,7 @@ export class AudioManager {
     }
 
     // Single-instance channels replace whatever was playing on that channel
-    if (
-      channel === AUDIO_CHANNELS.MEME ||
-      channel === AUDIO_CHANNELS.THEME ||
-      channel === AUDIO_CHANNELS.VOICE
-    ) {
+    if (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) {
       this.stopChannel(channel);
     }
 
@@ -791,9 +707,6 @@ export class AudioManager {
     }
 
     if (cached === 'missing') {
-      if (channel === AUDIO_CHANNELS.VOICE) {
-        return { key, channel, duration: estDuration, started: false };
-      }
       this._playSynth(key, channel, volume, playbackId, callbacks);
       return { key, channel, duration: estDuration, started: true };
     }
@@ -833,29 +746,6 @@ export class AudioManager {
 
   theme(tag, options = {}) {
     return this.play(tag, { ...options, channel: AUDIO_CHANNELS.THEME });
-  }
-
-  playVoice(key, volume = 1.0) {
-    this.stopVoice();
-    return this.play(key, { channel: AUDIO_CHANNELS.VOICE, volume });
-  }
-
-  preloadIntroVoices() {
-    if (!this.ctx) return;
-    for (const key of Object.keys(INTRO_VOICE_PATHS)) {
-      if (this.cache.get(key) === undefined) {
-        this._probeAndDecode(key);
-      }
-    }
-  }
-
-  preloadLevel25Voices() {
-    if (!this.ctx) return;
-    for (const key of Object.keys(LVL25_VOICE_PATHS)) {
-      if (this.cache.get(key) === undefined) {
-        this._probeAndDecode(key);
-      }
-    }
   }
 
   _playOptionalFallbackSynth(key, channel, volume, playbackId, callbacks, estDuration) {
@@ -1014,12 +904,7 @@ export class AudioManager {
   _probeAndDecode(key) {
     if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
-    const url =
-      INTRO_VOICE_PATHS[key] ||
-      LVL25_VOICE_PATHS[key] ||
-      NARRATOR_PACK2_PATHS[key] ||
-      PACK3_SOUND_PATHS[key] ||
-      `assets/sounds/${key}.mp3`;
+    const url = PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {
@@ -1055,8 +940,7 @@ export class AudioManager {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
       if (this.muted || this._channelTokens[channel] !== pending.token) continue;
-      const maxWaitMs =
-        channel === AUDIO_CHANNELS.THEME ? 5000 : channel === AUDIO_CHANNELS.VOICE ? 2500 : 1200;
+      const maxWaitMs = channel === AUDIO_CHANNELS.THEME ? 5000 : 1200;
       if (performance.now() - pending.queuedAt <= maxWaitMs) {
         this._playBuffer(buffer, key, channel, {
           loop: pending.loop,
@@ -1072,7 +956,6 @@ export class AudioManager {
     for (const [channel, pending] of this._pendingChannelPlay.entries()) {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
-      if (channel === AUDIO_CHANNELS.VOICE) continue;
       if (!this.muted && this._channelTokens[channel] === pending.token) {
         this._playSynth(
           key,

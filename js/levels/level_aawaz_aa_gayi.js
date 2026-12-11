@@ -1,7 +1,6 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
 import { THEME_ERAS, themeDirector } from '../systems/themeDirector.js';
-import { voiceDirector } from '../systems/voiceDirector.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, pxToTileYFromFloor, rectTiles } =
@@ -147,15 +146,42 @@ function buildAttemptState() {
     doorGaslightFired: false,
     idleOnEndTicks: 0,
     idleFired: false,
+
+    narratorBanner: {
+      active: false,
+      key: '',
+      text: '',
+      ticksLeft: 0,
+      mood: 'calm',
+      phase: 0,
+    },
   };
 }
 
-function getVoiceDir(ctx) {
-  return ctx?.voiceDirector || voiceDirector;
-}
+const BANNER_MOOD_COLORS = Object.freeze({
+  calm: CRT_NEON,
+  urgent: AMBER,
+  mock: CRIMSON,
+  salty: CRIMSON,
+});
 
 function getThemeDir(ctx) {
   return ctx?.themeDirector || themeDirector;
+}
+
+function setNarratorBanner(ctx, key, text, durationTicks = 140, mood = 'calm', sfxKey = null) {
+  if (!state) return;
+  state.narratorBanner = {
+    active: true,
+    key,
+    text,
+    ticksLeft: Math.max(1, Math.round(durationTicks)),
+    mood,
+    phase: state.narratorBanner?.phase || 0,
+  };
+  if (sfxKey) {
+    ctx?.audio?.play?.(sfxKey);
+  }
 }
 
 function syncPlatforms(ctx) {
@@ -166,11 +192,11 @@ function syncPlatforms(ctx) {
 }
 
 function drawBackgroundOscilloscope(ctx, g) {
-  const vd = getVoiceDir(ctx);
-  const vs = vd.getState();
-  const active = Boolean(vs.active);
-  const phase = vd.phase || 0;
-  const mood = vs.mood || 'calm';
+  void ctx;
+  const nb = state?.narratorBanner;
+  const active = Boolean(nb?.active);
+  const phase = nb?.phase || 0;
+  const mood = nb?.mood || 'calm';
 
   const waveColor =
     mood === 'urgent' ? AMBER : mood === 'mock' || mood === 'salty' ? CRIMSON : CRT_NEON;
@@ -563,6 +589,56 @@ function drawExitDoorAndGaslight(g) {
   g.restore();
 }
 
+function drawNarratorBanner(g) {
+  const nb = state?.narratorBanner;
+  if (!nb || !nb.active || nb.ticksLeft <= 0 || !nb.text) return;
+
+  const accent = BANNER_MOOD_COLORS[nb.mood] || CRT_NEON;
+  const barY = 66;
+  const barH = 38;
+
+  g.save();
+  g.font = '800 14px "JetBrains Mono", monospace';
+  const textW = Math.ceil(g.measureText(nb.text).width);
+  const badgeW = 104;
+  const totalW = Math.min(LOGICAL_WIDTH - 40, Math.max(320, badgeW + textW + 44));
+  const barX = Math.round((LOGICAL_WIDTH - totalW) * 0.5);
+
+  g.fillStyle = INK;
+  g.fillRect(barX + 4, barY + 4, totalW, barH);
+
+  g.fillStyle = CRT_DARK;
+  g.fillRect(barX, barY, totalW, barH);
+  g.strokeStyle = accent;
+  g.lineWidth = 2;
+  g.strokeRect(barX, barY, totalW, barH);
+
+  g.fillStyle = accent;
+  g.fillRect(barX, barY, 5, barH);
+
+  g.font = '900 10px "JetBrains Mono", monospace';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('NARRATOR', barX + 14, barY + 13);
+
+  const eqX = barX + 14;
+  const eqBaseY = barY + 28;
+  for (let i = 0; i < 7; i++) {
+    const amp = 0.25 + 0.75 * Math.abs(Math.sin(nb.phase * 1.4 + i * 0.85));
+    const h = Math.round(2 + amp * 7);
+    g.fillRect(eqX + i * 8, eqBaseY - h, 4, h);
+  }
+
+  g.fillStyle = 'rgba(248, 250, 252, 0.16)';
+  g.fillRect(barX + badgeW - 6, barY + 6, 1.5, barH - 12);
+
+  g.fillStyle = WHITE;
+  g.font = '800 14px "JetBrains Mono", monospace';
+  g.fillText(nb.text, barX + badgeW + 6, barY + barH * 0.5 + 0.5);
+
+  g.restore();
+}
+
 export default {
   id: 24,
   slot: 24,
@@ -597,7 +673,6 @@ export default {
   init(ctx) {
     state = buildAttemptState();
     syncPlatforms(ctx);
-    ctx?.audio?.preloadLevel25Voices?.();
 
     const td = getThemeDir(ctx);
     td.setEra(THEME_ERAS.BROKENTV, { forceImmediate: true });
@@ -619,6 +694,14 @@ export default {
     state.tick += 1;
     state.elapsed += dt;
 
+    if (state.narratorBanner.active) {
+      state.narratorBanner.phase += dt * 11;
+      state.narratorBanner.ticksLeft = Math.max(0, state.narratorBanner.ticksLeft - 1);
+      if (state.narratorBanner.ticksLeft === 0) {
+        state.narratorBanner.active = false;
+      }
+    }
+
     if (state.trap1Collapsed) {
       state.trap1CollapseTimer += dt;
     }
@@ -627,21 +710,20 @@ export default {
     }
 
     const hero = ctx.hero;
-    const vd = getVoiceDir(ctx);
     const heroCenterT = pxToTileX(hero.x + hero.w * 0.5);
     const heroBottomUpT = pxToTileYFromFloor(hero.y + hero.h);
 
-    // ─── Opening Line (tick >= 12 once prior death roast finishes) ────────
-    if (!state.startLineFired && state.tick >= 12 && !vd.getState().active) {
+    // ─── Opening Line (tick >= 12) ────────────────────────────────────────
+    if (!state.startLineFired && state.tick >= 12 && !state.narratorBanner.active) {
       state.startLineFired = true;
-      vd.speak('l25_start', 'Relax... iss level mein main help karunga.', 145, 'calm');
+      setNarratorBanner(ctx, 'start', 'Relax... iss level mein main help karunga.', 145, 'calm', 'click');
     }
 
     // ─── BEAT 1: The Lying Safe Floor (5.8 .. 8.0t) ────────────────────────
     if (!state.baitWalkFired && heroCenterT >= 3.0) {
       state.startLineFired = true;
       state.baitWalkFired = true;
-      vd.speak('l25_bait_walk', 'Seedha chal... floor bilkul safe hai.', 140, 'calm');
+      setNarratorBanner(ctx, 'bait_walk', 'Seedha chal... floor bilkul safe hai.', 140, 'calm', 'click');
     }
 
     if (
@@ -654,7 +736,7 @@ export default {
       state.trap1Collapsed = true;
       state.trap1CollapseTimer = 0;
       state.fakeFloor1.solid = false;
-      vd.speak('l25_trap1_die', 'Maine kaha tha na? ...Achha, jhooth tha.', 150, 'mock');
+      setNarratorBanner(ctx, 'trap1_die', 'Maine kaha tha na? ...Achha, jhooth tha.', 150, 'mock');
       ctx.triggerDeath(
         'Narrator pe bharosa? 100% Solid Floor tha na? 🤡',
         'sarcastic_claps',
@@ -671,13 +753,13 @@ export default {
       heroBottomUpT <= 0.15
     ) {
       state.trap1DodgeFired = true;
-      vd.speak('l25_trap1_dodge', 'Ohho... bharosa uth gaya mujhse?', 125, 'mock');
+      setNarratorBanner(ctx, 'trap1_dodge', 'Ohho... bharosa uth gaya mujhse?', 125, 'mock', 'click');
     }
 
     // ─── BEAT 2: "Kasam Se Jump Mat Maarna" Pop-Up Spikes (12.2 .. 13.3t) ───
     if (!state.baitNoJumpFired && heroCenterT >= 9.6) {
       state.baitNoJumpFired = true;
-      vd.speak('l25_bait_nojump', 'Yahaan jump mat maarna. Kasam se.', 135, 'urgent');
+      setNarratorBanner(ctx, 'bait_nojump', 'Yahaan jump mat maarna. Kasam se.', 135, 'urgent', 'click');
     }
 
     if (!state.trap2Popped && heroCenterT >= 11.4) {
@@ -687,7 +769,7 @@ export default {
     }
 
     if (state.trap2Popped && rectsOverlap(hero, TRAP2_HAZARD_BOX)) {
-      vd.speak('l25_trap2_die', 'Mera sun ke mar gaya? Akal kahaan hai?', 150, 'mock');
+      setNarratorBanner(ctx, 'trap2_die', 'Mera sun ke mar gaya? Akal kahaan hai?', 150, 'mock');
       ctx.triggerDeath(
         'Narrator bola jump mat maar... aur tu maan gaya?! 💀',
         'goofy_clown_horn',
@@ -699,11 +781,11 @@ export default {
     // ─── BEAT 3: Reverse-Psychology Ceiling Spikes (16.4 .. 19.6t) ─────────
     if (!state.baitReverseFired && heroCenterT >= 14.5) {
       state.baitReverseFired = true;
-      vd.speak('l25_bait_reverse', 'Ab aage gaddha hai... jaldi jump maar!', 130, 'urgent');
+      setNarratorBanner(ctx, 'bait_reverse', 'Ab aage gaddha hai... jaldi jump maar!', 130, 'urgent', 'click');
     }
 
     if (rectsOverlap(hero, CEIL_HAZARD_BOX)) {
-      vd.speak('l25_trap3_die', 'Haan, uupar waale spikes bhi dekh lete.', 145, 'mock');
+      setNarratorBanner(ctx, 'trap3_die', 'Haan, uupar waale spikes bhi dekh lete.', 145, 'mock');
       ctx.triggerDeath(
         'Reverse psychology mein aa gaya! Neeche se seedha chalna tha! 🔼🤡',
         'meri_jung_sad',
@@ -731,7 +813,7 @@ export default {
     // ─── BEAT 4: Exit Door Gaslight (FLOOR_END 22.6 .. 29.8t) ──────────────
     if (!state.doorGaslightFired && heroCenterT >= 23.0 && hero.grounded) {
       state.doorGaslightFired = true;
-      vd.speak('l25_door_gaslight', 'Ruk! Woh darwaza nakli hai! Mat jaa!', 155, 'urgent');
+      setNarratorBanner(ctx, 'door_gaslight', 'Ruk! Woh darwaza nakli hai! Mat jaa!', 155, 'urgent', 'click');
       ctx.renderer?.triggerShake?.(5, 0.25);
     }
 
@@ -746,15 +828,15 @@ export default {
       state.idleOnEndTicks += 1;
       if (state.idleOnEndTicks >= 150) {
         state.idleFired = true;
-        vd.speak('l25_idle', 'Haan, sochte reh... shaam ho jaayegi.', 140, 'mock');
+        setNarratorBanner(ctx, 'idle', 'Haan, sochte reh... shaam ho jaayegi.', 140, 'mock', 'click');
       }
     } else {
       state.idleOnEndTicks = 0;
     }
   },
 
-  onExit(ctx) {
-    getVoiceDir(ctx).speak('l25_win', 'Jeet gaya? Tukka tha. Dekhta hoon aage.', 150, 'salty');
+  onExit() {
+    setNarratorBanner(null, 'win', 'Jeet gaya? Tukka tha. Dekhta hoon aage.', 150, 'salty');
     return true;
   },
 
@@ -779,17 +861,30 @@ export default {
 
   dispose(ctx) {
     getThemeDir(ctx).reset();
-    getVoiceDir(ctx).stop();
     if (state) state.disposed = true;
+  },
+
+  getLevelState() {
+    if (!state) return null;
+    const nb = state.narratorBanner;
+    return {
+      bannerActive: Boolean(nb?.active),
+      bannerKey: nb?.key || '',
+      bannerText: nb?.text || '',
+      bannerMood: nb?.mood || 'calm',
+      trap1Collapsed: state.trap1Collapsed,
+      trap2Popped: state.trap2Popped,
+      doorGaslightFired: state.doorGaslightFired,
+    };
   },
 
   getDebugInfo(ctx) {
     if (!state) return [];
     const hx = pxToTileX(ctx.hero.x + ctx.hero.w * 0.5).toFixed(2);
-    const vs = getVoiceDir(ctx).getState();
+    const nb = state.narratorBanner;
     return [
       `L25 X=${hx}t T1Col=${state.trap1Collapsed} T2Pop=${state.trap2Popped} Gas=${state.doorGaslightFired}`,
-      `Voice active=${vs.active} key=${vs.key || 'none'} left=${vs.ticksLeft} mood=${vs.mood}`,
+      `Banner active=${Boolean(nb?.active)} key=${nb?.key || 'none'} left=${nb?.ticksLeft || 0} mood=${nb?.mood || 'calm'}`,
     ];
   },
 
@@ -810,5 +905,6 @@ export default {
     drawRealPitVoid(g);
     drawCrtSolidFloor(g, tx(FLOOR_END_START_T), tw(FLOOR_END_RIGHT_T - FLOOR_END_START_T), 'SAFE?');
     drawExitDoorAndGaslight(g);
+    drawNarratorBanner(g);
   },
 };

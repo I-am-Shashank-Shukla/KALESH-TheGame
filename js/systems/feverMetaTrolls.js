@@ -48,11 +48,6 @@ export const FEVER_ACHIEVEMENT_TICKS = 180; // 3.0s @ 60Hz
 export const FEVER_GLITCH_TICKS = 45; // 0.75s @ 60Hz
 export const FEVER_SPEEDRUN_WINDOW_TICKS = 720; // < 12s @ 60Hz
 export const FEVER_GLITCH_LABELS = Object.freeze(['999+', '∞', 'CHHOD DE', '🤡']);
-export const FEVER_SCRIPTED_DEATH_VOICE_KEYS = new Set([
-  'l25_trap1_die',
-  'l25_trap2_die',
-  'l25_trap3_die',
-]);
 
 const BANNER_W = 340;
 const BANNER_H = 52;
@@ -69,10 +64,9 @@ function easeOutBack(t) {
 }
 
 export class FeverMetaTrolls {
-  constructor({ audio = null, ui = null, voiceDirector = null } = {}) {
+  constructor({ audio = null, ui = null } = {}) {
     this.audio = audio;
     this.ui = ui;
-    this.voiceDirector = voiceDirector;
 
     this.unlockedAchievements = new Set();
     this.achievementQueue = [];
@@ -92,10 +86,9 @@ export class FeverMetaTrolls {
     this._inMenu = false;
   }
 
-  setDependencies({ audio, ui, voiceDirector } = {}) {
+  setDependencies({ audio, ui } = {}) {
     if (audio !== undefined) this.audio = audio;
     if (ui !== undefined) this.ui = ui;
-    if (voiceDirector !== undefined) this.voiceDirector = voiceDirector;
   }
 
   resetSession() {
@@ -173,20 +166,6 @@ export class FeverMetaTrolls {
     if (instance.soundKey) {
       this.audio?.play?.(instance.soundKey);
     }
-  }
-
-  /**
-   * Immediately cuts any mid-sentence non-death-script narrator line on rapid death.
-   * Returns true if a mid-sentence line was active and stopped.
-   */
-  interruptMidSentenceVoice() {
-    const vs = this.voiceDirector?.getState?.();
-    if (vs?.active && !FEVER_SCRIPTED_DEATH_VOICE_KEYS.has(vs.key)) {
-      this.audio?.stopVoice?.();
-      this.voiceDirector?.stop?.();
-      return true;
-    }
-    return false;
   }
 
   onDeath({ levelDeaths, deathX = NaN, doorX = NaN } = {}) {

@@ -1,14 +1,95 @@
 /**
- * Context-aware deterministic Roast & Narrator Pack 02 Director.
+ * Context-aware deterministic Roast & Text Commentary Director.
  * Evaluates player death context, repeat mistakes, late-night sessions, idle stalls,
  * rapid jump spam, victory roasts, and the 300ms deadpan silence + quiet bonk trick
- * without mutating any level module (zero Math.random, zero Date.now/setTimeout).
+ * using crisp on-screen Hinglish text + real meme SFX (zero TTS, zero Math.random, zero Date.now/setTimeout).
  */
-import {
-  NARRATOR_PACK_02,
-  NARRATOR_PACK_02_BY_CATEGORY,
-  PACK02_CATEGORIES,
-} from '../data/narratorPack02.js';
+
+export const ROAST_CATEGORIES = Object.freeze({
+  GENERAL: 'general',
+  JUMPING: 'jumping',
+  TRAP_FAILURE: 'trap_failure',
+  AI_PROFILING: 'ai_profiling',
+  DESI_CHAOS: 'desi_chaos',
+  NEAR_MISS: 'near_miss',
+  REPEATED_DEATH: 'repeated_death',
+  DEATH_HATER: 'death_hater',
+  VICTORY: 'victory',
+  PETTY_INTERRUPT: 'petty_interrupt',
+});
+
+const TEXT_ROAST_PACK_BY_CATEGORY = Object.freeze({
+  [ROAST_CATEGORIES.GENERAL]: Object.freeze([
+    'Itna confidence kis EMI pe?',
+    'Movement dekh ke dukh hua.',
+    'Seedha chalna premium feature hai?',
+    'Character bhi confuse ho gaya.',
+    'Aankhein khuli hain na?',
+  ]),
+  [ROAST_CATEGORIES.JUMPING]: Object.freeze([
+    'Jump ka audition chal raha hai?',
+    'Zameen se personal attachment hai?',
+    'Hawa mein bas ummeedein thin.',
+    'Landing ka plan kal banega?',
+    'Uupar gaya, izzat neeche.',
+  ]),
+  [ROAST_CATEGORIES.TRAP_FAILURE]: Object.freeze([
+    'Warning padhi thi, ya nahi?',
+    'Trap ne attendance laga di.',
+    'Aaj phir wahi practical.',
+    'Confidence ka post-mortem karna padega.',
+    'Yeh toh demo bhi nahi tha.',
+  ]),
+  [ROAST_CATEGORIES.AI_PROFILING]: Object.freeze([
+    'Teri aadat ka screenshot le liya.',
+    'Game ne tera biodata bana diya.',
+    'Tu predictable nahi, timetable hai.',
+    'Engine bhi bore ho gaya.',
+    'Pattern samajh ke bhi wahi?',
+  ]),
+  [ROAST_CATEGORIES.DESI_CHAOS]: Object.freeze([
+    'Mohalla meeting shuru ho gayi.',
+    'Aaj hawa bhi personal hai.',
+    'Kalesh ka mausam khul gaya.',
+    'Traffic rules ne chhutti le li.',
+    'Scene control se baahar hai.',
+  ]),
+  [ROAST_CATEGORIES.NEAR_MISS]: Object.freeze([
+    'Bas itna sa reh gaya tha.',
+    'Exit ne aankh maari, phir...',
+    'Jeet ka screenshot reh gaya.',
+    'Darwaze se bas hello hua.',
+    'Kismat bhi buffering pe thi.',
+  ]),
+  [ROAST_CATEGORIES.REPEATED_DEATH]: Object.freeze([
+    'Phir wahi? Nostalgia ho raha?',
+    'Tera respawn toh salaried hai.',
+    'Iss trap ka monthly pass hai?',
+    'Galti ko ghar bana liya.',
+    'Respawn button tera dost hai.',
+  ]),
+  [ROAST_CATEGORIES.DEATH_HATER]: Object.freeze([
+    'Ant mein zameen hi jeeti.',
+    'Shanti se girna bhi nahi aata.',
+  ]),
+  [ROAST_CATEGORIES.VICTORY]: Object.freeze([
+    'Chalo, iss baar insaan lage.',
+    'Victory accidental lag rahi hai.',
+    'Mujhe bhi yakeen nahi hua.',
+  ]),
+  [ROAST_CATEGORIES.PETTY_INTERRUPT]: Object.freeze([
+    'Main hota toh nahi girta.',
+    'Bas dekh raha hoon main.',
+    'Teri planning kaafi personal hai.',
+    'Itna bhi kya bharosa khud pe?',
+    'Chupchaap checkpoint tak jaa.',
+    'Yeh confidence udhaar ka hai?',
+    'Mujhe pehle se pata tha.',
+    'Aaj phir entertainment mil gaya.',
+    'Main kuch nahi bolunga. Bas.',
+    'Teri kahani lambi hone waali hai.',
+  ]),
+});
 
 const CHOKE_ROASTS = Object.freeze([
   '99% pe fail hone ki aadat purani lagti hai. 🚪💀',
@@ -52,30 +133,26 @@ const IDLE_RESULT = Object.freeze({
 });
 
 const STANDARD_DEATH_CATEGORIES = Object.freeze([
-  PACK02_CATEGORIES.TRAP_FAILURE,
-  PACK02_CATEGORIES.GENERAL,
-  PACK02_CATEGORIES.DEATH_HATER,
-  PACK02_CATEGORIES.PETTY_INTERRUPT,
+  ROAST_CATEGORIES.TRAP_FAILURE,
+  ROAST_CATEGORIES.GENERAL,
+  ROAST_CATEGORIES.DEATH_HATER,
+  ROAST_CATEGORIES.PETTY_INTERRUPT,
 ]);
 
 const AMBIENT_CATEGORIES = Object.freeze([
-  PACK02_CATEGORIES.DESI_CHAOS,
-  PACK02_CATEGORIES.GENERAL,
-  PACK02_CATEGORIES.PETTY_INTERRUPT,
+  ROAST_CATEGORIES.DESI_CHAOS,
+  ROAST_CATEGORIES.GENERAL,
+  ROAST_CATEGORIES.PETTY_INTERRUPT,
 ]);
 
 const AMBIENT_COOLDOWN_TICKS = 360; // 6.0s @ 60Hz
 const JUMP_WINDOW_TICKS = 180; // 3.0s @ 60Hz
 const DEADPAN_SILENCE_TICKS = 18; // 300ms @ 60Hz
 const DEADPAN_BONK_VOLUME = 0.45;
-const PACK2_DEFAULT_DISPLAY_TICKS = 135;
-
-export { NARRATOR_PACK_02, NARRATOR_PACK_02_BY_CATEGORY, PACK02_CATEGORIES };
 
 export class RoastDirector {
-  constructor({ audio = null, voiceDirector = null, ui = null } = {}) {
+  constructor({ audio = null, ui = null } = {}) {
     this.audio = audio;
-    this.voiceDirector = voiceDirector;
     this.ui = ui;
 
     this.activeLevelSlug = null;
@@ -103,9 +180,8 @@ export class RoastDirector {
     this._ambientCatIdx = 0;
   }
 
-  setDependencies({ audio, voiceDirector, ui } = {}) {
+  setDependencies({ audio, ui } = {}) {
     if (audio !== undefined) this.audio = audio;
-    if (voiceDirector !== undefined) this.voiceDirector = voiceDirector;
     if (ui !== undefined) this.ui = ui;
   }
 
@@ -142,25 +218,16 @@ export class RoastDirector {
     this._jumpWindow = [];
   }
 
-  _isLevelScriptedVoiceActive() {
-    const vs = this.voiceDirector?.getState?.();
-    return Boolean(vs?.active && vs.key && !String(vs.key).startsWith('np2_'));
-  }
-
-  nextPack2Line(category) {
-    const pool = NARRATOR_PACK_02_BY_CATEGORY[category];
+  nextTextRoast(category) {
+    const pool = TEXT_ROAST_PACK_BY_CATEGORY[category];
     if (!pool || pool.length === 0) return null;
     const idx = this._catIdx[category] || 0;
     this._catIdx[category] = (idx + 1) % pool.length;
-    return pool[idx];
-  }
-
-  _speakCategory(category, durationTicks = PACK2_DEFAULT_DISPLAY_TICKS) {
-    if (this._isLevelScriptedVoiceActive()) return null;
-    const entry = this.nextPack2Line(category);
-    if (!entry) return null;
-    this.voiceDirector?.speak?.(entry.key, entry.subtitle, durationTicks, entry.mood);
-    return entry;
+    return {
+      text: pool[idx],
+      category,
+      index: idx,
+    };
   }
 
   onIntroSkipped() {
@@ -197,27 +264,18 @@ export class RoastDirector {
       this.silenceTicksLeft = 0;
       const text = CHOKE_ROASTS[this._chokeIdx % CHOKE_ROASTS.length];
       this._chokeIdx += 1;
-      const voice = this._speakCategory(PACK02_CATEGORIES.NEAR_MISS);
+      const tagline = this.nextTextRoast(ROAST_CATEGORIES.NEAR_MISS);
       return {
         text,
         sfxKey: 'dramatic_serial_sting',
         code: 'choke_99',
-        ...(voice && {
-          voiceKey: voice.key,
-          voiceSubtitle: voice.subtitle,
-          voiceMood: voice.mood,
-          voiceCategory: voice.category,
-        }),
+        category: ROAST_CATEGORIES.NEAR_MISS,
+        tagline: tagline?.text || null,
       };
     }
 
-    // 300ms Deadpan Silence + quiet bonk Trick on every 6th non-near-miss death (when no level voice is active)
-    if (
-      this.sessionDeaths > 0 &&
-      this.sessionDeaths % 6 === 0 &&
-      !this._isLevelScriptedVoiceActive()
-    ) {
-      this.voiceDirector?.stop?.();
+    // 300ms Deadpan Silence + quiet bonk Trick on every 6th non-near-miss death
+    if (this.sessionDeaths > 0 && this.sessionDeaths % 6 === 0) {
       this.silenceTicksLeft = DEADPAN_SILENCE_TICKS;
       return {
         text: null,
@@ -234,24 +292,20 @@ export class RoastDirector {
       this._instantIdx += 1;
       const cat =
         this._instantCatIdx % 2 === 0
-          ? PACK02_CATEGORIES.TRAP_FAILURE
-          : PACK02_CATEGORIES.PETTY_INTERRUPT;
+          ? ROAST_CATEGORIES.TRAP_FAILURE
+          : ROAST_CATEGORIES.PETTY_INTERRUPT;
       this._instantCatIdx += 1;
-      const voice = this._speakCategory(cat);
+      const tagline = this.nextTextRoast(cat);
       return {
         text,
         sfxKey: 'sarcastic_claps',
         code: 'instant_spawn_death',
-        ...(voice && {
-          voiceKey: voice.key,
-          voiceSubtitle: voice.subtitle,
-          voiceMood: voice.mood,
-          voiceCategory: voice.category,
-        }),
+        category: cat,
+        tagline: tagline?.text || null,
       };
     }
 
-    // Priority 3: Same-Spot Repeat Victim (>= 3 deaths within 1.2 tiles) -> alternates repeated_death & ai_profiling
+    // Priority 3: Same-Spot Repeat Victim (>= 3 deaths within 1.2 tiles)
     if (hasDeathX) {
       let sameSpotCount = 0;
       for (let i = 0; i < this.deathSpots.length; i++) {
@@ -264,20 +318,16 @@ export class RoastDirector {
         this._repeatIdx += 1;
         const cat =
           this._repeatModeIdx % 2 === 0
-            ? PACK02_CATEGORIES.REPEATED_DEATH
-            : PACK02_CATEGORIES.AI_PROFILING;
+            ? ROAST_CATEGORIES.REPEATED_DEATH
+            : ROAST_CATEGORIES.AI_PROFILING;
         this._repeatModeIdx += 1;
-        const voice = this._speakCategory(cat);
+        const tagline = this.nextTextRoast(cat);
         return {
           text,
           sfxKey: 'meri_jung_sad',
           code: 'repeat_spot',
-          ...(voice && {
-            voiceKey: voice.key,
-            voiceSubtitle: voice.subtitle,
-            voiceMood: voice.mood,
-            voiceCategory: voice.category,
-          }),
+          category: cat,
+          tagline: tagline?.text || null,
         };
       }
     }
@@ -293,21 +343,18 @@ export class RoastDirector {
       return { ...LATE_NIGHT_RESULT };
     }
 
-    // Priority 5: Standard Death Pack 02 Rotation (trap_failure / general / death_hater / petty_interrupt)
+    // Priority 5: Standard Deterministic Hinglish Text Roast Rotation
     const stdCategory =
       STANDARD_DEATH_CATEGORIES[this._stdDeathCatIdx % STANDARD_DEATH_CATEGORIES.length];
     this._stdDeathCatIdx += 1;
-    const voice = this._speakCategory(stdCategory);
-    if (!voice) return null;
+    const entry = this.nextTextRoast(stdCategory);
+    if (!entry) return null;
 
     return {
-      text: voice.subtitle,
+      text: entry.text,
       sfxKey: null,
-      code: 'narrator_pack2',
-      voiceKey: voice.key,
-      voiceSubtitle: voice.subtitle,
-      voiceMood: voice.mood,
-      voiceCategory: voice.category,
+      code: 'text_roast',
+      category: entry.category,
     };
   }
 
@@ -317,26 +364,19 @@ export class RoastDirector {
     }
     this.sessionClears += 1;
 
-    if (this._isLevelScriptedVoiceActive()) {
+    const shouldRoastVictory = this.sessionClears % 2 === 0 || Number(deathCount) >= 3;
+    if (!shouldRoastVictory) {
       return null;
     }
 
-    const shouldSpeakVictory = this.sessionClears % 2 === 0 || Number(deathCount) >= 3;
-    if (!shouldSpeakVictory) {
-      return null;
-    }
-
-    const voice = this._speakCategory(PACK02_CATEGORIES.VICTORY);
-    if (!voice) return null;
+    const entry = this.nextTextRoast(ROAST_CATEGORIES.VICTORY);
+    if (!entry) return null;
 
     return {
-      text: voice.subtitle,
+      text: entry.text,
       sfxKey: null,
       code: 'victory_roast',
-      voiceKey: voice.key,
-      voiceSubtitle: voice.subtitle,
-      voiceMood: voice.mood,
-      voiceCategory: voice.category,
+      category: entry.category,
     };
   }
 
@@ -382,27 +422,20 @@ export class RoastDirector {
       if (context.jumpJustPressed) {
         this._jumpWindow.push({ tick: this._simTick, x: Number(context.heroX) || 0 });
       }
-      if (
-        !firedEvent &&
-        this._jumpWindow.length >= 4 &&
-        this.ambientCooldownTicks === 0 &&
-        !this._isLevelScriptedVoiceActive()
-      ) {
+      if (!firedEvent && this._jumpWindow.length >= 4 && this.ambientCooldownTicks === 0) {
         const startX = this._jumpWindow[0].x;
         const curX = Number(context.heroX) || 0;
         if (Math.abs(curX - startX) <= 64) {
           this._jumpWindow.length = 0;
           this.ambientCooldownTicks = AMBIENT_COOLDOWN_TICKS;
-          const voice = this._speakCategory(PACK02_CATEGORIES.JUMPING);
-          if (voice) {
+          const entry = this.nextTextRoast(ROAST_CATEGORIES.JUMPING);
+          if (entry) {
+            this.ui?.showToast?.(entry.text, 2200);
             firedEvent = {
-              text: voice.subtitle,
+              text: entry.text,
               sfxKey: null,
               code: 'ambient_jumping',
-              voiceKey: voice.key,
-              voiceSubtitle: voice.subtitle,
-              voiceMood: voice.mood,
-              voiceCategory: voice.category,
+              category: entry.category,
             };
           }
         }
@@ -423,20 +456,18 @@ export class RoastDirector {
     this.idleSec += Math.max(0, Number(dt) || 0);
     if (this.idleSec >= 4.5) {
       this.idleFiredThisAttempt = true;
-      let voice = null;
-      if (this.ambientCooldownTicks === 0 && !this._isLevelScriptedVoiceActive()) {
+      let ambientTag = null;
+      if (this.ambientCooldownTicks === 0) {
         this.ambientCooldownTicks = AMBIENT_COOLDOWN_TICKS;
         const cat = AMBIENT_CATEGORIES[this._ambientCatIdx % AMBIENT_CATEGORIES.length];
         this._ambientCatIdx += 1;
-        voice = this._speakCategory(cat);
+        ambientTag = this.nextTextRoast(cat);
       }
       return {
         ...IDLE_RESULT,
-        ...(voice && {
-          voiceKey: voice.key,
-          voiceSubtitle: voice.subtitle,
-          voiceMood: voice.mood,
-          voiceCategory: voice.category,
+        ...(ambientTag && {
+          tagline: ambientTag.text,
+          category: ambientTag.category,
         }),
       };
     }
