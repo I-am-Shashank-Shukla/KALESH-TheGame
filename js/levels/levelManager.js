@@ -139,12 +139,23 @@ function cloneLevelData(def) {
 }
 
 export class LevelManager {
-  constructor({ input, audio, renderer, ui, isBotMode = null }) {
+  constructor({
+    input,
+    audio,
+    renderer,
+    ui,
+    isBotMode = null,
+    canRunAiDemo = null,
+    onRequestAiDemo = null,
+  }) {
     this.input = input;
     this.audio = audio;
     this.renderer = renderer;
     this.ui = ui;
     this.isBotMode = typeof isBotMode === 'function' ? isBotMode : () => false;
+    this.canRunAiDemo = typeof canRunAiDemo === 'function' ? canRunAiDemo : () => false;
+    this.onRequestAiDemo = typeof onRequestAiDemo === 'function' ? onRequestAiDemo : null;
+    this.demoMode = false;
 
     this.levels = [];
     this.slugToIndex = new Map();
@@ -345,9 +356,11 @@ export class LevelManager {
     this.ui.setRoastPopoverOpen?.(false);
     this.ui.hideSkipButton?.();
     this.ui.setFakeSkipPillVisible?.(false);
-    recordLevelStarted(this.activeIndex, this.levels.length);
-    telemetry.recordStart(this.level.slug);
-    platformAdapter.gameplayStart();
+    if (!this.demoMode) {
+      recordLevelStarted(this.activeIndex, this.levels.length);
+      telemetry.recordStart(this.level.slug);
+      platformAdapter.gameplayStart();
+    }
 
     this.state = GAME_STATE.PLAYING;
     this.player.clearParticles();
@@ -813,8 +826,10 @@ export class LevelManager {
     }
 
     this.deaths += 1;
-    recordCareerDeath(this.level?.slug);
-    telemetry.recordDeath(this.level?.slug, reason);
+    if (!this.demoMode) {
+      recordCareerDeath(this.level?.slug);
+      telemetry.recordDeath(this.level?.slug, reason);
+    }
     this.playstyleProfiler.recordDeath((this.player.x + this.player.w * 0.5) / 32, reason);
     this.chaosDirector.disarm();
     this.lastDeath = {
@@ -959,6 +974,10 @@ export class LevelManager {
     return horizDist <= CHOKE_DISTANCE_PX;
   }
 
+  setDemoMode(active) {
+    this.demoMode = Boolean(active);
+  }
+
   triggerWin({ fake = false } = {}) {
     if (fake) {
       this.audio.play('fake_win');
@@ -968,7 +987,9 @@ export class LevelManager {
 
     this.timers.clear();
     this.chaosDirector.disarm();
-    this.playstyleProfiler.recordWin();
+    if (!this.demoMode) {
+      this.playstyleProfiler.recordWin();
+    }
     this.clueRevealed = false;
     this.clueHintOpen = false;
     this.ui.hideClueButton?.();
@@ -983,7 +1004,7 @@ export class LevelManager {
       this.renderer.resetCameraInstant();
     }
 
-    if (typeof window.confetti === 'function') {
+    if (!this.demoMode && typeof window.confetti === 'function') {
       window.confetti({
         particleCount: 95,
         spread: 75,
@@ -992,7 +1013,7 @@ export class LevelManager {
     }
 
     const validAttempts = this.failedAttempts.filter((a) => a.length > 0);
-    const hasGhosts = this.deaths > 0 && validAttempts.length > 0;
+    const hasGhosts = !this.demoMode && this.deaths > 0 && validAttempts.length > 0;
     const maxFrames = hasGhosts
       ? Math.max(...validAttempts.map((a) => a.length))
       : 0;
@@ -1050,6 +1071,9 @@ export class LevelManager {
     this.ui.setShameReplayVisible(false);
     this.ui.setDeathSharePillVisible?.(false);
     this.audio.stopMeme();
+    if (this.demoMode) {
+      return;
+    }
     recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
     telemetry.recordClear(this.level?.slug, this.elapsed);
     platformAdapter.gameplayStop();
@@ -1208,11 +1232,25 @@ export class LevelManager {
     return 'Skill issue detected.';
   }
 
+  _getEffectiveClueConfig() {
+    if (this.level?.clue) return this.level.clue;
+    if (this.canRunAiDemo?.(this.level?.slug)) {
+      return {
+        afterDeaths: 3,
+        buttonLabel: 'CLUE? 🤡',
+        text: 'Stuck? Watch the deterministic AI Bot clear it cleanly!',
+        sound: 'yaad_aya',
+      };
+    }
+    return null;
+  }
+
   _syncClueUi() {
-    const clueCfg = this.level?.clue;
+    const clueCfg = this._getEffectiveClueConfig();
     const minDeaths = clueCfg?.afterDeaths ?? 3;
     const eligible =
       Boolean(clueCfg) &&
+      !this.demoMode &&
       this.state === GAME_STATE.PLAYING &&
       this.deaths >= minDeaths;
 
@@ -1221,6 +1259,10 @@ export class LevelManager {
       this.ui.hideClueHint?.();
       return;
     }
+
+    const demoHandler = this.canRunAiDemo?.(this.level?.slug)
+      ? () => this.onRequestAiDemo?.({ slug: this.level?.slug })
+      : null;
 
     this.ui.showClueButton?.({
       label: clueCfg.buttonLabel || 'CLUE? 🤡',
@@ -1235,15 +1277,17 @@ export class LevelManager {
         onDismiss: () => {
           this.clueHintOpen = false;
         },
+        onWatchAiDemo: demoHandler,
       });
     }
   }
 
   activateClue({ bypassDeathGate = false } = {}) {
-    const clueCfg = this.level?.clue;
+    const clueCfg = this._getEffectiveClueConfig();
     const minDeaths = clueCfg?.afterDeaths ?? 3;
     if (
       !clueCfg ||
+      this.demoMode ||
       this.state !== GAME_STATE.PLAYING ||
       (!bypassDeathGate && this.deaths < minDeaths)
     ) {
@@ -1262,6 +1306,10 @@ export class LevelManager {
     this.clueRevealed = true;
     this.clueHintOpen = true;
 
+    const demoHandler = this.canRunAiDemo?.(this.level?.slug)
+      ? () => this.onRequestAiDemo?.({ slug: this.level?.slug })
+      : null;
+
     this.ui.showClueButton?.({
       label: clueCfg.buttonLabel || 'CLUE? 🤡',
       keyHint: 'H',
@@ -1273,6 +1321,7 @@ export class LevelManager {
       onDismiss: () => {
         this.clueHintOpen = false;
       },
+      onWatchAiDemo: demoHandler,
     });
     return true;
   }

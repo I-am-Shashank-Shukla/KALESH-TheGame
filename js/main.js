@@ -3,7 +3,7 @@ import { AudioManager } from './audio.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { UIManager, tryForceLandscape } from './ui.js';
-import { markIntroSeen } from './storage.js';
+import { markIntroSeen, summarizeProgress } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
@@ -75,9 +75,14 @@ function bootstrap() {
   });
 
   let levelManager = null;
+  let bots = null;
   let lastTime = performance.now();
   let accumulator = 0;
   let botBusy = false;
+  let demoRunning = false;
+  let demoStopRequested = false;
+  let demoSkipReload = false;
+  let demoSessionId = 0;
   let portraitPaused = false;
   const searchParams = new URLSearchParams(window.location.search);
   const isAutomatedMode = () => botBusy || searchParams.has('bot') || searchParams.has('level');
@@ -131,6 +136,107 @@ function bootstrap() {
     roastDirector.resetLevel(levelManager.level?.slug);
   };
 
+  const stopAiBotDemo = ({ silent = false, skipReload = false } = {}) => {
+    if (!demoRunning) return false;
+    demoStopRequested = true;
+    demoSkipReload = Boolean(skipReload);
+    bots?.stop?.();
+    if (!silent) {
+      ui?.showToast?.('AI DEMO STOPPED · YOUR TURN 👆', 2000);
+    }
+    return true;
+  };
+
+  const startAiBotDemo = async ({ fromMenu = false, slug = null } = {}) => {
+    if (!bots || demoRunning || bots._running) {
+      return { started: false, reason: 'busy' };
+    }
+
+    let targetIndex = levelManager.activeIndex;
+    if (slug && levelManager.slugToIndex?.has(slug)) {
+      targetIndex = levelManager.slugToIndex.get(slug);
+    } else if (fromMenu) {
+      targetIndex = summarizeProgress(
+        levelManager.levels,
+        levelManager.activeIndex
+      ).continueIndex;
+    }
+
+    const resolvedSlug = slug || levelManager.levels[targetIndex]?.slug;
+    const demoBotName = bots.resolveDemoBot(resolvedSlug, levelManager.attempt || 1);
+    if (!demoBotName) {
+      ui?.showToast?.('No AI demo available for this level yet.', 2200);
+      return { started: false, reason: 'no_bot' };
+    }
+
+    const sessionId = ++demoSessionId;
+    demoRunning = true;
+    demoStopRequested = false;
+    demoSkipReload = false;
+
+    audio.unlock();
+    ui.hideTitleScreen?.();
+    ui.setDrawerOpen?.(false);
+    ui.hideClearBanner?.();
+    ui.hideClueHint?.();
+    ui.hideClueButton?.();
+    ui.setAiDemoActive?.(true);
+
+    let result = null;
+    try {
+      try {
+        result = await bots.run(resolvedSlug, demoBotName, {
+          demoMode: true,
+          realTimeDemo: true,
+        });
+      } catch (err) {
+        console.error('[AI Demo Error]', err);
+      }
+
+      if (
+        sessionId === demoSessionId &&
+        !demoStopRequested &&
+        !demoSkipReload &&
+        result?.ok &&
+        !result?.aborted &&
+        !ui.isTitleScreenVisible?.()
+      ) {
+        ui.showToast?.('🤖 AI BOT CLEARED! YOUR TURN NOW 👆', 2600);
+        for (let i = 0; i < 18; i++) {
+          if (
+            demoStopRequested ||
+            demoSkipReload ||
+            sessionId !== demoSessionId ||
+            ui.isTitleScreenVisible?.()
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+
+      levelManager.setDemoMode(false);
+      if (!demoSkipReload && !ui.isTitleScreenVisible?.()) {
+        levelManager.load(targetIndex);
+        roastDirector.resetLevel(levelManager.level?.slug);
+        ui.syncCareerUi?.();
+        platformAdapter.gameplayStart?.();
+      } else if (ui.isTitleScreenVisible?.()) {
+        platformAdapter.gameplayStop?.();
+      }
+    } finally {
+      levelManager.setDemoMode(false);
+      if (sessionId === demoSessionId) {
+        demoRunning = false;
+        demoStopRequested = false;
+        demoSkipReload = false;
+        ui.setAiDemoActive?.(false);
+      }
+    }
+
+    return { started: true, slug: resolvedSlug, botName: demoBotName, result };
+  };
+
   const syncPortraitGate = () => {
     portraitPaused = false;
     return false;
@@ -140,10 +246,15 @@ function bootstrap() {
     audio,
     input,
     onSelectLevel: (index) => {
+      stopAiBotDemo({ silent: true, skipReload: true });
       levelManager.load(index);
       roastDirector.resetLevel(levelManager.level?.slug);
     },
     onRestart: () => {
+      if (demoRunning) {
+        stopAiBotDemo();
+        return;
+      }
       const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
       levelManager.load(levelManager.activeIndex);
       if (wasPlaying) {
@@ -160,12 +271,17 @@ function bootstrap() {
     onWatchOriginStory: () => startIntroCutscene(Math.min(3, (levelManager.levels?.length || 1) - 1)),
     onSkipIntro: () => introCutscene.skip(),
     onEasyModeTap: () => feverMetaTrolls.onEasyModeTap(),
+    onMenuAiQa: () => {
+      void startAiBotDemo({ fromMenu: true });
+    },
+    onStopAiDemo: () => stopAiBotDemo(),
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
       if (!muted) audio.play('click');
     },
     onGoHome: () => {
+      stopAiBotDemo({ silent: true, skipReload: true });
       if (introCutscene.active) {
         introCutscene.active = false;
         ui.setIntroActive(false);
@@ -193,7 +309,17 @@ function bootstrap() {
     slot: 20,
   };
 
-  levelManager = new LevelManager({ input, audio, renderer, ui, isBotMode: isAutomatedMode });
+  levelManager = new LevelManager({
+    input,
+    audio,
+    renderer,
+    ui,
+    isBotMode: isAutomatedMode,
+    canRunAiDemo: (slug) => Boolean(bots?.resolveDemoBot(slug, levelManager?.attempt || 1)),
+    onRequestAiDemo: ({ slug }) => {
+      void startAiBotDemo({ slug });
+    },
+  });
   levelManager.registerLevels([
     level0Sandbox,
     level1FreeTrial,
@@ -247,13 +373,17 @@ function bootstrap() {
       }
     }
     if (input.restartJustPressed && !ui.isTitleScreenVisible()) {
-      const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
-      levelManager.handleRestartInput();
-      if (wasPlaying) {
-        const roast = roastDirector.onManualRestart();
-        if (roast) {
-          if (roast.sfxKey) audio.play(roast.sfxKey);
-          ui.showToast?.(roast.text, 2400);
+      if (demoRunning) {
+        stopAiBotDemo();
+      } else {
+        const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
+        levelManager.handleRestartInput();
+        if (wasPlaying) {
+          const roast = roastDirector.onManualRestart();
+          if (roast) {
+            if (roast.sfxKey) audio.play(roast.sfxKey);
+            ui.showToast?.(roast.text, 2400);
+          }
         }
       }
     }
@@ -284,7 +414,7 @@ function bootstrap() {
     input.consumeStepEdges();
   }
 
-  const bots = new BotHarness({
+  bots = new BotHarness({
     levelManager,
     input,
     stepSimulation,
@@ -313,6 +443,9 @@ function bootstrap() {
     platformAdapter,
     telemetry,
     startIntro: (idx = 0) => startIntroCutscene(idx),
+    startAiDemo: (opts) => startAiBotDemo(opts),
+    stopAiDemo: () => stopAiBotDemo(),
+    isAiDemoRunning: () => demoRunning,
     playstyleProfiler: levelManager.playstyleProfiler,
     chaosDirector: levelManager.chaosDirector,
     isPortraitPaused: () => portraitPaused,
@@ -328,6 +461,7 @@ function bootstrap() {
   let obsClearedThisAttempt = false;
 
   function stepRoastObserver(dt) {
+    if (levelManager.demoMode) return;
     const slug = levelManager.level?.slug || null;
     if (slug !== obsLevelSlug) {
       obsLevelSlug = slug;

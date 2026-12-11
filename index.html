@@ -59,7 +59,7 @@
   </script>
 
   <link rel="stylesheet" href="css/fonts.css?v=3" />
-  <link rel="stylesheet" href="css/style.css?v=5" />
+  <link rel="stylesheet" href="css/style.css?v=6" />
   <script src="js/vendor/confetti.browser.min.js" defer></script>
 </head>
 <body>
@@ -100,6 +100,14 @@
       <div id="hud-narrator-box" class="narrator-box" aria-live="polite">
         <span class="narrator-tag">NARRATOR:</span>
         <span id="hud-narrator-text">Calibration room. Try not to embarrass yourself.</span>
+        <button
+          id="btn-narrator-ai-demo"
+          class="narrator-demo-btn hidden"
+          type="button"
+          title="Watch deterministic AI bot clear this level"
+        >
+          🤖 AI BOT DEMO
+        </button>
       </div>
 
       <div class="hud-right">
@@ -295,6 +303,13 @@
         <!-- Shame Replay Badge -->
         <div id="shame-badge" class="shame-badge hidden" aria-live="polite">
           SHAME REPLAY
+        </div>
+
+        <!-- Live Deterministic AI Bot Demo Active Badge -->
+        <div id="ai-demo-badge" class="ai-demo-badge hidden" role="status" aria-live="polite">
+          <span class="ai-demo-label">🤖 DETERMINISTIC QA BOT ACTIVE</span>
+          <span class="ai-demo-sep" aria-hidden="true">·</span>
+          <button id="btn-ai-demo-stop" class="ai-demo-stop-btn" type="button">[ STOP ]</button>
         </div>
 
         <!-- Death #10+ Viral Share Pill -->
@@ -496,6 +511,15 @@
             </span>
           </button>
 
+          <button
+            id="btn-menu-ai-qa"
+            class="report-bug-link menu-ai-qa-btn"
+            type="button"
+            title="Watch Deterministic QA Bot Clear Active Level"
+          >
+            🤖 AI QA
+          </button>
+
           <button id="btn-report-bug" class="report-bug-link" type="button">
             REPORT BUG
           </button>
@@ -600,6 +624,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

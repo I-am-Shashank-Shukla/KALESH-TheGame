@@ -95,6 +95,8 @@ function outcomeMatches(manager, expected) {
 /**
  * Deterministic in-browser Bot Test Runner exposed at `window.__bots`.
  */
+class BotAbortedError extends Error {}
+
 export class BotHarness {
   constructor({ levelManager, input, stepSimulation, onBusyChange = null }) {
     this.levelManager = levelManager;
@@ -104,6 +106,31 @@ export class BotHarness {
 
     this._registry = new Map();
     this._running = false;
+    this._stopRequested = false;
+  }
+
+  /** Abort an active interactive bot demo cleanly on the next simulation tick. */
+  stop() {
+    if (!this._running) return false;
+    this._stopRequested = true;
+    this.input.clearVirtualKeys();
+    return true;
+  }
+
+  /** Resolve the canonical winning demo bot name registered for a level slug. */
+  resolveDemoBot(slug, attempt = 1) {
+    const map = this._registry.get(slug);
+    if (!map || map.size === 0) return null;
+    if (slug === 'sandbox' && map.has('trivialWin')) return 'trivialWin';
+    if (slug === 'rotate') {
+      if (attempt >= 2 && map.has('attempt2Bot')) return 'attempt2Bot';
+      if (map.has('attempt1Bot')) return 'attempt1Bot';
+    }
+    if (map.has('winBot')) return 'winBot';
+    for (const name of map.keys()) {
+      if (name.toLowerCase().includes('win')) return name;
+    }
+    return null;
   }
 
   /**
@@ -154,8 +181,11 @@ export class BotHarness {
 
     const botName = typeof botNameOrFn === 'function' ? 'inlineBot' : botNameOrFn;
     const framesPerYield = Math.max(1, options.framesPerYield ?? 16);
+    const realTimeDemo = Boolean(options.realTimeDemo);
+    const demoMode = Boolean(options.demoMode);
 
     this._running = true;
+    this._stopRequested = false;
     this.onBusyChange?.(true);
 
     let savedBeforeBot = null;
@@ -168,6 +198,7 @@ export class BotHarness {
     let framesRun = 0;
     let outcomeObserved = null;
     let yieldedCount = 0;
+    let demoFrameTargetMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
     const snapshot = () => ({
       slug: this.levelManager.level?.slug || slug,
@@ -193,12 +224,29 @@ export class BotHarness {
     });
 
     const stepOne = async () => {
+      if (this._stopRequested) {
+        throw new BotAbortedError('AI Demo stopped by user');
+      }
       this.stepSimulation(FIXED_DT);
       framesRun += 1;
       yieldedCount += 1;
-      if (yieldedCount >= framesPerYield) {
+      if (realTimeDemo) {
+        demoFrameTargetMs += 1000 / 60;
+        let safety = 0;
+        while (safety < 4) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          if (this._stopRequested) {
+            throw new BotAbortedError('AI Demo stopped by user');
+          }
+          if (performance.now() >= demoFrameTargetMs - 2) break;
+          safety += 1;
+        }
+      } else if (yieldedCount >= framesPerYield) {
         yieldedCount = 0;
         await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (this._stopRequested) {
+          throw new BotAbortedError('AI Demo stopped by user');
+        }
       }
     };
 
@@ -226,6 +274,9 @@ export class BotHarness {
       until: async (predicate, maxFrames = 600) => {
         const limit = Math.max(1, Math.round(maxFrames));
         for (let i = 0; i < limit; i++) {
+          if (this._stopRequested) {
+            throw new BotAbortedError('AI Demo stopped by user');
+          }
           const snap = snapshot();
           if (predicate(snap)) return snap;
           await stepOne();
@@ -301,6 +352,9 @@ export class BotHarness {
 
     try {
       this.input.clearAll();
+      if (demoMode) {
+        this.levelManager.setDemoMode?.(true);
+      }
       if (options.loadFresh !== false) {
         this.levelManager.loadBySlug(slug);
       }
@@ -308,7 +362,21 @@ export class BotHarness {
       // Allow Shame Replay / Clear audio if any only during live interactive play; clean up virtual keys
       this.input.clearVirtualKeys();
       return result || outcomeObserved || { ok: true, slug, botName, frames: framesRun };
+    } catch (err) {
+      if (err instanceof BotAbortedError) {
+        return {
+          ok: true,
+          aborted: true,
+          slug,
+          botName,
+          frames: framesRun,
+          simSeconds: Number((framesRun * FIXED_DT).toFixed(3)),
+        };
+      }
+      throw err;
     } finally {
+      this.levelManager.setDemoMode?.(false);
+      this._stopRequested = false;
       this.input.clearVirtualKeys();
       try {
         if (savedBeforeBot === null) {
@@ -740,6 +808,33 @@ export function registerDefaultBots(harness) {
     if (batAfter < 0.3) {
       throw new Error(`Expected battery >= 0.3s on clear, got ${batAfter.toFixed(2)}s`);
     }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // ── LVL 03: gaddari ("Gaddari Korbe?") ─────────────────────────────────────
+  harness.register('gaddari', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.api?._levelState;
+    // Walk from left ledge onto the BRO ferry, then stop & ride
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 232, 120);
+    await bot.until(() => getSt()?.broState === 'TELEGRAPH', 240);
+    // Hop onto BRO's head during TELEGRAPH window to stomp & stun him
+    await bot.press(['right', 'jump'], 5);
+    for (let f = 0; f < 60; f++) {
+      if (getSt()?.broState === 'STUNNED') break;
+      const snap = bot.snapshot();
+      const targetX = (getSt()?.broX ?? 540) + 4;
+      if (snap.hero.x < targetX - 6) {
+        await bot.press(['right'], 1);
+      } else {
+        await bot.wait(1);
+      }
+    }
+    await holdUntil(
+      bot,
+      ['right'],
+      (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 870,
+      180
+    );
     return bot.assertOutcome('win', 6);
   });
 
@@ -3107,6 +3202,53 @@ export function registerDefaultBots(harness) {
     await bot.press(['right', 'jump'], 5);
     await bot.until((s) => s.state !== GAME_STATE.PLAYING, 90);
     return bot.assertOutcome('die:chai_panic_pit', 4);
+  });
+
+  // ── LVL 21 Stub ("chhod_de_bhai") Demo Bot ──────────────────────────────────
+  harness.register('chhod_de_bhai', 'winBot', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 26.5 * 32, 240);
+    return bot.assertOutcome('win', 4);
+  });
+
+  // ── Interactive AI Bot Demo System Verification ──────────────────────────────
+  harness.register('sandbox', 'aiDemoSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+
+    // 1. Canonical demo bot resolution covers all 26 levels (including special slugs)
+    for (const lvl of harness.levelManager.levels) {
+      const resolved = harness.resolveDemoBot(lvl.slug, 1);
+      assert(Boolean(resolved), `Missing AI demo win bot for slug "${lvl.slug}"`);
+    }
+    assert(harness.resolveDemoBot('sandbox', 1) === 'trivialWin', 'sandbox should resolve trivialWin');
+    assert(harness.resolveDemoBot('chai_break', 1) === 'winBot', 'chai_break should resolve winBot');
+    assert(harness.resolveDemoBot('rotate', 1) === 'attempt1Bot', 'rotate attempt 1 should resolve attempt1Bot');
+    assert(harness.resolveDemoBot('rotate', 2) === 'attempt2Bot', 'rotate attempt 2 should resolve attempt2Bot');
+
+    // 2. Demo mode isolation: clearing a level in demoMode MUST NOT unlock next levels or write save data
+    const prevSaveRaw = window.localStorage.getItem('kalesh_save_v1');
+    try {
+      storageApi.resetSaveData();
+      const before = storageApi.loadSaveData();
+      assert(!before.cleared?.sandbox, 'Expected fresh save to not have sandbox cleared');
+      harness.levelManager.setDemoMode(true);
+      harness.levelManager.loadBySlug('sandbox');
+      harness.levelManager.triggerWin();
+      assert(harness.levelManager.state === GAME_STATE.LEVEL_CLEAR, 'Expected demo triggerWin to reach LEVEL_CLEAR');
+      const after = storageApi.loadSaveData();
+      assert(!after.cleared?.sandbox && after.unlockedIndex === 0, `Demo clear polluted save data: ${JSON.stringify(after)}`);
+    } finally {
+      harness.levelManager.setDemoMode(false);
+      if (prevSaveRaw === null) {
+        window.localStorage.removeItem('kalesh_save_v1');
+      } else {
+        window.localStorage.setItem('kalesh_save_v1', prevSaveRaw);
+      }
+      harness.levelManager.load(0);
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'aiDemoSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // 4. Beat 3 VIP Cardboard Fail: walks blindly into flashy fake VIP EXIT cutout

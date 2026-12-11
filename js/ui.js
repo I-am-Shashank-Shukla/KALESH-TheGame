@@ -82,6 +82,8 @@ export class UIManager {
     onWatchOriginStory = null,
     onSkipIntro = null,
     onEasyModeTap = null,
+    onMenuAiQa = null,
+    onStopAiDemo = null,
   }) {
     this.audio = audio;
     this.input = input;
@@ -95,6 +97,8 @@ export class UIManager {
     this.onWatchOriginStory = onWatchOriginStory;
     this.onSkipIntro = onSkipIntro;
     this.onEasyModeTap = onEasyModeTap;
+    this.onMenuAiQa = onMenuAiQa;
+    this.onStopAiDemo = onStopAiDemo;
     this._realDeaths = 0;
     this._deathGlitchLabel = null;
 
@@ -110,6 +114,7 @@ export class UIManager {
     this.narratorBoxEl = document.getElementById('hud-narrator-box');
     this.narratorTagEl = this.narratorBoxEl?.querySelector('.narrator-tag') || null;
     this.narratorTextEl = document.getElementById('hud-narrator-text');
+    this.btnNarratorAiDemo = document.getElementById('btn-narrator-ai-demo');
     this.btnHudMute = document.getElementById('btn-hud-mute');
     this._baseNarratorLine = this.narratorTextEl?.textContent || '';
     this._tickerRevertTimer = null;
@@ -147,6 +152,8 @@ export class UIManager {
     this.trapLayer = document.getElementById('ui-trap-layer');
     this.clueHintEl = document.getElementById('clue-hint-pill');
     this.shameBadge = document.getElementById('shame-badge');
+    this.aiDemoBadge = document.getElementById('ai-demo-badge');
+    this.btnAiDemoStop = document.getElementById('btn-ai-demo-stop');
     this.deathSharePill = document.getElementById('death-share-pill');
     this.btnFakeSkip = document.getElementById('btn-fake-skip');
     this.btnEasyModeBait = document.getElementById('btn-easy-mode-bait');
@@ -195,6 +202,7 @@ export class UIManager {
     this.btnMenuIntro = document.getElementById('btn-menu-intro');
     this.btnEasyMode = document.getElementById('btn-easy-mode');
     this.easyModeLabelEl = document.getElementById('easy-mode-label');
+    this.btnMenuAiQa = document.getElementById('btn-menu-ai-qa');
     this.btnReportBug = document.getElementById('btn-report-bug');
 
     this.btnSkipMeme = document.getElementById('btn-skip-meme');
@@ -532,6 +540,23 @@ export class UIManager {
 
     if (this.btnEasyMode) {
       this.btnEasyMode.addEventListener('click', () => this._triggerEasyModeTroll());
+    }
+
+    if (this.btnMenuAiQa) {
+      this.btnMenuAiQa.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.onMenuAiQa?.();
+      });
+    }
+
+    if (this.btnAiDemoStop) {
+      this.btnAiDemoStop.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        this.onStopAiDemo?.();
+      });
     }
 
     if (this.btnReportBug) {
@@ -1462,6 +1487,10 @@ export class UIManager {
     this.shameBadge.classList.toggle('hidden', !visible);
   }
 
+  setAiDemoActive(active) {
+    this.aiDemoBadge?.classList.toggle('hidden', !active);
+  }
+
   showClearBanner({
     title,
     deaths,
@@ -1818,7 +1847,7 @@ export class UIManager {
     );
   }
 
-  showClueHint({ text, badge = 'CLUE', onDismiss } = {}) {
+  showClueHint({ text, badge = 'CLUE', onDismiss, onWatchAiDemo = null } = {}) {
     if (!this.clueHintEl) return null;
     this.clueHintEl.innerHTML = '';
 
@@ -1834,6 +1863,24 @@ export class UIManager {
     msg.className = 'clue-hint-text';
     msg.textContent = text || '';
     card.appendChild(msg);
+
+    if (typeof onWatchAiDemo === 'function') {
+      const demoBtn = document.createElement('button');
+      demoBtn.type = 'button';
+      demoBtn.className = 'clue-hint-demo-btn';
+      demoBtn.textContent = '🤖 AI BOT DEMO';
+      demoBtn.setAttribute('aria-label', 'Watch deterministic AI bot clear this level');
+      demoBtn.addEventListener('mousedown', (e) => e.preventDefault());
+      demoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        demoBtn.blur();
+        this.hideClueHint();
+        onWatchAiDemo();
+      });
+      card.appendChild(demoBtn);
+    }
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -1860,6 +1907,24 @@ export class UIManager {
       this.narratorTextEl.textContent = text || '';
       this.narratorBoxEl.classList.remove('narrator-box--roast');
       this.narratorBoxEl.classList.add('narrator-box--clue');
+      if (this.btnNarratorAiDemo) {
+        if (typeof onWatchAiDemo === 'function') {
+          this.btnNarratorAiDemo.classList.remove('hidden');
+          this.btnNarratorAiDemo.onclick = (e) => {
+            e.stopPropagation();
+            this.audio.unlock();
+            this.audio.play('click');
+            this.hideClueHint();
+            onWatchAiDemo();
+          };
+        } else {
+          this.btnNarratorAiDemo.classList.add('hidden');
+          this.btnNarratorAiDemo.onclick = null;
+        }
+      }
+    } else if (this.btnNarratorAiDemo) {
+      this.btnNarratorAiDemo.classList.add('hidden');
+      this.btnNarratorAiDemo.onclick = null;
     }
     return card;
   }
@@ -1868,6 +1933,10 @@ export class UIManager {
     if (!this.clueHintEl) return;
     this.clueHintEl.innerHTML = '';
     this.clueHintEl.classList.add('hidden');
+    if (this.btnNarratorAiDemo) {
+      this.btnNarratorAiDemo.classList.add('hidden');
+      this.btnNarratorAiDemo.onclick = null;
+    }
     if (this.narratorBoxEl?.classList.contains('narrator-box--clue')) {
       this.narratorBoxEl.classList.remove('narrator-box--clue');
       if (this.narratorTagEl) this.narratorTagEl.textContent = 'NARRATOR:';
