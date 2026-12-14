@@ -316,6 +316,9 @@ export class LevelManager {
     if (typeof index !== 'number' || index < 0 || index >= this.levels.length) return;
 
     if (this.level) {
+      if (!this.ui.isTitleScreenVisible?.() && !this.demoMode) {
+        this.ui.triggerInkFlash?.();
+      }
       this.timers.clear();
       if (typeof this.level.onCleanup === 'function') {
         this.level.onCleanup(this.api);
@@ -846,6 +849,7 @@ export class LevelManager {
     };
     this.player.setRageLevel(this.deaths);
     this.ui.setDeaths(this.deaths);
+    this.ui.triggerInkFlash?.();
     this.ui.setDeathSharePillVisible?.(false);
     this.ui.setFakeSkipPillVisible?.(false);
     this.ui.syncCareerUi?.();
@@ -1242,7 +1246,7 @@ export class LevelManager {
   _pickRoast() {
     const pool = this.level?.roasts;
     if (pool && pool.length > 0) {
-      return pool[Math.floor(Math.random() * pool.length)];
+      return pool[(this.deaths + this.attempt) % pool.length];
     }
     return 'Skill issue detected.';
   }

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/images/og-kalesh.png" alt="KALESH — Free Indian Rage-Bait Platformer" width="100%" />
+<img src="./assets/images/og-cover.png" alt="KALESH — Free Paper-Ink Rage-Bait Platformer" width="100%" />
 
 <br />
 

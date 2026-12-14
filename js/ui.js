@@ -214,6 +214,9 @@ export class UIManager {
     this.btnIntroSkip = document.getElementById('btn-intro-skip');
     this.skipKeyTagEl = document.getElementById('skip-key-tag');
     this.toastEl = document.getElementById('kalesh-toast');
+    this.inkFlashEl = document.getElementById('ink-flash-overlay');
+    this._inkFlashTimer = null;
+    this._lastUiClickAt = 0;
 
     this.portraitLockOverlay = null;
     this._portraitLocked = false;
@@ -502,7 +505,17 @@ export class UIManager {
       this.btnStartGame.addEventListener('click', (e) => {
         e.stopPropagation();
         this.btnStartGame.blur();
+        this.audio?.unlock?.();
+        this.audio?.play?.('click');
         this.triggerTitleStart();
+      });
+    }
+
+    const faqSummaryEl = document.getElementById('faq-summary');
+    if (faqSummaryEl) {
+      faqSummaryEl.addEventListener('click', () => {
+        this.audio?.unlock?.();
+        this.audio?.play?.('click');
       });
     }
 
@@ -872,6 +885,7 @@ export class UIManager {
 
   async shareRoast() {
     this.audio.unlock();
+    this.audio.play('click');
     const shareText = buildRoastShareText({
       levels: this._levelsCache,
       activeIndex: this._activeIndexCache,
@@ -1022,6 +1036,8 @@ export class UIManager {
   hideTitleScreen() {
     this._stopMenuTicker();
     this._clearResetConfirm();
+    clearTimeout(this._toastTimer);
+    this.toastEl?.classList.add('hidden');
     if (this.titleScreen) {
       this.titleScreen.classList.add('hidden');
     }
@@ -1304,12 +1320,29 @@ export class UIManager {
     this.levelCodeEl.textContent = code;
   }
 
+  triggerInkFlash() {
+    if (!this.inkFlashEl || this.settings?.reducedMotion) return;
+    clearTimeout(this._inkFlashTimer);
+    this.inkFlashEl.classList.add('hidden');
+    void this.inkFlashEl.offsetWidth;
+    this.inkFlashEl.classList.remove('hidden');
+    this._inkFlashTimer = setTimeout(() => {
+      this.inkFlashEl?.classList.add('hidden');
+    }, 145);
+  }
+
   setDeaths(count) {
     const deaths = Math.max(0, Number(count) || 0);
+    const incremented = deaths > this._realDeaths;
     this._realDeaths = deaths;
     const padded = String(deaths).padStart(2, '0');
     this.deathCountEl.textContent = this._deathGlitchLabel ?? padded;
     this.deathPillEl.classList.toggle('death-hot', deaths >= 3);
+    if (incremented && this.deathPillEl && !this.settings?.reducedMotion) {
+      this.deathPillEl.classList.remove('death-pop');
+      void this.deathPillEl.offsetWidth;
+      this.deathPillEl.classList.add('death-pop');
+    }
     this._syncBpMonitor(deaths);
   }
 
@@ -1442,18 +1475,23 @@ export class UIManager {
       }
     }
 
-    if (showTouch && !isPortrait) {
+    if (showTouch && !isPortrait && isShortLandscape) {
       document.body.classList.remove('touch-mode-outside');
       document.body.classList.add('touch-mode-overlay');
-      this.stageWrapper.style.width = '';
-      this.stageWrapper.style.height = '';
+      const availW = Math.max(200, vw - safeLeft - safeRight);
+      const availH = Math.max(160, vh - safeTop - safeBottom);
+      const fitW = Math.min(availW, Math.floor((availH * 16) / 9));
+      const canvasW = Math.max(200, Math.floor(fitW));
+      const canvasH = Math.max(120, Math.floor((canvasW * 9) / 16));
+      this.stageWrapper.style.width = `${canvasW}px`;
+      this.stageWrapper.style.height = `${canvasH}px`;
       this._layoutState = {
-        mode: 'fullscreen-overlay',
+        mode: 'landscape-centered',
         showTouch: true,
         vw,
         vh,
-        stageWidth: vw,
-        stageHeight: vh,
+        stageWidth: canvasW,
+        stageHeight: canvasH,
       };
       return;
     }
@@ -1463,13 +1501,13 @@ export class UIManager {
       const hudH =
         this.topHud && !this.topHud.classList.contains('hidden')
           ? this.topHud.getBoundingClientRect().height
-          : 46;
+          : 44;
       const tickerH = this.narratorBoxEl
-        ? Math.max(54, this.narratorBoxEl.getBoundingClientRect().height)
-        : 54;
+        ? Math.max(46, this.narratorBoxEl.getBoundingClientRect().height)
+        : 48;
       const availW = Math.max(200, vw - safeLeft - safeRight);
-      const minDeckH = 126;
-      const maxPortraitH = Math.max(120, vh - safeTop - safeBottom - hudH - tickerH - minDeckH - 24);
+      const minDeckH = Math.min(126, Math.max(92, Math.round(vh * 0.155)));
+      const maxPortraitH = Math.max(120, vh - safeTop - safeBottom - hudH - tickerH - minDeckH - 22);
       const fitW = Math.min(availW, Math.floor((maxPortraitH * 16) / 9));
       const canvasW = Math.max(200, Math.floor(fitW));
       const canvasH = Math.max(112, Math.floor((canvasW * 9) / 16));

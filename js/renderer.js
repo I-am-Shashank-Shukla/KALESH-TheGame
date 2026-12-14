@@ -12,6 +12,7 @@ export class Renderer {
     this.shakeTimer = 0;
     this.shakeDuration = 0;
     this.shakeMagnitude = 0;
+    this._shakeTick = 0;
 
     this.roastBubble = null; // { x, y, text, timer }
 
@@ -153,13 +154,14 @@ export class Renderer {
     ctx.fillStyle = palette?.bg || COLORS.BG_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Compute decaying screen shake offset
+    // Compute decaying deterministic screen shake offset
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeTimer > 0 && this.shakeDuration > 0) {
+      this._shakeTick = (this._shakeTick + 1) | 0;
       const intensity = (this.shakeTimer / this.shakeDuration) * this.shakeMagnitude;
-      shakeX = (Math.random() * 2 - 1) * intensity;
-      shakeY = (Math.random() * 2 - 1) * intensity;
+      shakeX = Math.sin(this._shakeTick * 2.17) * intensity;
+      shakeY = Math.cos(this._shakeTick * 3.11) * intensity;
     }
 
     // Clamp camera spotlight so zoomed viewport remains strictly inside [0..960, 0..540]

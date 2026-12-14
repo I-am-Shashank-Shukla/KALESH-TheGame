@@ -19,47 +19,47 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/icon-180.png?v=2" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <!-- Social Share / OpenGraph / SEO (Absolute URLs synced with site.config.json) -->
-  <link rel="canonical" href="https://kalesh.example.com/" />
-  <meta property="og:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <!-- Social Share / OpenGraph / SEO -->
+  <link rel="canonical" href="https://kalesh-thegame.pages.dev/" />
+  <meta property="og:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     property="og:description"
-    content="15 handcrafted Paper-Ink puzzle traps. Trust nobody, beat Sharma Ji, and collect your emotional damage receipt."
+    content="26 handcrafted Paper-Ink puzzle traps. Trust nobody, survive the betrayal, and share your BP Medical Report."
   />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="en_IN" />
-  <meta property="og:url" content="https://kalesh.example.com/" />
-  <meta property="og:image" content="https://kalesh.example.com/assets/images/og-kalesh.png" />
+  <meta property="og:url" content="https://kalesh-thegame.pages.dev/" />
+  <meta property="og:image" content="https://kalesh-thegame.pages.dev/assets/images/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <meta name="twitter:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     name="twitter:description"
-    content="15 handcrafted Paper-Ink puzzle traps. Free to play in desktop and mobile browsers."
+    content="26 handcrafted Paper-Ink puzzle traps. Free to play in desktop and mobile browsers."
   />
-  <meta name="twitter:image" content="https://kalesh.example.com/assets/images/og-kalesh.png" />
+  <meta name="twitter:image" content="https://kalesh-thegame.pages.dev/assets/images/og-cover.png" />
 
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "VideoGame",
       "name": "KALESH",
-      "description": "Free 15-chamber Indian Paper-Ink rage-bait puzzle platformer playable in desktop and mobile browsers.",
-      "url": "https://kalesh.example.com/",
-      "image": "https://kalesh.example.com/assets/images/og-kalesh.png",
+      "description": "Free 26-chamber Paper-Ink rage-bait puzzle platformer playable in desktop and mobile browsers.",
+      "url": "https://kalesh-thegame.pages.dev/",
+      "image": "https://kalesh-thegame.pages.dev/assets/images/og-cover.png",
       "genre": ["Puzzle", "Platformer"],
       "playMode": "SinglePlayer",
       "applicationCategory": "Game",
       "operatingSystem": "Web Browser",
-      "inLanguage": "en-IN",
+      "inLanguage": "en",
       "isAccessibleForFree": true,
       "numberOfPlayers": 1
     }
   </script>
 
-  <link rel="stylesheet" href="css/fonts.css?v=3" />
-  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/fonts.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
   <script src="js/vendor/confetti.browser.min.js" defer></script>
 </head>
 <body>
@@ -211,7 +211,7 @@
           aria-selected="true"
           data-page="1"
         >
-          <span>PAGE 1</span>
+          <span>CH 1</span>
           <small id="tab-page-1-meta" class="tab-meta">0 / --</small>
         </button>
         <button
@@ -222,8 +222,8 @@
           aria-selected="false"
           data-page="2"
         >
-          <span>PAGE 2</span>
-          <small class="tab-meta">16–30</small>
+          <span>CH 2</span>
+          <small class="tab-meta">16–26</small>
         </button>
         <button
           id="tab-page-3"
@@ -233,7 +233,7 @@
           aria-selected="false"
           data-page="3"
         >
-          <span>PAGE 3 🔒</span>
+          <span>CH 3 🔒</span>
           <small class="tab-meta">31–45</small>
         </button>
       </div>
@@ -353,6 +353,9 @@
           SKIP &gt;&gt;
         </button>
 
+        <!-- Crisp <160ms Death / Restart Paper-Ink Flash Overlay -->
+        <div id="ink-flash-overlay" class="ink-flash-overlay hidden" aria-hidden="true"></div>
+
         <!-- Level Clear / Season 1 Complete Banner -->
         <div id="clear-banner" class="stage-banner hidden" role="dialog" aria-modal="false">
           <div id="banner-card" class="banner-card">
@@ -390,11 +393,10 @@
 
     <!-- Desktop Controls Hint -->
     <footer id="controls-hint" class="controls-hint">
-      <span><strong>MOVE:</strong> A/D or ←/→</span>
-      <span><strong>JUMP:</strong> W / ↑ / SPACE (hold for high arc)</span>
-      <span><strong>RESET:</strong> R</span>
-      <span><strong>MUTE:</strong> M</span>
-      <span><strong>DEBUG:</strong> F3</span>
+      <span><strong>A/D</strong> or <strong>←/→</strong> Move</span>
+      <span><strong>Space / W</strong> Jump</span>
+      <span><strong>R</strong> Restart</span>
+      <span><strong>M</strong> Mute</span>
     </footer>
 
     <!-- Responsive Mobile Touch Controls -->
@@ -414,30 +416,11 @@
     <!-- KALESH Tactile Paper-Ink Editorial Main Menu -->
     <section id="title-screen" class="title-screen main-menu-screen" role="dialog" aria-modal="true" aria-label="KALESH Main Menu">
       <div class="menu-top-strip">
-        <span class="menu-issue-stamp">EDITORIAL // VOL. 01</span>
+        <div id="menu-rank-badge" class="menu-rank-badge" title="Live Career Roast Rank">
+          <span class="rank-deaths-count">💀 <strong id="menu-career-deaths">0</strong></span>
+          <span id="menu-rank-title" class="rank-title-text">FRESH TARGET</span>
+        </div>
         <div class="menu-rank-cluster">
-          <button
-            id="btn-lang-toggle"
-            class="ink-btn ink-btn--white menu-lang-btn"
-            type="button"
-            title="Switch Language: English / Hinglish"
-            aria-label="Switch Language"
-          >
-            🌐 <span class="lang-opt is-active" data-lang="en">EN</span> | <span class="lang-opt" data-lang="hinglish">HINGLISH</span>
-          </button>
-          <div id="menu-rank-badge" class="menu-rank-badge" title="Live Career Roast Rank">
-            <span class="rank-deaths-count">💀 <strong id="menu-career-deaths">0</strong></span>
-            <span id="menu-rank-title" class="rank-title-text">FRESH TARGET</span>
-          </div>
-          <button
-            id="btn-menu-mute"
-            class="ink-btn ink-btn--icon menu-mini-btn"
-            type="button"
-            title="Toggle Audio"
-            aria-label="Toggle Mute"
-          >
-            🔊
-          </button>
           <button
             id="btn-menu-settings"
             class="ink-btn ink-btn--icon menu-mini-btn"
@@ -464,22 +447,17 @@
           <!-- Animated Peeking Paper-Ink Blue Hero -->
           <div class="peeking-hero-wrap" aria-hidden="true">
             <svg class="peeking-hero-svg" viewBox="0 0 88 48" width="88" height="48">
-              <!-- Body peeking over the KALESH block -->
-              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3.5" />
-              <!-- Angry-cute brow creases -->
-              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#1E1D1A" stroke-width="2.5" stroke-linecap="round" />
-              <!-- Eyes container (animated blink / glance in CSS) -->
+              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#111111" stroke-width="3.5" />
+              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
               <g class="peeking-eyes">
-                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
-                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
-                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#1E1D1A" />
-                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#1E1D1A" />
+                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#111111" />
+                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#111111" />
               </g>
-              <!-- Nervous smirk -->
-              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#1E1D1A" stroke-width="2.4" stroke-linecap="round" />
-              <!-- Left & Right ink hands gripping top of letters -->
-              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
-              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
+              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" />
+              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
+              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
             </svg>
           </div>
           <h1 class="title-logo">KALESH</h1>
@@ -490,23 +468,41 @@
         </div>
 
         <div class="menu-primary-actions">
-          <button id="btn-start-game" class="ink-btn ink-btn--amber title-cta" type="button">
+          <button id="btn-start-game" class="ink-btn ink-btn--vermilion title-cta" type="button">
             ▶ PLAY
           </button>
           <div class="menu-secondary-row">
             <button id="btn-menu-levels" class="ink-btn ink-btn--white menu-sec-btn" type="button">
               🗺 LEVELS
             </button>
-            <button id="btn-menu-share" class="ink-btn ink-btn--vermilion menu-sec-btn" type="button">
-              📲 SEND TO A FRIEND
-            </button>
-            <button id="btn-menu-intro" class="ink-btn ink-btn--white menu-sec-btn menu-intro-btn" type="button" title="Watch Guddu's Origin Story">
+            <button id="btn-menu-intro" class="ink-btn ink-btn--white menu-sec-btn menu-intro-btn" type="button" title="Watch Origin Story">
               🎬 STORY
+            </button>
+            <button
+              id="btn-lang-toggle"
+              class="ink-btn ink-btn--white menu-lang-btn"
+              type="button"
+              title="Switch Language: English / Hinglish"
+              aria-label="Switch Language"
+            >
+              🌐 <span class="lang-opt is-active" data-lang="en">EN</span><span aria-hidden="true">/</span><span class="lang-opt" data-lang="hinglish">HINGLISH</span>
+            </button>
+            <button
+              id="btn-menu-mute"
+              class="ink-btn ink-btn--icon menu-mini-btn menu-sec-mute"
+              type="button"
+              title="Toggle Audio"
+              aria-label="Toggle Mute"
+            >
+              🔊
             </button>
           </div>
         </div>
 
         <div class="menu-troll-footer">
+          <button id="btn-menu-share" class="report-bug-link menu-share-chip" type="button">
+            📲 SEND TO A FRIEND
+          </button>
           <button
             id="btn-easy-mode"
             class="easy-mode-switch"
@@ -535,7 +531,11 @@
         </div>
       </div>
 
-      <p class="menu-bottom-note">Trust Nobody // Press SPACE or Tap ▶ to begin suffering</p>
+      <p class="menu-bottom-note">
+        <span>Trust Nobody</span>
+        <span class="credit-sep" data-outbound-link aria-hidden="true"> · </span>
+        <span class="menu-credit-brand" data-outbound-link>Shashank.dev</span>
+      </p>
 
       <details id="about-kalesh-faq" class="menu-faq-details">
         <summary id="faq-summary" class="menu-faq-summary">About KALESH / Controls / FAQ</summary>
@@ -628,11 +628,11 @@
 
   <noscript>
     <div class="noscript-fallback">
-      <h1>KALESH — Free Indian Rage-Bait Platformer</h1>
-      <p>JavaScript is required to run KALESH's 15 interactive Canvas chambers and Web Audio engine. Enable JavaScript and reload to play.</p>
+      <h1>KALESH — Free Paper-Ink Rage-Bait Platformer</h1>
+      <p>JavaScript is required to run KALESH's 26 interactive Canvas chambers and Web Audio engine. Enable JavaScript and reload to play.</p>
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js?v=6"></script>
+  <script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>

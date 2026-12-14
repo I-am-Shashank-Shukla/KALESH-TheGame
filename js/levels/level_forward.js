@@ -251,7 +251,7 @@ function drawSubtleForwardBg(g) {
   g.fillStyle = 'rgba(226, 219, 203, 0.45)';
   g.lineWidth = 1.5;
 
-  // Faint comic WhatsApp wallpaper motifs (cups, suns, chat bubbles) on drafting paper
+  // Faint comic PingChat wallpaper motifs (cups, suns, chat bubbles) on drafting paper
   const badges = [
     { x: tx(2.5), y: tyFromFloor(9.5), label: 'GM!' },
     { x: tx(7.2), y: tyFromFloor(12.2), label: '☀' },
@@ -527,7 +527,7 @@ function drawLandedPosters(g, elapsed) {
     g.lineWidth = 3;
     g.strokeRect(r.x, drawY, r.w, drawH);
 
-    // Bottom-right WhatsApp double ticks (Grey while unread, popping Blue when read)
+    // Bottom-right PingChat double ticks (Grey while unread, popping Blue when read)
     const popScale = slot.bluePopProgress > 0 ? 1 + Math.sin(slot.bluePopProgress * Math.PI) * 0.4 : 1;
     drawDoubleTicks(g, r.x + r.w - 13, drawY + drawH - 11, slot.isRead, popScale);
 

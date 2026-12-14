@@ -287,7 +287,7 @@ function drawCorporateTurnstile(g) {
     g.setLineDash([]);
   }
 
-  // Turnstile Chrome/Paper-Ink Pedestal Housing
+  // Turnstile Metallic/Paper-Ink Pedestal Housing
   g.fillStyle = COLORS.INK;
   g.fillRect(gx - 2 + 4, bodyTop + 4, gw + 4, bodyH);
   g.fillStyle = '#D4CFC3';
@@ -320,7 +320,7 @@ function drawCorporateTurnstile(g) {
   g.fillText('IN 0.75s ONLY', 0, 5);
   g.restore();
 
-  // Chrome Tripod Barrier Arms (folded neatly up when OPEN, blocking across path when CLOSED)
+  // Metallic Tripod Barrier Arms (folded neatly up when OPEN, blocking across path when CLOSED)
   const hubX = cx;
   const hubY = FLOOR_Y - 48;
   const armLen = 36;

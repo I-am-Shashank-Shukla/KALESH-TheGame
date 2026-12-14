@@ -146,7 +146,7 @@ function createInitialState() {
 
     // Beat 3: CRT Channel State
     landedFloorTv: false,
-    channel: 1, // 1 = KANCHANA HORROR, 2 = DOORDARSHAN EXIT
+    channel: 1, // 1 = HORROR CHANNEL, 2 = RETROTV EXIT
     ghostScareActive: false,
 
     // Platforms

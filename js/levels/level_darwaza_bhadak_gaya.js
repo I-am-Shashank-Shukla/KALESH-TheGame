@@ -289,7 +289,7 @@ function drawMsPaintToolbar(g) {
     g.fillStyle = active ? PAINT_WHITE : PAINT_GREY;
     g.fillRect(bx, by, bw, bh);
 
-    // Classic 3D Windows button bevel
+    // Classic 3D retro button bevel
     g.strokeStyle = active ? PAINT_LAVA_RED : PAINT_BLACK;
     g.lineWidth = active ? 2 : 1.5;
     g.strokeRect(bx, by, bw, bh);

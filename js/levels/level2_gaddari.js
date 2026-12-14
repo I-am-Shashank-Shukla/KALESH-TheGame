@@ -994,7 +994,7 @@ const level2Gaddari = {
       return { roast: 'Too slow. BRO wins again.', soundKey: 'evil_laugh' };
     }
     const roasts = getRoasts();
-    return { roast: roasts[Math.floor(Math.random() * roasts.length)] };
+    return { roast: roasts[(api.deaths || 0) % roasts.length] };
   },
 
   onExit(api) {
