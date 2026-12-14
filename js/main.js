@@ -67,6 +67,8 @@ function bootstrap() {
   };
 
   const audio = new AudioManager();
+  audio.setMuted(false);
+  let userToggledMute = false;
   const input = new InputManager({ canvas, touchButtons });
   const renderer = new Renderer(canvas);
 
@@ -276,6 +278,7 @@ function bootstrap() {
     },
     onStopAiDemo: () => stopAiBotDemo(),
     onToggleMute: () => {
+      userToggledMute = true;
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
       if (!muted) audio.play('click');
@@ -310,7 +313,19 @@ function bootstrap() {
       accumulator = 0;
     },
   });
+  platformAdapter.setSettingsChangeHandler((settings) => {
+    if (platformAdapter.isAdPaused?.() || userToggledMute) return;
+    if (typeof settings?.muteAudio === 'boolean') {
+      audio.setMuted(settings.muteAudio);
+      ui?.setMutedState(settings.muteAudio);
+    }
+  });
   void platformAdapter.init().then(() => {
+    if (!userToggledMute && !platformAdapter.isAdPaused?.()) {
+      const sdkMute = platformAdapter.shouldMuteAudio();
+      audio.setMuted(Boolean(sdkMute));
+      ui?.setMutedState(Boolean(sdkMute));
+    }
     ui?.syncPortalCompliance?.();
   });
 
@@ -407,6 +422,7 @@ function bootstrap() {
       }
     }
     if (input.muteJustPressed) {
+      userToggledMute = true;
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
     }

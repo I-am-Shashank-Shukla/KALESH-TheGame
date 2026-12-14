@@ -23,6 +23,7 @@ export class PlatformAdapter {
     this.rewardedAttempts = 0;
     this._lastInterstitialAt = -Infinity;
     this._adHandlers = { onAdStarted: null, onAdFinished: null };
+    this._settingsChangeHandler = null;
     this._wasPlayingBeforeAd = false;
     this._nowFn = () =>
       typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -35,6 +36,25 @@ export class PlatformAdapter {
       onAdStarted: typeof onAdStarted === 'function' ? onAdStarted : null,
       onAdFinished: typeof onAdFinished === 'function' ? onAdFinished : null,
     };
+  }
+
+  setSettingsChangeHandler(fn) {
+    this._settingsChangeHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  shouldMuteAudio(win = typeof window !== 'undefined' ? window : null) {
+    if (this.platform !== PLATFORMS.CRAZYGAMES) {
+      return false;
+    }
+    try {
+      const sdkGame = win?.CrazyGames?.SDK?.game;
+      const settings =
+        sdkGame?.settings ||
+        (typeof sdkGame?.getSettings === 'function' ? sdkGame.getSettings() : null);
+      return settings?.muteAudio === true;
+    } catch {
+      return false;
+    }
   }
 
   isPortalRestricted() {
@@ -123,6 +143,13 @@ export class PlatformAdapter {
         typeof win?.CrazyGames?.SDK?.init === 'function'
       ) {
         await win.CrazyGames.SDK.init();
+        if (typeof win?.CrazyGames?.SDK?.game?.addSettingsChangeListener === 'function') {
+          win.CrazyGames.SDK.game.addSettingsChangeListener((newSettings) => {
+            try {
+              this._settingsChangeHandler?.(newSettings);
+            } catch {}
+          });
+        }
       }
     } catch {
       // Never block boot if offline or an ad-blocker disables external portal SDKs

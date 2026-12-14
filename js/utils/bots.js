@@ -1,5 +1,10 @@
 import { FIXED_DT, GAME_STATE, SOUND_KEYS } from '../config.js';
-import { PACK3_SOUND_PATHS } from '../audio.js';
+import { BUILD_MODE, PORTAL_SOUND_MANIFEST } from '../config/buildMode.js';
+import {
+  MEME_SOUND_PATHS,
+  PACK3_SOUND_PATHS,
+  getResolvedSoundPaths,
+} from '../audio.js';
 import * as storageApi from '../storage.js';
 import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
 import { PlaystyleProfiler, PLAYSTYLE_ARCHETYPES } from '../systems/playstyleProfiler.js';
@@ -2708,9 +2713,9 @@ export function registerDefaultBots(harness) {
     const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
     assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
 
-    // 8. Verify all 9 copyright-safe Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
+    // 8. Verify all 10 copyright-safe Pack 3 shared MP3 files return HTTP 200 and register cleanly
     const pack3Entries = Object.entries(PACK3_SOUND_PATHS);
-    assert(pack3Entries.length === 9, `Expected 9 Pack 3 MP3 entries, got ${pack3Entries.length}`);
+    assert(pack3Entries.length === 10, `Expected 10 Pack 3 shared MP3 entries, got ${pack3Entries.length}`);
     for (const [key, url] of pack3Entries) {
       assert(!url.startsWith('/'), `Asset path must be relative: ${url}`);
       assert(realAudio.resolveSoundKey(key) === key, `Real Pack 3 sound "${key}" shadowed by alias: ${realAudio.resolveSoundKey(key)}`);
@@ -3277,13 +3282,26 @@ export function registerDefaultBots(harness) {
     const realAudio = harness.levelManager.audio;
     assert(realAudio, 'Expected live AudioManager instance');
 
-    // 1. Copyrighted MP3s scrubbed + all SOUND_KEYS resolve without 404s
-    const forbidden = ['kanchana_jumpscare', 'meri_jung_sad', 'dramatic_serial_sting', 'title_slam_hit'];
-    for (const k of forbidden) {
-      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Forbidden MP3 "${k}" still in PACK3_SOUND_PATHS`);
+    // 1. Dual-Audio Compliance: Pack 3 shared SFX stay royalty-free; Portal mode never requests assets/sounds/meme/*
+    const memeOnlyStings = ['kanchana_jumpscare', 'meri_jung_sad', 'dramatic_serial_sting'];
+    for (const k of memeOnlyStings) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Meme MP3 "${k}" must live in MEME_SOUND_PATHS, not PACK3_SOUND_PATHS`);
     }
     const pack3Urls = Object.values(PACK3_SOUND_PATHS);
-    assert(pack3Urls.length === 9, `Expected 9 copyright-safe Pack 3 MP3s, got ${pack3Urls.length}`);
+    assert(pack3Urls.length === 10, `Expected 10 copyright-safe Pack 3 shared MP3s, got ${pack3Urls.length}`);
+
+    const directPaths = getResolvedSoundPaths('direct', PORTAL_SOUND_MANIFEST);
+    const portalPaths = getResolvedSoundPaths('portal', PORTAL_SOUND_MANIFEST);
+    assert(Object.keys(MEME_SOUND_PATHS).length === 45, `Expected 45 meme SFX entries, got ${Object.keys(MEME_SOUND_PATHS).length}`);
+    for (const k of Object.keys(MEME_SOUND_PATHS)) {
+      assert(directPaths[k] === `assets/sounds/meme/${k}.mp3`, `Direct mode must map "${k}" -> assets/sounds/meme/${k}.mp3`);
+      assert(!String(portalPaths[k] || '').startsWith('assets/sounds/meme/'), `Portal mode must never route "${k}" to assets/sounds/meme/`);
+    }
+    if (BUILD_MODE === 'portal') {
+      const activePortalUrls = Object.values(getResolvedSoundPaths(BUILD_MODE, PORTAL_SOUND_MANIFEST));
+      assert(!activePortalUrls.some((u) => u.includes('assets/sounds/meme/')), 'Portal build must not expose meme URLs');
+    }
+
     for (const key of SOUND_KEYS) {
       assert(realAudio.hasSound(key), `Missing sound registration for "${key}"`);
       const resKey = realAudio.resolveSoundKey(key);
@@ -3334,7 +3352,11 @@ export function registerDefaultBots(harness) {
         PLATFORMS.CRAZYGAMES,
       'Expected window.CrazyGames.SDK detection'
     );
+    cgAdapter.platform = PLATFORMS.STANDALONE;
+    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: true } } } } }) === false, 'Standalone mode must never auto-mute from SDK settings');
     cgAdapter.platform = PLATFORMS.CRAZYGAMES;
+    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: false } } } } }) === false, 'Expected unmuted when CrazyGames muteAudio is false');
+    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: true } } } } }) === true, 'Expected muted when CrazyGames muteAudio is true');
     assert(cgAdapter.isPortalRestricted() === true, 'Expected CRAZYGAMES to restrict outbound URLs');
 
     let pausedByAd = false;

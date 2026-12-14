@@ -1,4 +1,5 @@
 import { AUDIO_DURATION_ESTIMATES, SOUND_KEYS } from './config.js';
+import { BUILD_MODE, PORTAL_SOUND_MANIFEST } from './config/buildMode.js';
 
 export const AUDIO_CHANNELS = Object.freeze({
   SFX: 'sfx',
@@ -6,8 +7,10 @@ export const AUDIO_CHANNELS = Object.freeze({
   THEME: 'theme',
 });
 
+// Shared copyright-safe royalty-free SFX kept in assets/sounds/ for BOTH direct & portal builds.
 export const PACK3_SOUND_PATHS = Object.freeze({
   aadhaar_scan_beep: 'assets/sounds/aadhaar_scan_beep.mp3',
+  title_slam_hit: 'assets/sounds/title_slam_hit.mp3',
   glitch_error_pop: 'assets/sounds/glitch_error_pop.mp3',
   vault_unlock_clank: 'assets/sounds/vault_unlock_clank.mp3',
   goofy_clown_horn: 'assets/sounds/goofy_clown_horn.mp3',
@@ -18,25 +21,85 @@ export const PACK3_SOUND_PATHS = Object.freeze({
   cartoon_tiptoe: 'assets/sounds/cartoon_tiptoe.mp3',
 });
 
+export const MEME_SOUND_KEYS = Object.freeze([
+  ...SOUND_KEYS.filter((k) => k !== 'bonk' && k !== 'click'),
+  'dramatic_serial_sting',
+  'kanchana_jumpscare',
+  'meri_jung_sad',
+]);
+
+export const MEME_SOUND_PATHS = Object.freeze(
+  Object.fromEntries(MEME_SOUND_KEYS.map((k) => [k, `assets/sounds/meme/${k}.mp3`]))
+);
+
+export const PORTAL_SOUND_PATHS = Object.freeze(
+  Object.fromEntries(
+    (Array.isArray(PORTAL_SOUND_MANIFEST) ? PORTAL_SOUND_MANIFEST : []).map((k) => [
+      k,
+      `assets/sounds/portal/${k}.mp3`,
+    ])
+  )
+);
+
+/**
+ * Resolve sound key -> relative audio URL for a given build mode.
+ * Direct mode serves all restored meme MP3s from `assets/sounds/meme/`.
+ * Portal mode never requests `assets/sounds/meme/*`, routing only to shared SFX + portal overrides.
+ */
+export function getResolvedSoundPaths(
+  mode = BUILD_MODE,
+  portalManifest = PORTAL_SOUND_MANIFEST
+) {
+  const paths = {
+    bonk: 'assets/sounds/bonk.mp3',
+    click: 'assets/sounds/click.mp3',
+    ...PACK3_SOUND_PATHS,
+  };
+
+  if (mode === 'direct') {
+    for (const [k, url] of Object.entries(MEME_SOUND_PATHS)) {
+      paths[k] = url;
+    }
+    return paths;
+  }
+
+  const portalSet = new Set(Array.isArray(portalManifest) ? portalManifest : []);
+  for (const k of MEME_SOUND_KEYS) {
+    if (portalSet.has(k)) {
+      paths[k] = `assets/sounds/portal/${k}.mp3`;
+    }
+  }
+  return paths;
+}
+
+const ACTIVE_SOUND_PATHS = Object.freeze(
+  getResolvedSoundPaths(BUILD_MODE, PORTAL_SOUND_MANIFEST)
+);
+
 export const PACK3_DURATION_ESTIMATES = Object.freeze({
   aadhaar_scan_beep: 0.83,
-  title_slam_hit: 0.48,
+  title_slam_hit: 2.02,
   glitch_error_pop: 1.32,
   vault_unlock_clank: 1.89,
   goofy_clown_horn: 2.62,
   challan_whistle: 0.80,
-  dramatic_serial_sting: 0.72,
-  kanchana_jumpscare: 0.65,
-  meri_jung_sad: 0.90,
+  dramatic_serial_sting: ACTIVE_SOUND_PATHS.dramatic_serial_sting ? 2.42 : 0.72,
+  kanchana_jumpscare: ACTIVE_SOUND_PATHS.kanchana_jumpscare ? 2.22 : 0.65,
+  meri_jung_sad: ACTIVE_SOUND_PATHS.meri_jung_sad ? 2.62 : 0.90,
   sarcastic_claps: 2.22,
   kyc_rejected_buzzer: 2.57,
   paint_bucket_splash: 2.42,
   cartoon_tiptoe: 2.42,
 });
 
-const LONG_MEME_STING_KEYS = new Set(['sarcastic_claps']);
+const LONG_MEME_STING_KEYS = new Set([
+  'dramatic_serial_sting',
+  'kanchana_jumpscare',
+  'meri_jung_sad',
+  'sarcastic_claps',
+]);
 
-// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s / procedural stings (zero 404s)
+// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / meme MP3s / portal stings (zero 404s)
 export const CH2_SOUND_ALIASES = Object.freeze({
   emi_bounce_siren: 'kyc_rejected_buzzer',
   matka_crack_drop: 'bonk',
@@ -59,7 +122,7 @@ export const CH2_SOUND_ALIASES = Object.freeze({
   tv_static_snap: 'record_scratch',
 });
 
-// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / procedural stings (zero 404s)
+// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / meme MP3s / portal stings (zero 404s)
 export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   mouse_click_bait: 'click',
   vortex_suck_in: 'saw_gasp',
@@ -71,21 +134,21 @@ export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   fake_ping_bait: 'whatsapp_ping',
 });
 
-// Copyright-safe procedural Web Audio synth cues (never trigger HTTP fetch / 404s)
-// Only verified CC0/royalty-free SFX remain on disk (bonk, click, and the 9 Pack 3 MP3s).
+// Pure procedural Web Audio keys:
+// - Direct mode: only engine synth effects without MP3 files (fake_win, footstep) — zero synth overrides on memes.
+// - Portal mode: meme keys not overridden in assets/sounds/portal/ fall back cleanly to procedural Web Audio stings.
 const SYNTH_ONLY_KEYS = new Set([
   'fake_win',
   'footstep',
-  'title_slam_hit',
-  'dramatic_serial_sting',
-  'kanchana_jumpscare',
-  'meri_jung_sad',
-  ...SOUND_KEYS.filter((k) => k !== 'bonk' && k !== 'click'),
+  ...(BUILD_MODE === 'direct'
+    ? []
+    : MEME_SOUND_KEYS.filter((k) => !Object.hasOwn(PORTAL_SOUND_PATHS, k))),
 ]);
 
 const REGISTERED_KEY_SET = new Set([
   ...SOUND_KEYS,
   ...Object.keys(PACK3_SOUND_PATHS),
+  ...MEME_SOUND_KEYS,
   ...SYNTH_ONLY_KEYS,
 ]);
 
@@ -157,11 +220,11 @@ const SOUND_CHANNEL_MAP = new Map([
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
-  sheru_money: { loop: true, volume: 0.55 },
-  wedding_band: { loop: true, volume: 0.72 },
-  curb_credits: { loop: false, volume: 0.78 },
-  win_gta: { loop: false, volume: 0.85 },
-  alag_level: { loop: false, volume: 0.90 },
+  sheru_money: { loop: true, volume: 0.85 },
+  wedding_band: { loop: true, volume: 0.85 },
+  curb_credits: { loop: false, volume: 0.90 },
+  win_gta: { loop: false, volume: 0.95 },
+  alag_level: { loop: false, volume: 0.95 },
 });
 
 export class AudioManager {
@@ -215,6 +278,7 @@ export class AudioManager {
     this._playbackRecords = new Map();
     this._nextPlaybackId = 1;
     this._pendingChannelPlay = new Map();
+    this._pendingSfxPlays = [];
     this._warnedWishlist = new Set();
     this._silentPrimed = false;
     this._bindGlobalUnlockListeners();
@@ -262,7 +326,7 @@ export class AudioManager {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.85;
+      this.masterGain.gain.value = this.muted ? 0 : 0.95;
       this.masterGain.connect(this.ctx.destination);
 
       for (const ch of Object.values(AUDIO_CHANNELS)) {
@@ -292,13 +356,8 @@ export class AudioManager {
 
   preloadAll() {
     if (!this.ctx) return;
-    for (const key of SOUND_KEYS) {
+    for (const key of Object.keys(ACTIVE_SOUND_PATHS)) {
       if (SYNTH_ONLY_KEYS.has(key)) continue;
-      if (!this.cache.has(key)) {
-        this._probeAndDecode(key);
-      }
-    }
-    for (const key of Object.keys(PACK3_SOUND_PATHS)) {
       if (!this.cache.has(key)) {
         this._probeAndDecode(key);
       }
@@ -313,11 +372,12 @@ export class AudioManager {
       if (this.muted) {
         this.masterGain.gain.setValueAtTime(0, t);
       } else {
-        this.masterGain.gain.setTargetAtTime(0.85, t, 0.015);
+        this.masterGain.gain.setTargetAtTime(0.95, t, 0.015);
       }
     }
     if (this.muted) {
       this._pendingChannelPlay.clear();
+      this._pendingSfxPlays.length = 0;
     }
   }
 
@@ -485,11 +545,17 @@ export class AudioManager {
       if (pending && pending.key === resolvedOnly) {
         this._pendingChannelPlay.delete(channel);
       }
+      if (channel === AUDIO_CHANNELS.SFX && this._pendingSfxPlays.length > 0) {
+        this._pendingSfxPlays = this._pendingSfxPlays.filter((p) => p.key !== resolvedOnly);
+      }
       return;
     }
 
     this._channelTokens[channel] = (this._channelTokens[channel] || 0) + 1;
     this._pendingChannelPlay.delete(channel);
+    if (channel === AUDIO_CHANNELS.SFX) {
+      this._pendingSfxPlays.length = 0;
+    }
 
     const meta = this.activeMeta[channel];
     if (meta) {
@@ -760,10 +826,24 @@ export class AudioManager {
     }
 
     // Key still downloading/decoding:
-    // - SFX plays synth immediately for zero-latency press feedback (without invoking callbacks late)
-    // - MEME/THEME queues briefly so real uncut MP3 starts once decoded (~10-30ms)
+    // - Direct-mode meme SFX queue briefly so real MP3 plays with zero synth override (~10-30ms)
+    // - Shared/Portal SFX play synth immediately for zero-latency press feedback
+    // - MEME/THEME queue briefly so real uncut MP3 starts once decoded
     if (channel === AUDIO_CHANNELS.SFX) {
-      this._playSynth(key, channel, volume, playbackId, callbacks);
+      if (BUILD_MODE === 'direct' && Object.hasOwn(MEME_SOUND_PATHS, key)) {
+        this._pendingSfxPlays.push({
+          key,
+          channel,
+          loop,
+          volume,
+          token,
+          playbackId,
+          callbacks,
+          queuedAt: performance.now(),
+        });
+      } else {
+        this._playSynth(key, channel, volume, playbackId, callbacks);
+      }
     } else {
       this._pendingChannelPlay.set(channel, {
         key,
@@ -979,9 +1059,12 @@ export class AudioManager {
   }
 
   _probeAndDecode(key) {
-    if (!REGISTERED_KEY_SET.has(key) || SYNTH_ONLY_KEYS.has(key) || !this.ctx) return;
+    const url = ACTIVE_SOUND_PATHS[key];
+    if (!url || !REGISTERED_KEY_SET.has(key) || SYNTH_ONLY_KEYS.has(key) || !this.ctx) {
+      if (SYNTH_ONLY_KEYS.has(key)) this._fallbackPendingKey(key);
+      return;
+    }
     this.cache.set(key, 'probing');
-    const url = PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {
@@ -1027,6 +1110,26 @@ export class AudioManager {
         });
       }
     }
+
+    if (this._pendingSfxPlays.length > 0) {
+      const remaining = [];
+      const now = performance.now();
+      for (const pending of this._pendingSfxPlays) {
+        if (pending.key !== key) {
+          remaining.push(pending);
+          continue;
+        }
+        if (!this.muted && now - pending.queuedAt <= 1200) {
+          this._playBuffer(buffer, key, pending.channel, {
+            loop: pending.loop,
+            volume: pending.volume,
+            playbackId: pending.playbackId,
+            callbacks: pending.callbacks,
+          });
+        }
+      }
+      this._pendingSfxPlays = remaining;
+    }
   }
 
   _fallbackPendingKey(key) {
@@ -1042,6 +1145,26 @@ export class AudioManager {
           pending.callbacks
         );
       }
+    }
+
+    if (this._pendingSfxPlays.length > 0) {
+      const remaining = [];
+      for (const pending of this._pendingSfxPlays) {
+        if (pending.key !== key) {
+          remaining.push(pending);
+          continue;
+        }
+        if (!this.muted) {
+          this._playSynth(
+            key,
+            pending.channel,
+            pending.volume,
+            pending.playbackId,
+            pending.callbacks
+          );
+        }
+      }
+      this._pendingSfxPlays = remaining;
     }
   }
 
