@@ -344,7 +344,7 @@ function drawRecaptchaHeader(g, elapsed) {
   g.fillStyle = COLORS.INK;
   g.font = '700 8px "JetBrains Mono", monospace';
   g.textAlign = 'center';
-  g.fillText('reCAPTCHA', badgeX + 25, badgeY + 42);
+  g.fillText('BOT-CHECK', badgeX + 25, badgeY + 42);
 
   // Deterministic refresh progress bar along header bottom edge
   if (state.refreshActive) {
@@ -1098,7 +1098,7 @@ const levelRobot = {
   id: 4,
   code: 'LVL 04',
   name: 'Main Robot Nahi Hoon',
-  narratorIntro: 'reCAPTCHA: Select all squares with COWS.',
+  narratorIntro: 'BOT-CHECK: Select all squares with COWS.',
   narratorShame: 'Behold your captcha fails. Even a toaster passed.',
   narratorZeroDeath: 'Human verified! AI could never spot that tail.',
   clearTitle: 'HUMAN VERIFIED! 🤖❌',
@@ -1125,13 +1125,13 @@ const levelRobot = {
   init(ctx) {
     state = makeState();
     setExitLocked(ctx, true);
-    ctx.narrator.say('reCAPTCHA: Select all squares with COWS.');
+    ctx.narrator.say('BOT-CHECK: Select all squares with COWS.');
   },
 
   onRespawn(ctx) {
     state = makeState();
     setExitLocked(ctx, true);
-    ctx.narrator.say('reCAPTCHA: Select all squares with COWS.');
+    ctx.narrator.say('BOT-CHECK: Select all squares with COWS.');
   },
 
   update(ctx, dt) {

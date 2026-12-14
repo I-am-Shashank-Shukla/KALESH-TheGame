@@ -10,6 +10,7 @@
 # Dependencies, build outputs, raw archives & OS/Python cache
 node_modules/
 dist/
+exports/
 release/*.zip
 troll_sound*.zip
 __pycache__/

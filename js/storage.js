@@ -1,5 +1,19 @@
+import { i18n } from './systems/i18n.js';
+import { platformAdapter } from './systems/platformAdapter.js';
+import {
+  createDefaultPlaystyleData,
+  sanitizePlaystyleData,
+} from './systems/playstyleProfiler.js';
+
 const STORAGE_KEY = 'kalesh_save_v1';
 const SETTINGS_KEY = 'kalesh_settings_v1';
+const saveResetListeners = new Set();
+
+export function onSaveReset(listener) {
+  if (typeof listener !== 'function') return () => {};
+  saveResetListeners.add(listener);
+  return () => saveResetListeners.delete(listener);
+}
 
 export const DEFAULT_SETTINGS = Object.freeze({
   controlMode: 'auto', // 'auto' | 'outside' | 'overlay'
@@ -57,9 +71,11 @@ function createDefaultSave() {
     unlockedIndex: 0,
     lastPlayedIndex: 0,
     cluesUsed: 0,
+    introSeen_v1: false,
     cleared: {},
     deathsBySlug: {},
     cluesBySlug: {},
+    playstyle_v1: createDefaultPlaystyleData(),
   };
 }
 
@@ -67,12 +83,13 @@ let memoryFallback = createDefaultSave();
 
 export function getRoastRankTitle(careerDeaths = 0) {
   const n = Math.max(0, Math.floor(Number(careerDeaths) || 0));
-  for (const tier of ROAST_RANKS) {
+  for (let i = 0; i < ROAST_RANKS.length; i++) {
+    const tier = ROAST_RANKS[i];
     if (n >= tier.min && n <= tier.max) {
-      return tier.title;
+      return i18n.getRankTitle(i);
     }
   }
-  return ROAST_RANKS[ROAST_RANKS.length - 1].title;
+  return i18n.getRankTitle(ROAST_RANKS.length - 1);
 }
 
 export function loadSaveData() {
@@ -97,11 +114,13 @@ export function loadSaveData() {
     merged.unlockedIndex = Math.max(0, Math.floor(Number(merged.unlockedIndex) || 0));
     merged.lastPlayedIndex = Math.max(0, Math.floor(Number(merged.lastPlayedIndex) || 0));
     merged.cluesUsed = Math.max(0, Math.floor(Number(merged.cluesUsed) || 0));
+    merged.introSeen_v1 = Boolean(merged.introSeen_v1);
     merged.cleared = merged.cleared && typeof merged.cleared === 'object' ? merged.cleared : {};
     merged.deathsBySlug =
       merged.deathsBySlug && typeof merged.deathsBySlug === 'object' ? merged.deathsBySlug : {};
     merged.cluesBySlug =
       merged.cluesBySlug && typeof merged.cluesBySlug === 'object' ? merged.cluesBySlug : {};
+    merged.playstyle_v1 = sanitizePlaystyleData(merged.playstyle_v1);
     memoryFallback = merged;
     return merged;
   } catch {
@@ -111,6 +130,7 @@ export function loadSaveData() {
       cleared: { ...memoryFallback.cleared },
       deathsBySlug: { ...memoryFallback.deathsBySlug },
       cluesBySlug: { ...memoryFallback.cluesBySlug },
+      playstyle_v1: sanitizePlaystyleData(memoryFallback.playstyle_v1),
     };
   }
 }
@@ -119,9 +139,11 @@ export function persistSaveData(nextSave) {
   const sanitized = {
     ...createDefaultSave(),
     ...nextSave,
+    introSeen_v1: Boolean(nextSave?.introSeen_v1),
     cleared: { ...(nextSave?.cleared || {}) },
     deathsBySlug: { ...(nextSave?.deathsBySlug || {}) },
     cluesBySlug: { ...(nextSave?.cluesBySlug || {}) },
+    playstyle_v1: sanitizePlaystyleData(nextSave?.playstyle_v1 ?? memoryFallback.playstyle_v1),
   };
   delete sanitized.unlockAll;
   memoryFallback = sanitized;
@@ -141,7 +163,26 @@ export function resetSaveData() {
   } catch {
     // Ignore storage denial
   }
-  return loadSaveData();
+  const loaded = loadSaveData();
+  for (const listener of saveResetListeners) {
+    try {
+      listener(loaded);
+    } catch {
+      // Ignore observer error
+    }
+  }
+  return loaded;
+}
+
+export function isIntroSeen() {
+  return Boolean(loadSaveData().introSeen_v1);
+}
+
+export function markIntroSeen() {
+  const save = loadSaveData();
+  if (save.introSeen_v1) return save;
+  save.introSeen_v1 = true;
+  return persistSaveData(save);
 }
 
 export function recordCareerDeath(slug) {
@@ -212,6 +253,12 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     }
   }
 
+  const season1Levels = levels.slice(0, 15);
+  const s1TotalPlayable = season1Levels.length;
+  const s1ClearedCount = season1Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
+  const ch2Levels = levels.slice(15);
+  const s2ClearedCount = ch2Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
+
   const hardestLvl = levels.find((l) => l.slug === hardestSlug) || levels[activeIndex] || levels[1] || levels[0];
   const currentLvl = levels[activeIndex] || levels[0];
   const continueIndex = Math.min(maxIdx, Math.max(0, save.lastPlayedIndex || unlockedIndex));
@@ -226,7 +273,10 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     save,
     totalPlayable,
     clearedCount,
-    season1Cleared: totalPlayable > 0 && clearedCount >= totalPlayable,
+    s1TotalPlayable,
+    s1ClearedCount,
+    s2ClearedCount,
+    season1Cleared: s1TotalPlayable > 0 && s1ClearedCount >= s1TotalPlayable,
     careerDeaths: save.careerDeaths,
     cluesUsed: save.cluesUsed || 0,
     rankTitle: getRoastRankTitle(save.careerDeaths),
@@ -234,15 +284,23 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     hasProgress,
     continueIndex,
     continueLevel,
-    hardestLevelName: hardestLvl?.name || 'Bharosa Mat Kar',
-    currentLevelName: currentLvl?.name || 'KALESH',
+    hardestLevelName: i18n.getLevelField(hardestLvl?.slug, 'name', hardestLvl?.name || 'TRUST NOBODY'),
+    currentLevelName: i18n.getLevelField(currentLvl?.slug, 'name', currentLvl?.name || 'KALESH'),
   };
 }
 
 export function buildRoastShareText({ levels = [], activeIndex = 0, url = window.location.href } = {}) {
   const summary = summarizeProgress(levels, activeIndex);
+  const hideUrl = Boolean(platformAdapter.isPortalRestricted?.());
+  const tail = hideUrl ? '' : ` 👉 ${url}`;
   if (summary.season1Cleared) {
-    return `Maine KALESH ke saare ${summary.totalPlayable} levels ${summary.careerDeaths} deaths mein paar kiye 💀 '${summary.hardestLevelName}' ne dimaag kharab kar diya! Agar dum hai toh mujhse kam deaths mein jeet ke dikha 👉 ${url}`;
+    return i18n.pick(
+      `I cleared all ${summary.totalPlayable} KALESH stages in ${summary.careerDeaths} deaths 💀 '${summary.hardestLevelName}' broke my sanity! Beat my death count if you dare.${tail}`,
+      `Maine KALESH ke saare ${summary.totalPlayable} levels ${summary.careerDeaths} deaths mein paar kiye 💀 '${summary.hardestLevelName}' ne dimaag kharab kar diya! Agar dum hai toh mujhse kam deaths mein jeet ke dikha${tail}`
+    );
   }
-  return `Bhai ye KALESH game mujhe ${summary.careerDeaths} baar maar chuka hai 😭 '${summary.currentLevelName}' bina rage-quit kiye paar karke dikha 👉 ${url}`;
+  return i18n.pick(
+    `KALESH has killed me ${summary.careerDeaths} times already 😭 Bet you can't beat '${summary.currentLevelName}' without rage-quitting!${tail}`,
+    `Bhai ye KALESH game mujhe ${summary.careerDeaths} baar maar chuka hai 😭 '${summary.currentLevelName}' bina rage-quit kiye paar karke dikha${tail}`
+  );
 }

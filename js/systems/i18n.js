@@ -1,0 +1,468 @@
+/**
+ * Bilingual i18n Manager (`'en'` default for CrazyGames / Poki portals, `'hinglish'` optional).
+ * Persists user preference in localStorage under `kalesh_lang_v1`.
+ * Zero Math.random(), zero ctx.filter.
+ */
+
+export const LANGS = Object.freeze({
+  EN: 'en',
+  HINGLISH: 'hinglish',
+});
+
+export const LANG_STORAGE_KEY = 'kalesh_lang_v1';
+
+const RANK_TITLES = Object.freeze({
+  en: Object.freeze([
+    'FRESH TARGET',
+    'BARELY LEARNING',
+    'TRUST ISSUES PRO',
+    'TRAP MAGNET',
+    'CERTIFIED CLOWN 🤡',
+    'UNINSTALL RECOMMENDED',
+  ]),
+  hinglish: Object.freeze([
+    'FRESH BAKRA',
+    'THODA DIMAAG HAI',
+    'TRUST ISSUES PRO',
+    'CHAPPAL MAGNET',
+    'CERTIFIED CLOWN 🤡',
+    'UNINSTALL KAR DE BHAI',
+  ]),
+});
+
+const UI_STRINGS = Object.freeze({
+  menu_send_victim: { en: '📲 SEND TO A FRIEND', hinglish: '📲 SEND TO A VICTIM' },
+  menu_intro_btn: { en: '🎬 STORY', hinglish: '🎬 STORY' },
+  menu_ai_qa: { en: '🤖 AI QA', hinglish: '🤖 AI QA' },
+  menu_report_bug: { en: 'REPORT BUG', hinglish: 'REPORT BUG' },
+  menu_bottom_note: {
+    en: 'Trust Nobody // Press SPACE or Tap ▶ to begin suffering',
+    hinglish: 'Trust Nobody // Press SPACE or Tap ▶ to begin suffering',
+  },
+  menu_faq_summary: {
+    en: 'About KALESH / Controls / FAQ',
+    hinglish: 'About KALESH / Controls / FAQ',
+  },
+  menu_faq_about: {
+    en: '<strong>About:</strong> KALESH is a 26-stage Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
+    hinglish:
+      '<strong>About:</strong> KALESH is a 26-stage Indian Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
+  },
+  menu_faq_controls: {
+    en: '<strong>Controls:</strong> Move with <code>A/D</code> or <code>←/→</code> (or Left/Right touch buttons), hold <code>W / ↑ / SPACE / JUMP</code> for higher arcs, <code>R</code> to restart, <code>M</code> to mute, and <code>H</code> for clues after 3 deaths.',
+    hinglish:
+      '<strong>Controls:</strong> Move with <code>A/D</code> or <code>←/→</code> (or Left/Right touch buttons), hold <code>W / ↑ / SPACE / JUMP</code> for higher arcs, <code>R</code> to restart, <code>M</code> to mute, and <code>H</code> for clues after 3 deaths.',
+  },
+  menu_faq_faq: {
+    en: '<strong>FAQ:</strong> Progress saves automatically in your browser (<code>kalesh_save_v1</code>). Switch between Auto/Outside/Overlay touch controls or Left-Handed layout anytime via <strong>⚙️ Settings</strong>.',
+    hinglish:
+      '<strong>FAQ:</strong> Progress saves automatically in your browser (<code>kalesh_save_v1</code>). Switch between Auto/Outside/Overlay touch controls or Left-Handed layout anytime via <strong>⚙️ Settings</strong>.',
+  },
+  drawer_eyebrow: { en: '3 SEASONS OF KALESH', hinglish: '3 SEASONS OF KALESH' },
+  drawer_heading: { en: 'SELECT YOUR TRAUMA', hinglish: 'SELECT YOUR TRAUMA' },
+  drawer_s1_title: { en: 'SEASON 1: TRUST NOBODY', hinglish: 'SEASON 1: BHAROSA MAT KAR' },
+  drawer_s1_sub: { en: 'Simple sequential traps. Zero mercy.', hinglish: 'Simple sequential traps. Zero mercy.' },
+  drawer_s2_title: { en: 'SEASON 2: ENGINE BETRAYAL', hinglish: 'SEASON 2: AI TERA BAAP' },
+  drawer_s2_sub: {
+    en: 'Adaptive traps that read your playstyle + chaos events every run.',
+    hinglish: 'Adaptive traps that read your playstyle + random live chaos events every attempt.',
+  },
+  drawer_s2_badge: { en: 'LVL 16–26 LIVE', hinglish: 'LVL 16–26 LIVE' },
+  drawer_s3_stamp: { en: 'COMING SOON — BRING A SPARE KEYBOARD', hinglish: 'COMING SOON — EXTRA PHONE LEKE AANA' },
+  drawer_cleared: { en: 'CLEARED', hinglish: 'CLEARED' },
+  drawer_locked: { en: 'STAGE LOCKED', hinglish: 'STAGE LOCKED' },
+  drawer_ready: { en: 'READY', hinglish: 'READY' },
+  drawer_playable_now: { en: 'PLAYABLE NOW', hinglish: 'PLAYABLE NOW' },
+  drawer_100_cleared: { en: '100% CLEARED ✓', hinglish: '100% CLEARED ✓' },
+  toast_level_locked: {
+    en: 'Clear the previous stage first, legend 🔒',
+    hinglish: 'Pehle pichhla level paar kar le, legend 🔒',
+  },
+  toast_easy_mode_troll: {
+    en: 'Nice try 🤡 Easy Mode does not exist here.',
+    hinglish: 'Nice try 🤡 Easy Mode yahaan exist nahi karta.',
+  },
+  toast_reset_confirm: {
+    en: 'Tap Reset once more to wipe all progress!',
+    hinglish: 'Progress reset karne ke liye dobara Reset dabao!',
+  },
+  toast_reset_done: {
+    en: 'Progress reset! Fresh Target once again 💀',
+    hinglish: 'Progress reset! Fresh Bakra once again 💀',
+  },
+  toast_share_ok: {
+    en: 'ROAST SHARED! SEND IT TO A FRIEND ✅',
+    hinglish: 'ROAST SHARED! PINGCHAT PE BHEJ DE ✅',
+  },
+  toast_copy_ok: {
+    en: 'ROAST COPIED! CHALLENGE A FRIEND ✅',
+    hinglish: 'ROAST COPIED! PINGCHAT PE BHEJ DE ✅',
+  },
+  toast_bp_shared: {
+    en: 'BP REPORT SHARED! 📲',
+    hinglish: 'BP REPORT SHARED! 📲',
+  },
+  toast_bp_saved: {
+    en: 'BP REPORT SAVED! SHARE YOUR DIAGNOSIS 📤',
+    hinglish: 'BP REPORT SAVED! REELS / CHAT PE DAAL DE 📤',
+  },
+  toast_bug_report: {
+    en: 'Not a bug. Certified Skill Issue.',
+    hinglish: 'Not a bug. Certified Skill Issue.',
+  },
+  toast_s2_unlocked: {
+    en: 'Chapter 2 is live now! Play LVL 16–26 🤖',
+    hinglish: 'Chapter 2 live hai! LVL 16–26 khel 🤖',
+  },
+  toast_s2_locked: {
+    en: 'Clear all 15 Season 1 levels to unlock Season 2!',
+    hinglish: 'Pehle Page 1 ke 15 levels toh paar kar le!',
+  },
+  death_share_pill: {
+    en: 'Trap a friend too 🤡 📲',
+    hinglish: 'Apne dost ko bhi fasao 🤡 📲',
+  },
+  skip_50_pill: {
+    en: 'SKIP LEVEL ($99)',
+    hinglish: 'SKIP LEVEL (₹50)',
+  },
+  banner_eyebrow_clear: { en: 'STAGE COMPLETE', hinglish: 'STAGE COMPLETE' },
+  banner_eyebrow_s1: { en: 'SEASON 1 COMPLETE 🎉', hinglish: 'SEASON 1 COMPLETE 🎉' },
+  banner_title_s1: { en: 'KALESH SEASON 1 CLEARED!', hinglish: 'KALESH SEASON 1 CLEARED!' },
+  banner_enter_ch2: { en: 'ENTER CHAPTER 2 →', hinglish: 'ENTER CHAPTER 2 →' },
+  banner_replay: { en: 'Replay Level', hinglish: 'Replay Level' },
+  banner_next: { en: 'Next Level →', hinglish: 'Next Level →' },
+  banner_replay_all: { en: 'REPLAY KALESH', hinglish: 'REPLAY KALESH' },
+  ticker_1: { en: '100% Honest Game. Promise.', hinglish: '100% Honest Game. Promise.' },
+  ticker_2: { en: 'Skill issue, but respectfully.', hinglish: 'Skill issue, but respectfully.' },
+  ticker_3: { en: 'Send it to friends, spike their blood pressure.', hinglish: 'Doston ko bhejo, unka bhi BP badhao.' },
+  ticker_4: { en: 'Not responsible for smashed screens.', hinglish: 'Phone todne ki zimmedari hamari nahi.' },
+  demo_stopped_toast: { en: 'AI DEMO STOPPED · YOUR TURN 👆', hinglish: 'AI DEMO STOPPED · YOUR TURN 👆' },
+  demo_cleared_toast: { en: '🤖 AI BOT CLEARED! YOUR TURN NOW 👆', hinglish: '🤖 AI BOT CLEARED! YOUR TURN NOW 👆' },
+});
+
+const LEVEL_LOCALE = Object.freeze({
+  sandbox: Object.freeze({
+    name: { en: 'Physics & Rage Calibration', hinglish: 'Physics & Rage Calibration Sandbox' },
+    clearTitle: { en: 'Sandbox Cleared — Ready for Real Traps', hinglish: 'Sandbox Cleared — Ready for Real Levels' },
+    narratorIntro: {
+      en: 'Calibration room. Try not to embarrass yourself on the tutorial spikes.',
+      hinglish: 'Calibration room. Try not to embarrass yourself on the tutorial spikes.',
+    },
+    clueText: {
+      en: 'Stuck? Tap AI BOT DEMO to watch the deterministic bot clear this level!',
+      hinglish: 'Atak gaya? AI BOT DEMO dabaa ke deterministic bot ka clear dekh!',
+    },
+  }),
+  free_trial: Object.freeze({
+    name: { en: 'TRUST NOBODY', hinglish: 'Bharosa Mat Kar' },
+    clearTitle: { en: 'LVL 02 CLEARED — TRUST ISSUES EARNED!', hinglish: 'LVL 02 CLEARED!' },
+    narratorIntro: {
+      en: 'Super easy jump ahead... just trust the solid ground.',
+      hinglish: 'Bilkul aasaan jump hai bhai... zameen pe bharosa rakh.',
+    },
+    narratorShame: {
+      en: 'First the floor slid away, then the door bolted. We saw all of it.',
+      hinglish: 'Pehle zameen khiski, phir darwaza bhaaga. Sab dekha humne.',
+    },
+    narratorZeroDeath: {
+      en: 'Zero deaths? You clearly studied the blueprint beforehand.',
+      hinglish: 'Zero deaths? Lagta hai tumne pehle hi sab kuch dekh rakha tha.',
+    },
+    clueText: {
+      en: 'The landing block slides right mid-jump — sprint to the very edge before leaping! Ahead, the Exit Door runs away and leaves a spike behind — hop the spike to reach the door!',
+      hinglish: 'Pehla floor jump maarte hi thoda aage khisak jaata hai — bilkul kinare se daud ke jump maar! Aage darwaza paas jaate hi bhaag jaayega aur apni jagah spike chhod dega — uss spike ke upar kood ke aage darwaze mein ghus jaa!',
+    },
+  }),
+  gaddari: Object.freeze({
+    name: { en: 'Double Agent', hinglish: 'Gaddari Korbe?' },
+    clearTitle: { en: 'BRO Outsmarted! 👊', hinglish: 'BRO Got Clapped! 👊' },
+    narratorIntro: {
+      en: "Don't worry, your buddy will ferry you safely across.",
+      hinglish: "Don't worry bhai, your BRO will carry you across.",
+    },
+    clueText: {
+      en: 'Wait on the ferry until your buddy eyes you suspiciously, then jump on his head to stun him and bounce to the exit before he locks it!',
+      hinglish: 'Ferry pe ruko jab tak BRO ghoorne na lage, phir uske sar pe kood ke usse stun kar aur darwaze mein bhaag!',
+    },
+  }),
+  sannata: Object.freeze({
+    name: { en: 'Silence Please!', hinglish: 'Itna Sannata Kyun Hai?' },
+    clearTitle: { en: 'Goldilocks Quiet Achieved! 🤫', hinglish: 'Goldilocks Level Shanti! 🤫' },
+    narratorIntro: {
+      en: 'The brass band is blaring at 100%! Lower the volume slider — gently.',
+      hinglish: 'Wedding band 100% baj raha hai! Volume slider neeche lao — pyaar se.',
+    },
+    clueText: {
+      en: 'Do not keep volume at 100% (spikes pop) and do not mute to 0% (monster wakes). Set volume between 20% and 55% and walk cleanly across!',
+      hinglish: 'Volume 100% pe spikes nikalte hain aur 0% pe mummy jaag jaati hai — 20% se 55% ke beech rakh ke nikal jaa!',
+    },
+  }),
+  robot: Object.freeze({
+    name: { en: 'I Am Not A Robot', hinglish: 'Main Robot Nahi Hoon' },
+    clearTitle: { en: 'HUMAN VERIFIED! 🤖❌', hinglish: 'HUMAN VERIFIED! 🤖❌' },
+    narratorIntro: {
+      en: 'BOT-CHECK: Select all squares with COWS.',
+      hinglish: 'BOT-CHECK: Select all squares with COWS.',
+    },
+    clueText: {
+      en: 'Read carefully before tapping squares — bots blindly click traps, humans check the safe tiles!',
+      hinglish: 'Dhyan se tiles dekh ke click kar — blind click karega toh thorns lag jaayenge!',
+    },
+  }),
+  forward: Object.freeze({
+    name: { en: 'Forward To 5 Contacts', hinglish: 'Forward Karo, Warna Bura Luck' },
+    clearTitle: { en: 'Chain Message Forwarded! ☀️', hinglish: 'Good Morning. Aap Jeet Gaye! ☀️' },
+    clueText: {
+      en: 'Hit the 5 family chat avatars before time expires — wait on contact #3 until the drop clears before forwarding!',
+      hinglish: 'Time khatam hone se pehle 5 contacts pe forward kar — #3 pe thoda sabr rakh!',
+    },
+  }),
+  rotate: Object.freeze({
+    name: { en: 'Rotation Locked', hinglish: 'Auto-Rotate Lock Hai' },
+    clearTitle: { en: 'Auto-Rotate ON. Logic OFF. 📱', hinglish: 'Auto-rotate ON. Dimaag OFF. 📱' },
+    clueText: {
+      en: 'Rotate the chamber (`R` / button) from the upper right ledge so you drop safely past the floor spikes!',
+      hinglish: 'Upar ledge pe jaake Rotate (`R`) dabaa taaki neeche wale spikes se bach sake!',
+    },
+  }),
+  pause: Object.freeze({
+    name: { en: 'Pause Allowed. Him Not.', hinglish: 'Pause Allowed. Bunty Not.' },
+    clearTitle: { en: 'Taking a Break Is a Skill Too. ⏸️', hinglish: 'Break lena bhi skill hai. ⏸️🏏' },
+    clueText: {
+      en: 'Press P to freeze badged saws, walk past before resuming, and dodge the rogue ball that ignores pause!',
+      hinglish: 'P dabaa ke saw freeze kar, par rogue ball pause nahi maanti — uske upar se kood!',
+    },
+  }),
+  fine_print: Object.freeze({
+    name: { en: 'READ THE FINE PRINT', hinglish: 'READ THE FINE PRINT' },
+    clearTitle: { en: 'Fine. You Can Read. 📜✅', hinglish: 'Fine. You can read. 📜✅' },
+    clueText: {
+      en: 'Follow the fine print platform clause carefully — only jump where the contract actually permits!',
+      hinglish: 'Contract ki fine print dhyan se padh — galat word pe paer rakha toh trap!',
+    },
+  }),
+  bass_badla: Object.freeze({
+    name: { en: 'BASS REVENGE', hinglish: 'BASS KA BADLA' },
+    clearTitle: { en: 'Not Max Bass — Right Bass. 🔊✅', hinglish: 'Full bass nahi, sahi bass. 🔊✅' },
+    clueText: {
+      en: 'Tune the Bass EQ slider high enough to lift your jump wave without shattering the room at 100%!',
+      hinglish: 'Bass EQ ko medium-high pe set kar taaki soundwave jump mile bina blast hue!',
+    },
+  }),
+  office_hours: Object.freeze({
+    name: { en: 'OFFICE HOURS', hinglish: 'OFFICE HOURS' },
+    clearTitle: { en: 'Employee of the Month. 🏢✅', hinglish: 'Punctual employee of the month. 🏢✅' },
+  }),
+  rage_quit: Object.freeze({
+    name: { en: 'RAGE QUIT?', hinglish: 'RAGE QUIT?' },
+    clearTitle: { en: 'Even Task Manager Is Scared. 🪟✅', hinglish: 'Task Manager bhi darr gaya. 🪟✅' },
+  }),
+  say_cheese: Object.freeze({
+    name: { en: 'SAY CHEESE, GENIUS', hinglish: 'SAY CHEESE, GENIUS' },
+    clearTitle: { en: 'Privacy Restored. Somehow. 📸✅', hinglish: 'Privacy restored. Somehow. 📸✅' },
+  }),
+  sharma_ji: Object.freeze({
+    name: { en: 'The Topper Kid', hinglish: 'Sharma Ji Ka Beta' },
+    clearTitle: { en: 'Family Comparison Cancelled. 🏆✅', hinglish: 'Relative meetup cancelled. 🏆✅' },
+  }),
+  bhag_darwaza: Object.freeze({
+    name: { en: 'BOSS BATTLE: DOOR OVERLORD', hinglish: 'INTERVAL BLOCK: DARWAZA MAHARAJ' },
+    clearTitle: { en: 'INTERVAL — SEASON 1 COMPLETE', hinglish: 'INTERVAL — SEASON 1 COMPLETE' },
+  }),
+  aadat_ka_aadhaar: Object.freeze({
+    name: { en: 'ID SCAN PROTOCOL', hinglish: 'AADAT KA ID SCAN' },
+    clearTitle: { en: 'LVL 16 CLEARED — ID VERIFIED! 🪪✅', hinglish: 'LVL 16 CLEARED — ID LINKED! 🪪✅' },
+    narratorShame: {
+      en: 'How many lives just to pass one ID verification?',
+      hinglish: 'ID verify karne mein itni laashein bicha di?',
+    },
+    narratorZeroDeath: {
+      en: 'Zero deaths? Straight ID-to-Exit speedrun! 🤖',
+      hinglish: 'Seedha ID-to-Exit link! Pakka robot hai kya? 🤖',
+    },
+    clueText: {
+      en: 'Read your ID Scan card to dodge Trap 1! Grab the KYC Key above, stay calm past the laser scanner, and exit!',
+      hinglish: 'Apna ID Scan Card padh ke pehle trap se bach! Upar KYC Key uthaa aur laser ke neeche se nikal jaa!',
+    },
+  }),
+  jump_ka_emi: Object.freeze({
+    name: { en: 'JUMP ON INSTALLMENTS', hinglish: 'JUMP KA EMI' },
+    clearTitle: { en: 'LVL 17 CLEARED — LOAN PAID IN FULL! 🏦✅', hinglish: 'LVL 17 CLEARED — LOAN CLOSED (NOC)! 🏦✅' },
+  }),
+  budget_khatam: Object.freeze({
+    name: { en: 'BUDGET DEPLETED', hinglish: 'BUDGET KHATAM' },
+    clearTitle: { en: 'LVL 18 CLEARED — FUNDING SECURED! 💸✅', hinglish: 'LVL 18 CLEARED — FUNDING SECURED! 💸✅' },
+  }),
+  darwaza_bhadak_gaya: Object.freeze({
+    name: { en: 'THE DOOR SNAP-BACK', hinglish: 'DARWAZA BHADAK GAYA' },
+    clearTitle: { en: 'LVL 19 CLEARED — SKETCH ARTIST BEATEN! 🎨🚪', hinglish: 'LVL 19 CLEARED — ARTIST DEFEATED! 🎨🚪' },
+    narratorIntro: {
+      en: 'SketchPad is open! Run before the pink eraser scrubs your floor!',
+      hinglish: 'SketchPad khul gaya! Eraser chalne se pehle bhaag!',
+    },
+    narratorShame: {
+      en: 'The Hunter Door and Eraser both wiped you off the canvas!',
+      hinglish: 'Darwaze aur Eraser dono ne mil ke SketchPad mein dho diya!',
+    },
+    narratorZeroDeath: {
+      en: 'Erased the Hunter Door clean in zero deaths! True SketchPad Picasso!',
+      hinglish: 'Seedha Door ke pair erase kar diye! True SketchPad Picasso!',
+    },
+  }),
+  chashma_laga_le: Object.freeze({
+    name: { en: 'GET GLASSES ALREADY', hinglish: 'CHASHMA LAGA LE' },
+    clearTitle: { en: 'LVL 20 CLEARED — 100% VISION RESTORED! 👓✨', hinglish: 'LVL 20 CLEARED — 100% VISION RESTORED! 👓✨' },
+  }),
+  chhod_de_bhai: Object.freeze({
+    name: { en: 'JUST QUIT', hinglish: 'CHHOD DE BHAI' },
+    clearTitle: { en: 'JUST QUIT Preview Cleared', hinglish: 'CHHOD DE BHAI Stub Cleared' },
+    narratorIntro: {
+      en: 'LVL 21 (chhod_de_bhai) breather room loaded — walk right through!',
+      hinglish: 'LVL 21 (chhod_de_bhai) breather room loaded — seedha aage chal!',
+    },
+  }),
+  signal_gaya: Object.freeze({
+    name: { en: 'SIGNAL LOST', hinglish: 'SIGNAL GAYA' },
+    clearTitle: { en: 'LVL 22 CLEARED — RETROTV TUNED! 📺✅', hinglish: 'LVL 22 CLEARED — RETROTV TUNED! 📺✅' },
+    narratorIntro: {
+      en: 'Suspicious "100% SAFE SHORTCUT" ahead in SketchPad... definitely a trap.',
+      hinglish: 'SketchPad mein "100% SAFE SHORTCUT" dikh raha hai... pakka saazish hai!',
+    },
+    narratorZeroDeath: {
+      en: 'Picked up groceries AND tuned RetroTV CH-02 with zero deaths!',
+      hinglish: 'Dhaniya bhi le aaya aur RetroTV CH-02 bhi laga diya! Zero deaths!',
+    },
+    clueText: {
+      en: 'That "Safe Shortcut" is fake — jump OVER its roof! When MOM calls, DO NOT Decline (slipper barrage!) — tap/headbutt GREEN ACCEPT to spawn signal bars, then hit [CH+] at the end to switch off Horror Channel!',
+      hinglish: 'Pehla "Safe Shortcut" nakli hai — uski chhat ke upar se kood! Aage Mom ka call aayega: DECLINE mat karna warna chappal padegi, GREEN ACCEPT dabaa (ya neeche se headbutt maar) tab signal bars banenge! Aakhir mein darwaza Horror channel pe hai — pehle [CH+] dabaake channel badal!',
+    },
+  }),
+  rang_badalta_duniya: Object.freeze({
+    name: { en: 'COLOR CHAOS', hinglish: 'RANG BADALTA DUNIYA' },
+    clearTitle: { en: 'LVL 23 CLEARED — TEST CARD MASTERED! 🌈✅', hinglish: 'LVL 23 CLEARED — TEST CARD MASTERED! 🌈✅' },
+    narratorIntro: {
+      en: 'RetroTV Test Card! Every color bar changes physics!',
+      hinglish: 'RetroTV Test Card! Har rang ka apna physics kalesh hai!',
+    },
+    clueText: {
+      en: 'Yellow is slick oil (jump early!), Cyan super-bounces (walk past ceiling spikes first!), Magenta swaps Left/Right controls, and Red melts fast — the 1% Low Battery popup is fake, keep running right!',
+      hinglish: 'Har rang ka apna kalesh hai: Yellow fisalta hai (jaldi jump maar), Cyan pe aage chalke bounce kar warna chhat ke spikes lagenge, Magenta pe Left-Right ulta hai, aur aakhir mein Red floor pighalta hai — 1% Battery nakli hai, ruk mat, seedha daudta reh!',
+    },
+  }),
+  breaking_kalesh: Object.freeze({
+    name: { en: 'BREAKING NEWS', hinglish: 'BREAKING KALESH' },
+    clearTitle: { en: 'LVL 24 CLEARED — RATINGS RECORD SHATTERED! 📺🔥', hinglish: 'LVL 24 CLEARED — TRP RECORD SHATTERED! 📺🔥' },
+    clueText: {
+      en: 'The News Ticker pushes you left — keep moving and hop the mic spikes! Bait both Falling Headlines before dashing under, then hit [VOL+] strictly 4 times (100%) to build the bridge (a 5th hit explodes the speaker!).',
+      hinglish: 'News Ticker peeche dhakelta hai — rukna mat aur mic spikes ke upar kood! Aage dono BREAKING NEWS boards pehle girne de, phir unke uthte hi nikal jaa. Aakhir mein [VOL+] button theek 4 baar dabaa (100%) toh hara Volume Bar bridge banega — 5vi baar dabaya toh speaker phat jaayega!',
+    },
+  }),
+  aawaz_aa_gayi: Object.freeze({
+    name: { en: 'LYING NARRATOR', hinglish: 'AAWAZ AA GAYI' },
+    clearTitle: { en: 'LVL 25 CLEARED — LIAR SILENCED!', hinglish: 'LVL 25 CLEARED!' },
+    clueText: {
+      en: 'Do the EXACT opposite of whatever the Narrator promises! Jump the "100% Safe" floor, leap early over the "Do not jump" pop-up spikes, run flat under the ceiling spikes, jump the real pit, and walk into the Door!',
+      hinglish: 'Narrator jo bole uska ULTA kar! "100% Safe" floor ke upar se kood, "Jump mat maarna" pe jaldi kood, aage "Jaldi jump maar!" bole toh chhat ke spikes se bachne ke liye zameen pe daud, phir real pit kood ke seedha Exit Door mein ghus jaa!',
+    },
+  }),
+  chai_break: Object.freeze({
+    name: { en: 'TEA BREAK', hinglish: 'CHAI BREAK' },
+    clearTitle: { en: 'LVL 26 CLEARED!', hinglish: 'LVL 26 CLEARED!' },
+    narratorIntro: {
+      en: 'Feeling tired? Grab a steaming cup of Tea!',
+      hinglish: 'Thak gaya hoga na? Ek cup garam chai pi le!',
+    },
+    clueText: {
+      en: '1) Pause or sprint before the hot tea pours. 2) Wait 1.5s when TEA EXPRESS stops for its break — do NOT jump off! 3) Hop over the flashy fake VIP Door into the real green Normal Exit.',
+      hinglish: '1) Chai girne se pehle ruk jaa ya tez nikal jaa. 2) Platform beech mein "Chai Break" lega — koodna mat, bas 2 second ruk jaa woh khud aage le jaayega! 3) Bada VIP Exit nakli hai, uske upar se kood ke aage wale chhote Green Door mein jaa!',
+    },
+  }),
+});
+
+export class I18nManager {
+  constructor() {
+    this._lang = this._loadInitialLang();
+    this._listeners = new Set();
+  }
+
+  _loadInitialLang() {
+    try {
+      const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+      return saved === LANGS.HINGLISH ? LANGS.HINGLISH : LANGS.EN;
+    } catch {
+      return LANGS.EN;
+    }
+  }
+
+  getLang() {
+    return this._lang;
+  }
+
+  isEnglish() {
+    return this._lang === LANGS.EN;
+  }
+
+  isHinglish() {
+    return this._lang === LANGS.HINGLISH;
+  }
+
+  setLang(nextLang) {
+    const clean = nextLang === LANGS.HINGLISH ? LANGS.HINGLISH : LANGS.EN;
+    const changed = clean !== this._lang;
+    this._lang = clean;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage denial in restricted contexts
+    }
+    if (changed) {
+      for (const fn of this._listeners) {
+        try {
+          fn(clean);
+        } catch {}
+      }
+    }
+    return this._lang;
+  }
+
+  toggleLang() {
+    return this.setLang(this._lang === LANGS.EN ? LANGS.HINGLISH : LANGS.EN);
+  }
+
+  onChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  pick(enText, hinglishText) {
+    return this._lang === LANGS.HINGLISH ? hinglishText : enText;
+  }
+
+  t(key, vars = null) {
+    const entry = UI_STRINGS[key];
+    let raw = entry ? entry[this._lang] ?? entry.en : String(key || '');
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        raw = raw.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return raw;
+  }
+
+  getRankTitle(tierIndex = 0) {
+    const table = RANK_TITLES[this._lang] || RANK_TITLES.en;
+    const idx = Math.max(0, Math.min(table.length - 1, tierIndex | 0));
+    return table[idx];
+  }
+
+  getLevelField(slug, field, fallback = '') {
+    const loc = LEVEL_LOCALE[slug];
+    const entry = loc?.[field];
+    if (!entry) return fallback;
+    return entry[this._lang] ?? entry.en ?? fallback;
+  }
+}
+
+export const i18n = new I18nManager();

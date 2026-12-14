@@ -1,8 +1,16 @@
-import { FIXED_DT, MAX_FRAME_DT } from './config.js';
+import { FIXED_DT, GAME_STATE, MAX_FRAME_DT } from './config.js';
 import { AudioManager } from './audio.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
 import { UIManager, tryForceLandscape } from './ui.js';
+import { markIntroSeen, summarizeProgress } from './storage.js';
+import { IntroCutscene } from './systems/introCutscene.js';
+import { RoastDirector } from './systems/roastDirector.js';
+import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
+import { i18n } from './systems/i18n.js';
+import { platformAdapter } from './systems/platformAdapter.js';
+import { shareCard } from './systems/shareCard.js';
+import { telemetry } from './systems/telemetry.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
 import { LevelManager } from './levels/levelManager.js';
 import level0Sandbox from './levels/level0_sandbox.js';
@@ -20,6 +28,17 @@ import levelRageQuit from './levels/level_rage_quit.js';
 import levelSayCheese from './levels/level_say_cheese.js';
 import levelSharmaJi from './levels/level_sharma_ji.js';
 import levelBhagDarwaza from './levels/level_bhag_darwaza.js';
+import levelAadatKaAadhaar from './levels/level_aadat_ka_aadhaar.js';
+import levelJumpKaEmi from './levels/level_jump_ka_emi.js';
+import levelBudgetKhatam from './levels/level_budget_khatam.js';
+import levelDarwazaBhadakGaya from './levels/level_darwaza_bhadak_gaya.js';
+import levelChashmaLagaLe from './levels/level_chashma_laga_le.js';
+import { createStubLevel } from './levels/stubFactory.js';
+import levelSignalGaya from './levels/level_signal_gaya.js';
+import levelRangBadaltaDuniya from './levels/level_rang_badalta_duniya.js';
+import levelBreakingKalesh from './levels/level_breaking_kalesh.js';
+import levelAawazAaGayi from './levels/level_aawaz_aa_gayi.js';
+import levelChaiBreak from './levels/level_chai_break.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -56,58 +75,270 @@ function bootstrap() {
   });
 
   let levelManager = null;
+  let bots = null;
   let lastTime = performance.now();
   let accumulator = 0;
   let botBusy = false;
+  let demoRunning = false;
+  let demoStopRequested = false;
+  let demoSkipReload = false;
+  let demoSessionId = 0;
   let portraitPaused = false;
+  const searchParams = new URLSearchParams(window.location.search);
+  const isAutomatedMode = () => botBusy || searchParams.has('bot') || searchParams.has('level');
 
-  const syncPortraitGate = (locked) => {
-    const nextLocked = typeof locked === 'boolean' ? locked : Boolean(ui?.syncPortraitLock?.());
-    if (nextLocked && !portraitPaused) {
-      input.clearAll();
-      accumulator = 0;
-    } else if (!nextLocked && portraitPaused) {
-      lastTime = performance.now();
-      accumulator = 0;
+  const roastDirector = new RoastDirector({ audio });
+  const introCutscene = new IntroCutscene({ audio });
+
+  let ui = null;
+
+  const finishIntroPlayback = (wasSkipped) => {
+    markIntroSeen();
+    ui?.setIntroActive?.(false);
+    input.clearAll();
+    input.suppressSpaceJumpUntilRelease?.();
+    lastTime = performance.now();
+    accumulator = 0;
+    roastDirector.resetAttempt();
+    if (wasSkipped) {
+      const roast = roastDirector.onIntroSkipped();
+      if (roast) {
+        if (roast.sfxKey) audio.play(roast.sfxKey);
+        ui?.showToast?.(roast.text, 3200);
+      }
     }
-    portraitPaused = nextLocked;
-    return portraitPaused;
   };
 
-  const ui = new UIManager({
+  const startIntroCutscene = (targetIndex = 0) => {
+    audio.unlock();
+    audio.stopMeme?.();
+    audio.stopTheme?.();
+    ui.setDrawerOpen(false);
+    ui.hideClearBanner?.();
+    ui.hideTitleScreen();
+    levelManager.load(targetIndex ?? 0);
+    roastDirector.resetLevel(levelManager.level?.slug);
+    input.clearAll();
+    ui.setIntroActive(true);
+    introCutscene.start({
+      onComplete: () => finishIntroPlayback(false),
+      onSkip: () => finishIntroPlayback(true),
+    });
+    lastTime = performance.now();
+    accumulator = 0;
+    return true;
+  };
+
+  const handlePlayStart = (targetIndex = 0) => {
+    audio.unlock();
+    input.suppressSpaceJumpUntilRelease?.();
+    levelManager.load(targetIndex ?? 0);
+    roastDirector.resetLevel(levelManager.level?.slug);
+  };
+
+  const stopAiBotDemo = ({ silent = false, skipReload = false } = {}) => {
+    if (!demoRunning) return false;
+    demoStopRequested = true;
+    demoSkipReload = Boolean(skipReload);
+    bots?.stop?.();
+    if (!silent) {
+      ui?.showToast?.('AI DEMO STOPPED · YOUR TURN 👆', 2000);
+    }
+    return true;
+  };
+
+  const startAiBotDemo = async ({ fromMenu = false, slug = null } = {}) => {
+    if (!bots || demoRunning || bots._running) {
+      return { started: false, reason: 'busy' };
+    }
+
+    let targetIndex = levelManager.activeIndex;
+    if (slug && levelManager.slugToIndex?.has(slug)) {
+      targetIndex = levelManager.slugToIndex.get(slug);
+    } else if (fromMenu) {
+      targetIndex = summarizeProgress(
+        levelManager.levels,
+        levelManager.activeIndex
+      ).continueIndex;
+    }
+
+    const resolvedSlug = slug || levelManager.levels[targetIndex]?.slug;
+    const demoBotName = bots.resolveDemoBot(resolvedSlug, levelManager.attempt || 1);
+    if (!demoBotName) {
+      ui?.showToast?.('No AI demo available for this level yet.', 2200);
+      return { started: false, reason: 'no_bot' };
+    }
+
+    const sessionId = ++demoSessionId;
+    demoRunning = true;
+    demoStopRequested = false;
+    demoSkipReload = false;
+
+    audio.unlock();
+    ui.hideTitleScreen?.();
+    ui.setDrawerOpen?.(false);
+    ui.hideClearBanner?.();
+    ui.hideClueHint?.();
+    ui.hideClueButton?.();
+    ui.setAiDemoActive?.(true);
+
+    let result = null;
+    try {
+      try {
+        result = await bots.run(resolvedSlug, demoBotName, {
+          demoMode: true,
+          realTimeDemo: true,
+        });
+      } catch (err) {
+        console.error('[AI Demo Error]', err);
+      }
+
+      if (
+        sessionId === demoSessionId &&
+        !demoStopRequested &&
+        !demoSkipReload &&
+        result?.ok &&
+        !result?.aborted &&
+        !ui.isTitleScreenVisible?.()
+      ) {
+        ui.showToast?.('🤖 AI BOT CLEARED! YOUR TURN NOW 👆', 2600);
+        for (let i = 0; i < 18; i++) {
+          if (
+            demoStopRequested ||
+            demoSkipReload ||
+            sessionId !== demoSessionId ||
+            ui.isTitleScreenVisible?.()
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+
+      levelManager.setDemoMode(false);
+      if (!demoSkipReload && !ui.isTitleScreenVisible?.()) {
+        levelManager.load(targetIndex);
+        roastDirector.resetLevel(levelManager.level?.slug);
+        ui.syncCareerUi?.();
+        platformAdapter.gameplayStart?.();
+      } else if (ui.isTitleScreenVisible?.()) {
+        platformAdapter.gameplayStop?.();
+      }
+    } finally {
+      levelManager.setDemoMode(false);
+      if (sessionId === demoSessionId) {
+        demoRunning = false;
+        demoStopRequested = false;
+        demoSkipReload = false;
+        ui.setAiDemoActive?.(false);
+      }
+    }
+
+    return { started: true, slug: resolvedSlug, botName: demoBotName, result };
+  };
+
+  const syncPortraitGate = () => {
+    portraitPaused = false;
+    return false;
+  };
+
+  ui = new UIManager({
     audio,
     input,
     onSelectLevel: (index) => {
-      if (syncPortraitGate()) return;
+      stopAiBotDemo({ silent: true, skipReload: true });
       levelManager.load(index);
+      roastDirector.resetLevel(levelManager.level?.slug);
     },
     onRestart: () => {
-      if (syncPortraitGate()) return;
+      if (demoRunning) {
+        stopAiBotDemo();
+        return;
+      }
+      const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
       levelManager.load(levelManager.activeIndex);
+      if (wasPlaying) {
+        const roast = roastDirector.onManualRestart();
+        if (roast) {
+          if (roast.sfxKey) audio.play(roast.sfxKey);
+          ui.showToast?.(roast.text, 2400);
+        }
+      }
     },
     onFakeSkip: () => levelManager.triggerFakeSkipPrank(),
-    onPortraitLockChange: (locked) => syncPortraitGate(locked),
+    onPortraitLockChange: () => {},
+    onReplayIntro: () => startIntroCutscene(0),
+    onWatchOriginStory: () => startIntroCutscene(Math.min(3, (levelManager.levels?.length || 1) - 1)),
+    onSkipIntro: () => introCutscene.skip(),
+    onEasyModeTap: () => feverMetaTrolls.onEasyModeTap(),
+    onMenuAiQa: () => {
+      void startAiBotDemo({ fromMenu: true });
+    },
+    onStopAiDemo: () => stopAiBotDemo(),
     onToggleMute: () => {
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
       if (!muted) audio.play('click');
     },
     onGoHome: () => {
+      stopAiBotDemo({ silent: true, skipReload: true });
+      if (introCutscene.active) {
+        introCutscene.active = false;
+        ui.setIntroActive(false);
+      }
       audio.stopMeme();
       audio.stopTheme();
+      platformAdapter.gameplayStop();
       ui.showTitleScreen({
-        onStart: (targetIndex) => {
-          void tryForceLandscape();
-          if (syncPortraitGate()) return;
-          audio.unlock();
-          input.suppressSpaceJumpUntilRelease?.();
-          levelManager.load(targetIndex ?? 0);
-        },
+        onStart: (targetIndex) => handlePlayStart(targetIndex),
       });
     },
   });
 
-  levelManager = new LevelManager({ input, audio, renderer, ui });
+  let preAdMuted = audio.muted;
+  platformAdapter.setAdHandlers({
+    onAdStarted: () => {
+      preAdMuted = audio.pauseForAd();
+      ui?.setMutedState(true);
+      ui?.setPausedModalState?.(true);
+    },
+    onAdFinished: () => {
+      const restored = audio.resumeFromAd(preAdMuted);
+      ui?.setMutedState(restored);
+      ui?.setPausedModalState?.(false);
+      lastTime = performance.now();
+      accumulator = 0;
+    },
+  });
+  void platformAdapter.init().then(() => {
+    ui?.syncPortalCompliance?.();
+  });
+
+  roastDirector.setDependencies({ ui });
+  feverMetaTrolls.setDependencies({ audio, ui });
+  renderer.setMetaOverlay(feverMetaTrolls);
+
+  const level21Stub = {
+    ...createStubLevel({
+      slug: 'chhod_de_bhai',
+      id: 20,
+      code: 'LVL 21',
+      title: 'CHHOD DE BHAI',
+    }),
+    slot: 20,
+  };
+
+  levelManager = new LevelManager({
+    input,
+    audio,
+    renderer,
+    ui,
+    isBotMode: isAutomatedMode,
+    canRunAiDemo: (slug) => Boolean(bots?.resolveDemoBot(slug, levelManager?.attempt || 1)),
+    onRequestAiDemo: ({ slug }) => {
+      void startAiBotDemo({ slug });
+    },
+  });
   levelManager.registerLevels([
     level0Sandbox,
     level1FreeTrial,
@@ -124,20 +355,34 @@ function bootstrap() {
     levelSayCheese,
     levelSharmaJi,
     levelBhagDarwaza,
+    levelAadatKaAadhaar,
+    levelJumpKaEmi,
+    levelBudgetKhatam,
+    levelDarwazaBhadakGaya,
+    levelChashmaLagaLe,
+    level21Stub,
+    levelSignalGaya,
+    levelRangBadaltaDuniya,
+    levelBreakingKalesh,
+    levelAawazAaGayi,
+    levelChaiBreak,
   ]);
   levelManager.load(0);
   syncPortraitGate();
+  platformAdapter.gameplayStop();
   ui.showTitleScreen({
-    onStart: (targetIndex) => {
-      void tryForceLandscape();
-      if (syncPortraitGate()) return;
-      audio.unlock();
-      input.suppressSpaceJumpUntilRelease?.();
-      levelManager.load(targetIndex ?? 0);
-    },
+    onStart: (targetIndex) => handlePlayStart(targetIndex),
   });
 
   function processGlobalEdges() {
+    if (introCutscene.active) {
+      if (input.skipJustPressed) {
+        input.suppressSpaceJumpUntilRelease?.();
+        introCutscene.skip();
+      }
+      input.consumeGlobalEdges();
+      return;
+    }
     if (input.skipJustPressed) {
       if (ui.isTitleScreenVisible()) {
         input.suppressSpaceJumpUntilRelease?.();
@@ -147,7 +392,19 @@ function bootstrap() {
       }
     }
     if (input.restartJustPressed && !ui.isTitleScreenVisible()) {
-      levelManager.handleRestartInput();
+      if (demoRunning) {
+        stopAiBotDemo();
+      } else {
+        const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
+        levelManager.handleRestartInput();
+        if (wasPlaying) {
+          const roast = roastDirector.onManualRestart();
+          if (roast) {
+            if (roast.sfxKey) audio.play(roast.sfxKey);
+            ui.showToast?.(roast.text, 2400);
+          }
+        }
+      }
     }
     if (input.muteJustPressed) {
       const muted = audio.toggleMute();
@@ -162,6 +419,13 @@ function bootstrap() {
     input.consumeGlobalEdges();
   }
 
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && introCutscene.active && !portraitPaused) {
+      e.preventDefault();
+      introCutscene.skip();
+    }
+  });
+
   function stepSimulation(dt = FIXED_DT) {
     input.update(performance.now());
     processGlobalEdges();
@@ -169,7 +433,7 @@ function bootstrap() {
     input.consumeStepEdges();
   }
 
-  const bots = new BotHarness({
+  bots = new BotHarness({
     levelManager,
     input,
     stepSimulation,
@@ -183,16 +447,163 @@ function bootstrap() {
   });
   registerDefaultBots(bots);
 
+  i18n.onChange(() => {
+    ui.applyLocale?.();
+    levelManager.applyLocale?.();
+  });
+
   window.__bots = bots;
+  window.__kaleshStats = () => telemetry.getStats();
   window.__engine = {
     levelManager,
     input,
     audio,
     ui,
     renderer,
+    introCutscene,
+    roastDirector,
+    feverMetaTrolls,
+    i18n,
+    shareCard,
+    platformAdapter,
+    telemetry,
+    startIntro: (idx = 0) => startIntroCutscene(idx),
+    startAiDemo: (opts) => startAiBotDemo(opts),
+    stopAiDemo: () => stopAiBotDemo(),
+    isAiDemoRunning: () => demoRunning,
+    playstyleProfiler: levelManager.playstyleProfiler,
+    chaosDirector: levelManager.chaosDirector,
     isPortraitPaused: () => portraitPaused,
     tryForceLandscape,
   };
+
+  // Lightweight fixed-step observer for RoastDirector (zero level modifications)
+  let obsLevelSlug = levelManager.level?.slug || null;
+  let obsAttempt = levelManager.attempt || 1;
+  let obsDeaths = levelManager.deaths || 0;
+  let obsAttemptAgeSec = 0;
+  let obsSimSeconds = 0;
+  let obsClearedThisAttempt = false;
+
+  function stepRoastObserver(dt) {
+    if (levelManager.demoMode) return;
+    const slug = levelManager.level?.slug || null;
+    if (slug !== obsLevelSlug) {
+      obsLevelSlug = slug;
+      obsAttempt = levelManager.attempt || 1;
+      obsDeaths = levelManager.deaths || 0;
+      obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
+      roastDirector.resetLevel(slug);
+      feverMetaTrolls.onLevelLoad({ deaths: obsDeaths });
+    }
+
+    obsSimSeconds += dt;
+    const state = levelManager.state;
+    const curAttempt = levelManager.attempt || 1;
+    const curDeaths = levelManager.deaths || 0;
+
+    if (curAttempt < obsAttempt || curDeaths < obsDeaths) {
+      const fullReset = curDeaths < obsDeaths;
+      obsAttempt = curAttempt;
+      obsDeaths = curDeaths;
+      obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
+      roastDirector.resetAttempt();
+      if (fullReset) {
+        feverMetaTrolls.onLevelLoad({ deaths: curDeaths });
+      }
+    }
+
+    const p = levelManager.player;
+    if (state !== GAME_STATE.PAUSED) {
+      feverMetaTrolls.update(dt);
+      const isMovingNow = Boolean(
+        input.left ||
+          input.right ||
+          input.jumpHeld ||
+          (p && (Math.abs(p.vx) > 8 || Math.abs(p.vy) > 8))
+      );
+      roastDirector.update(dt, {
+        isPlaying: state === GAME_STATE.PLAYING,
+        isGrounded: Boolean(p?.grounded),
+        isMoving: isMovingNow,
+        jumpJustPressed: state === GAME_STATE.PLAYING && Boolean(input.jumpJustPressed),
+        heroX: p ? p.x : 0,
+      });
+    }
+
+    if (curDeaths > obsDeaths) {
+      obsDeaths = curDeaths;
+      const deathX = p ? (p.x + p.w * 0.5) / 32 : NaN;
+      const exitObj = levelManager.level?.exit;
+      const doorX = exitObj ? (exitObj.x + (exitObj.w || 44) * 0.5) / 32 : NaN;
+      feverMetaTrolls.onDeath({ levelDeaths: curDeaths, deathX, doorX });
+      const roast = roastDirector.onDeath({
+        levelSlug: slug,
+        deathX,
+        doorX,
+        attemptAgeSec: obsAttemptAgeSec,
+        deathCount: curDeaths,
+      });
+      if (roast?.text && !roast.deadpanSilence) {
+        if (roast.sfxKey) audio.play(roast.sfxKey);
+        ui.showToast?.(roast.text, 2800);
+      }
+    }
+
+    if (curAttempt > obsAttempt && state === GAME_STATE.PLAYING) {
+      obsAttempt = curAttempt;
+      obsAttemptAgeSec = 0;
+      obsClearedThisAttempt = false;
+      const pulse = roastDirector.onRespawn({
+        deathCount: curDeaths,
+        simSeconds: obsSimSeconds,
+      });
+      if (pulse?.sfxKey) {
+        audio.play(pulse.sfxKey);
+      }
+    }
+
+    if (state === GAME_STATE.LEVEL_CLEAR && !obsClearedThisAttempt) {
+      obsClearedThisAttempt = true;
+      feverMetaTrolls.onLevelClear({ levelDeaths: curDeaths });
+      const winRoast = roastDirector.onLevelClear({ levelSlug: slug, deathCount: curDeaths });
+      if (winRoast?.text) {
+        ui.showToast?.(winRoast.text, 2600);
+      }
+    }
+
+    if (state === GAME_STATE.PLAYING) {
+      obsAttemptAgeSec += dt;
+      const isMoving = Boolean(
+        input.left ||
+          input.right ||
+          input.jumpHeld ||
+          (p && (Math.abs(p.vx) > 8 || Math.abs(p.vy) > 8))
+      );
+      const idleRoast = roastDirector.updateIdle(dt, {
+        isPlaying: true,
+        isGrounded: Boolean(p?.grounded),
+        isMoving,
+      });
+      if (idleRoast?.text) {
+        if (idleRoast.sfxKey) audio.play(idleRoast.sfxKey);
+        ui.showToast?.(idleRoast.text, 2600);
+      }
+    }
+  }
+
+  input.onStageClick?.(() => {
+    if (!ui.isTitleScreenVisible()) {
+      levelManager.playstyleProfiler?.recordClick(levelManager.elapsed);
+    }
+  });
+  document.getElementById('ui-trap-layer')?.addEventListener('pointerdown', () => {
+    if (!ui.isTitleScreenVisible()) {
+      levelManager.playstyleProfiler?.recordClick(levelManager.elapsed);
+    }
+  });
 
   // Debounced visualViewport & window resize layout synchronization (iOS/Android Safari)
   let viewportSyncTimer = null;
@@ -249,7 +660,7 @@ function bootstrap() {
       return;
     }
 
-    if (portraitPaused || ui.isPortraitLocked?.()) {
+    if (portraitPaused || ui.isPortraitLocked?.() || platformAdapter.isAdPaused()) {
       lastTime = now;
       accumulator = 0;
       input.consumeGlobalEdges();
@@ -269,7 +680,25 @@ function bootstrap() {
     input.update(now);
     processGlobalEdges();
 
+    if (introCutscene.active) {
+      while (accumulator >= FIXED_DT && introCutscene.active) {
+        introCutscene.step(1);
+        input.consumeStepEdges();
+        accumulator -= FIXED_DT;
+      }
+      levelManager.render();
+      if (introCutscene.active) {
+        renderer.ctx.save();
+        renderer.ctx.setTransform(renderer.dpr, 0, 0, renderer.dpr, 0, 0);
+        introCutscene.draw(renderer.ctx);
+        renderer.ctx.restore();
+      }
+      requestAnimationFrame(frame);
+      return;
+    }
+
     if (ui.isTitleScreenVisible() || ui.isDrawerOpen?.()) {
+      feverMetaTrolls.onMenuVisibilityChange(true);
       accumulator = 0;
       input.consumeStepEdges();
       levelManager.render();
@@ -277,8 +706,11 @@ function bootstrap() {
       return;
     }
 
+    feverMetaTrolls.onMenuVisibilityChange(false);
+
     while (accumulator >= FIXED_DT) {
       levelManager.update(FIXED_DT);
+      stepRoastObserver(FIXED_DT);
       input.consumeStepEdges();
       accumulator -= FIXED_DT;
     }

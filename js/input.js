@@ -500,6 +500,9 @@ export class InputManager {
     container.addEventListener('pointermove', onMove);
     container.addEventListener('pointerup', onUp);
     container.addEventListener('pointercancel', onUp);
+    container.addEventListener('lostpointercapture', onUp);
+    container.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    container.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     container.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -534,6 +537,9 @@ export class InputManager {
     btn.addEventListener('pointerdown', press);
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    btn.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    btn.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 }

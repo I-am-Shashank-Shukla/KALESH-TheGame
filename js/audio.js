@@ -6,10 +6,88 @@ export const AUDIO_CHANNELS = Object.freeze({
   THEME: 'theme',
 });
 
-const REGISTERED_KEY_SET = new Set(SOUND_KEYS);
+export const PACK3_SOUND_PATHS = Object.freeze({
+  aadhaar_scan_beep: 'assets/sounds/aadhaar_scan_beep.mp3',
+  glitch_error_pop: 'assets/sounds/glitch_error_pop.mp3',
+  vault_unlock_clank: 'assets/sounds/vault_unlock_clank.mp3',
+  goofy_clown_horn: 'assets/sounds/goofy_clown_horn.mp3',
+  challan_whistle: 'assets/sounds/challan_whistle.mp3',
+  sarcastic_claps: 'assets/sounds/sarcastic_claps.mp3',
+  kyc_rejected_buzzer: 'assets/sounds/kyc_rejected_buzzer.mp3',
+  paint_bucket_splash: 'assets/sounds/paint_bucket_splash.mp3',
+  cartoon_tiptoe: 'assets/sounds/cartoon_tiptoe.mp3',
+});
 
-// Legacy/internal synth-only cues that do not correspond to files in assets/sounds/
-const SYNTH_ONLY_KEYS = new Set(['fake_win', 'footstep']);
+export const PACK3_DURATION_ESTIMATES = Object.freeze({
+  aadhaar_scan_beep: 0.83,
+  title_slam_hit: 0.48,
+  glitch_error_pop: 1.32,
+  vault_unlock_clank: 1.89,
+  goofy_clown_horn: 2.62,
+  challan_whistle: 0.80,
+  dramatic_serial_sting: 0.72,
+  kanchana_jumpscare: 0.65,
+  meri_jung_sad: 0.90,
+  sarcastic_claps: 2.22,
+  kyc_rejected_buzzer: 2.57,
+  paint_bucket_splash: 2.42,
+  cartoon_tiptoe: 2.42,
+});
+
+const LONG_MEME_STING_KEYS = new Set(['sarcastic_claps']);
+
+// Chapter 2 Wishlist Sound Aliases -> upgraded to real Pack 3 SFX / Season 1 MP3s / procedural stings (zero 404s)
+export const CH2_SOUND_ALIASES = Object.freeze({
+  emi_bounce_siren: 'kyc_rejected_buzzer',
+  matka_crack_drop: 'bonk',
+  loan_chain_clang: 'vault_unlock_clank',
+  anvil_smash_free: 'tehelka',
+  budget_cut_snap: 'wrong',
+  budget_expired_stamp: 'title_slam_hit',
+  coin_tax_crush: 'bonk',
+  investor_saved: 'yaad_aya',
+  eraser_rub_squeak: 'saw_gasp',
+  pencil_scribble_zip: 'whatsapp_ping',
+  door_rage_roar: 'kanchana_jumpscare',
+  viewport_shrink_zip: 'record_scratch',
+  magnifier_pop_ding: 'aadhaar_scan_beep',
+  paint_flood_alarm: 'paint_bucket_splash',
+  resize_snap_full: 'yaad_aya',
+  browser_popup_ding: 'glitch_error_pop',
+  windows_freeze_buzz: 'glitch_error_pop',
+  phone_ring_mummy: 'whatsapp_ping',
+  tv_static_snap: 'record_scratch',
+});
+
+// Cinematic Intro & RoastDirector Sound Aliases -> upgraded to real Pack 3 SFX / procedural stings (zero 404s)
+export const CINEMATIC_SOUND_ALIASES = Object.freeze({
+  mouse_click_bait: 'click',
+  vortex_suck_in: 'saw_gasp',
+  bp_thump_fast: 'click',
+  whip_pan_whoosh: 'record_scratch',
+  fake_win_rip: 'record_scratch',
+  eyebrow_slam_boom: 'title_slam_hit',
+  abbe_yaar_sigh: 'meri_jung_sad',
+  fake_ping_bait: 'whatsapp_ping',
+});
+
+// Copyright-safe procedural Web Audio synth cues (never trigger HTTP fetch / 404s)
+// Only verified CC0/royalty-free SFX remain on disk (bonk, click, and the 9 Pack 3 MP3s).
+const SYNTH_ONLY_KEYS = new Set([
+  'fake_win',
+  'footstep',
+  'title_slam_hit',
+  'dramatic_serial_sting',
+  'kanchana_jumpscare',
+  'meri_jung_sad',
+  ...SOUND_KEYS.filter((k) => k !== 'bonk' && k !== 'click'),
+]);
+
+const REGISTERED_KEY_SET = new Set([
+  ...SOUND_KEYS,
+  ...Object.keys(PACK3_SOUND_PATHS),
+  ...SYNTH_ONLY_KEYS,
+]);
 
 const SOUND_CHANNEL_MAP = new Map([
   // sfx: overlapping short tactile feedback & impacts
@@ -61,6 +139,21 @@ const SOUND_CHANNEL_MAP = new Map([
   ['curb_credits', AUDIO_CHANNELS.THEME],
   ['win_gta', AUDIO_CHANNELS.THEME],
   ['alag_level', AUDIO_CHANNELS.THEME],
+
+  // Pack 3 real SFX & meme stings
+  ['aadhaar_scan_beep', AUDIO_CHANNELS.SFX],
+  ['title_slam_hit', AUDIO_CHANNELS.SFX],
+  ['glitch_error_pop', AUDIO_CHANNELS.SFX],
+  ['vault_unlock_clank', AUDIO_CHANNELS.SFX],
+  ['goofy_clown_horn', AUDIO_CHANNELS.SFX],
+  ['challan_whistle', AUDIO_CHANNELS.SFX],
+  ['kyc_rejected_buzzer', AUDIO_CHANNELS.SFX],
+  ['paint_bucket_splash', AUDIO_CHANNELS.SFX],
+  ['cartoon_tiptoe', AUDIO_CHANNELS.SFX],
+  ['dramatic_serial_sting', AUDIO_CHANNELS.MEME],
+  ['kanchana_jumpscare', AUDIO_CHANNELS.MEME],
+  ['meri_jung_sad', AUDIO_CHANNELS.MEME],
+  ['sarcastic_claps', AUDIO_CHANNELS.MEME],
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -200,6 +293,12 @@ export class AudioManager {
   preloadAll() {
     if (!this.ctx) return;
     for (const key of SOUND_KEYS) {
+      if (SYNTH_ONLY_KEYS.has(key)) continue;
+      if (!this.cache.has(key)) {
+        this._probeAndDecode(key);
+      }
+    }
+    for (const key of Object.keys(PACK3_SOUND_PATHS)) {
       if (!this.cache.has(key)) {
         this._probeAndDecode(key);
       }
@@ -227,6 +326,27 @@ export class AudioManager {
     return this.muted;
   }
 
+  pauseForAd() {
+    const prevMuted = this.muted;
+    this.setMuted(true);
+    try {
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      }
+    } catch {}
+    return prevMuted;
+  }
+
+  resumeFromAd(prevMuted = false) {
+    try {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+    } catch {}
+    this.setMuted(Boolean(prevMuted));
+    return this.muted;
+  }
+
   setChannelGain(channel, gainValue) {
     const clamped = Math.max(0, Math.min(1.5, Number(gainValue) ?? 1));
     if (channel in this._channelGainValues) {
@@ -247,8 +367,15 @@ export class AudioManager {
     this.setChannelGain(AUDIO_CHANNELS.THEME, 1);
   }
 
+  resolveSoundKey(key) {
+    if (!key) return key;
+    if (REGISTERED_KEY_SET.has(key)) return key;
+    return CINEMATIC_SOUND_ALIASES[key] || CH2_SOUND_ALIASES[key] || key;
+  }
+
   hasSound(key) {
-    return REGISTERED_KEY_SET.has(key) && this.cache.get(key) !== 'missing';
+    const resolved = this.resolveSoundKey(key);
+    return REGISTERED_KEY_SET.has(resolved) && this.cache.get(resolved) !== 'missing';
   }
 
   warnWishlistOnce(key) {
@@ -267,7 +394,8 @@ export class AudioManager {
   }
 
   getChannelForKey(key) {
-    return SOUND_CHANNEL_MAP.get(key) || AUDIO_CHANNELS.SFX;
+    const resolved = this.resolveSoundKey(key);
+    return SOUND_CHANNEL_MAP.get(resolved) || AUDIO_CHANNELS.SFX;
   }
 
   /**
@@ -276,32 +404,39 @@ export class AudioManager {
    */
   getDuration(key) {
     if (!key) return 0;
-    const cached = this.cache.get(key);
+    const resolved = this.resolveSoundKey(key);
+    const cached = this.cache.get(resolved);
     if (cached && typeof cached === 'object' && typeof cached.duration === 'number') {
       return cached.duration;
     }
-    return AUDIO_DURATION_ESTIMATES[key] ?? 0.6;
+    return (
+      AUDIO_DURATION_ESTIMATES[resolved] ??
+      PACK3_DURATION_ESTIMATES[resolved] ??
+      0.6
+    );
   }
 
   isPlaying(channel, key = null) {
+    const resolved = this.resolveSoundKey(key);
     const nodes = this.activeNodes[channel];
     if (nodes && nodes.size > 0) {
-      return key === null ? true : this.activeKeys[channel] === key;
+      return resolved === null ? true : this.activeKeys[channel] === resolved;
     }
     const pending = this._pendingChannelPlay.get(channel);
     if (pending) {
-      return key === null ? true : pending.key === key;
+      return resolved === null ? true : pending.key === resolved;
     }
     return false;
   }
 
   getActiveRemaining(channel, expectedKey = null) {
+    const resolved = this.resolveSoundKey(expectedKey);
     const pending = this._pendingChannelPlay.get(channel);
-    if (pending && (expectedKey === null || pending.key === expectedKey)) {
+    if (pending && (resolved === null || pending.key === resolved)) {
       return this.getDuration(pending.key);
     }
     const meta = this.activeMeta[channel];
-    if (!meta || (expectedKey !== null && meta.key !== expectedKey)) return 0;
+    if (!meta || (resolved !== null && meta.key !== resolved)) return 0;
     if (!this.activeNodes[channel] || this.activeNodes[channel].size === 0) return 0;
     if (meta.loop) return Infinity;
     const elapsed = (performance.now() - meta.startedAtMs) / 1000;
@@ -314,9 +449,10 @@ export class AudioManager {
    */
   attachOnEnded(channel, expectedKey, callback) {
     if (typeof callback !== 'function') return { attached: false, remaining: 0, duration: 0 };
+    const resolved = this.resolveSoundKey(expectedKey);
 
     const pending = this._pendingChannelPlay.get(channel);
-    if (pending && (!expectedKey || pending.key === expectedKey)) {
+    if (pending && (!resolved || pending.key === resolved)) {
       pending.callbacks.push(callback);
       const dur = this.getDuration(pending.key);
       return { attached: true, remaining: dur, duration: dur };
@@ -325,7 +461,7 @@ export class AudioManager {
     const meta = this.activeMeta[channel];
     if (
       meta &&
-      (!expectedKey || meta.key === expectedKey) &&
+      (!resolved || meta.key === resolved) &&
       this.activeNodes[channel]?.size > 0
     ) {
       const rec = this._playbackRecords.get(meta.playbackId);
@@ -343,9 +479,10 @@ export class AudioManager {
   }
 
   stopChannel(channel, onlyKey = null) {
-    if (onlyKey && this.activeKeys[channel] !== onlyKey) {
+    const resolvedOnly = this.resolveSoundKey(onlyKey);
+    if (resolvedOnly && this.activeKeys[channel] !== resolvedOnly) {
       const pending = this._pendingChannelPlay.get(channel);
-      if (pending && pending.key === onlyKey) {
+      if (pending && pending.key === resolvedOnly) {
         this._pendingChannelPlay.delete(channel);
       }
       return;
@@ -473,6 +610,17 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.MEME, onlyKey);
   }
 
+  stopLongMemeStings() {
+    const activeMeme = this.activeKeys[AUDIO_CHANNELS.MEME];
+    const pendingMeme = this._pendingChannelPlay.get(AUDIO_CHANNELS.MEME)?.key;
+    if (
+      (activeMeme && LONG_MEME_STING_KEYS.has(activeMeme)) ||
+      (pendingMeme && LONG_MEME_STING_KEYS.has(pendingMeme))
+    ) {
+      this.stopMeme();
+    }
+  }
+
   stopTheme(onlyKey = null) {
     this.stopChannel(AUDIO_CHANNELS.THEME, onlyKey);
   }
@@ -487,7 +635,12 @@ export class AudioManager {
     this.stopChannel(AUDIO_CHANNELS.THEME);
   }
 
-  play(key, options = {}) {
+  play(rawKey, optionsOrVolume = {}) {
+    const options =
+      typeof optionsOrVolume === 'number'
+        ? { volume: optionsOrVolume }
+        : optionsOrVolume || {};
+    const key = this.resolveSoundKey(rawKey);
     const isRegistered = REGISTERED_KEY_SET.has(key);
     const isSynthOnly = SYNTH_ONLY_KEYS.has(key);
     const isOptionalWishlist = !isRegistered && !isSynthOnly;
@@ -570,6 +723,26 @@ export class AudioManager {
     }
 
     if (isSynthOnly) {
+      if (key === 'wedding_band') {
+        const bandBuf = this._getOrBuildWeddingBandBuffer();
+        this._playBuffer(bandBuf, key, channel, {
+          loop: options.loop ?? true,
+          volume,
+          playbackId,
+          callbacks,
+        });
+        return { key, channel, duration: bandBuf.duration, started: true };
+      }
+      if (key === 'sheru_money') {
+        const grooveBuf = this._getOrBuildBassGrooveBuffer();
+        this._playBuffer(grooveBuf, key, channel, {
+          loop: options.loop ?? true,
+          volume,
+          playbackId,
+          callbacks,
+        });
+        return { key, channel, duration: grooveBuf.duration, started: true };
+      }
       this._playSynth(key, channel, volume, playbackId, callbacks);
       return { key, channel, duration: estDuration, started: true };
     }
@@ -776,10 +949,39 @@ export class AudioManager {
     return buf;
   }
 
+  _getOrBuildBassGrooveBuffer() {
+    const cached = this.cache.get('__synth_bass_groove');
+    if (cached) return cached;
+
+    // 1.6s seamless procedural retro tension groove (100% developer-owned Web Audio PCM)
+    const sampleRate = this.ctx.sampleRate;
+    const duration = 1.6;
+    const length = Math.floor(sampleRate * duration);
+    const buf = this.ctx.createBuffer(1, length, sampleRate);
+    const out = buf.getChannelData(0);
+    const bassNotes = [110.0, 110.0, 130.81, 146.83, 110.0, 98.0, 130.81, 164.81];
+    const stepDur = duration / bassNotes.length;
+
+    for (let i = 0; i < length; i++) {
+      const t = i / sampleRate;
+      const stepIdx = Math.min(bassNotes.length - 1, Math.floor(t / stepDur));
+      const stepT = t - stepIdx * stepDur;
+      const freq = bassNotes[stepIdx];
+      const wave = 0.65 * Math.sin(2 * Math.PI * freq * t) + 0.25 * Math.sin(4 * Math.PI * freq * t);
+      const env = Math.min(1, stepT / 0.01) * Math.exp(-stepT * 8.0);
+      const hat = stepIdx % 2 === 1 ? (((i * 1103515245) & 0x7f) / 64 - 1) * Math.exp(-stepT * 28) * 0.1 : 0;
+      const edgeFade = Math.min(1, i / (sampleRate * 0.008), (length - 1 - i) / (sampleRate * 0.008));
+      out[i] = Math.max(-0.85, Math.min(0.85, (wave * env * 0.34 + hat) * edgeFade));
+    }
+
+    this.cache.set('__synth_bass_groove', buf);
+    return buf;
+  }
+
   _probeAndDecode(key) {
-    if (!REGISTERED_KEY_SET.has(key) || !this.ctx) return;
+    if (!REGISTERED_KEY_SET.has(key) || SYNTH_ONLY_KEYS.has(key) || !this.ctx) return;
     this.cache.set(key, 'probing');
-    const url = `assets/sounds/${key}.mp3`;
+    const url = PACK3_SOUND_PATHS[key] || `assets/sounds/${key}.mp3`;
 
     fetch(url)
       .then((res) => {
@@ -1021,12 +1223,15 @@ export class AudioManager {
         break;
       }
 
-      case 'vine_boom': {
+      case 'vine_boom':
+      case 'title_slam_hit':
+      case 'rajpal_shock':
+      case 'tehelka': {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(110, t);
-        osc.frequency.exponentialRampToValueAtTime(34, t + 0.42);
+        osc.type = key === 'title_slam_hit' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(key === 'tehelka' ? 140 : 118, t);
+        osc.frequency.exponentialRampToValueAtTime(32, t + 0.42);
         gain.gain.setValueAtTime(0.65, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
         osc.connect(gain);
@@ -1034,6 +1239,106 @@ export class AudioManager {
         this._registerSynthNode(osc, key, channel, playbackId, true, 0.5, rec);
         osc.start(t);
         osc.stop(t + 0.5);
+        break;
+      }
+
+      case 'whatsapp_ping':
+      case 'yaad_aya':
+      case 'chalo': {
+        const freqs = key === 'chalo' ? [523.25, 659.25] : [880, 1318.51];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const st = t + idx * 0.055;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, st);
+          gain.gain.setValueAtTime(0.24, st);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + 0.16);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === freqs.length - 1, 0.24, rec);
+          osc.start(st);
+          osc.stop(st + 0.17);
+        });
+        break;
+      }
+
+      case 'chappal_slap':
+      case 'ghop_ghop': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(360, t);
+        osc.frequency.exponentialRampToValueAtTime(72, t + 0.13);
+        gain.gain.setValueAtTime(0.55, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.18, rec);
+        osc.start(t);
+        osc.stop(t + 0.18);
+        break;
+      }
+
+      case 'record_scratch':
+      case 'saw_gasp': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(key === 'saw_gasp' ? 280 : 920, t);
+        osc.frequency.exponentialRampToValueAtTime(key === 'saw_gasp' ? 760 : 180, t + 0.18);
+        gain.gain.setValueAtTime(0.26, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.23, rec);
+        osc.start(t);
+        osc.stop(t + 0.23);
+        break;
+      }
+
+      case 'evil_laugh':
+      case 'abhi_maza':
+      case 'chicken_scream':
+      case 'mummy_scream':
+      case 'bhag_arjun': {
+        const steps = [0, 0.1, 0.2, 0.3];
+        steps.forEach((off, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const st = t + off;
+          osc.type = key === 'chicken_scream' ? 'sawtooth' : 'square';
+          const baseF = key === 'evil_laugh' ? 320 - idx * 32 : 420 + (idx % 2) * 180;
+          osc.frequency.setValueAtTime(baseF, st);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 0.72, st + 0.08);
+          gain.gain.setValueAtTime(0.2, st);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + 0.09);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === steps.length - 1, 0.42, rec);
+          osc.start(st);
+          osc.stop(st + 0.095);
+        });
+        break;
+      }
+
+      case 'gta_wasted':
+      case 'emotional_damage':
+      case 'dukh_khatam':
+      case 'khatam_tata':
+      case 'ammi_bacha': {
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sawtooth';
+        sub.frequency.setValueAtTime(196, t);
+        sub.frequency.exponentialRampToValueAtTime(68, t + 0.55);
+        subGain.gain.setValueAtTime(0.32, t);
+        subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+        sub.connect(subGain);
+        subGain.connect(bus);
+        this._registerSynthNode(sub, key, channel, playbackId, true, 0.64, rec);
+        sub.start(t);
+        sub.stop(t + 0.64);
         break;
       }
 
@@ -1082,6 +1387,128 @@ export class AudioManager {
         this._registerSynthNode(osc, key, channel, playbackId, true, 0.12, rec);
         osc.start(t);
         osc.stop(t + 0.12);
+        break;
+      }
+
+      case 'dramatic_serial_sting': {
+        // Classic 3-hit dramatic minor orchestral synth stab (dhoom-tana comedic cadence)
+        const hits = [
+          { start: 0.0, freqs: [293.66, 587.33], dur: 0.14 },
+          { start: 0.16, freqs: [349.23, 698.46], dur: 0.14 },
+          { start: 0.32, freqs: [233.08, 466.16], dur: 0.4 },
+        ];
+        hits.forEach((h, hIdx) => {
+          const hitT = t + h.start;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2400, hitT);
+          filter.frequency.exponentialRampToValueAtTime(620, hitT + h.dur);
+          const hGain = ctx.createGain();
+          hGain.gain.setValueAtTime(0.001, hitT);
+          hGain.gain.linearRampToValueAtTime(0.28, hitT + 0.014);
+          hGain.gain.exponentialRampToValueAtTime(0.001, hitT + h.dur);
+          filter.connect(hGain);
+          hGain.connect(bus);
+
+          h.freqs.forEach((f, fIdx) => {
+            const osc = ctx.createOscillator();
+            osc.type = fIdx === 0 ? 'sawtooth' : 'square';
+            osc.frequency.setValueAtTime(f, hitT);
+            osc.connect(filter);
+            const isLast = hIdx === hits.length - 1 && fIdx === h.freqs.length - 1;
+            this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.72, rec);
+            osc.start(hitT);
+            osc.stop(hitT + h.dur + 0.01);
+          });
+        });
+        break;
+      }
+
+      case 'kanchana_jumpscare': {
+        // Punchy low-bass horror drop + dissonant metallic screech burst (0.65s)
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(145, t);
+        sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
+        subGain.gain.setValueAtTime(0.62, t);
+        subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+        sub.connect(subGain);
+        subGain.connect(bus);
+        this._registerSynthNode(sub, key, channel, playbackId, false, 0.65, rec);
+        sub.start(t);
+        sub.stop(t + 0.59);
+
+        [587.33, 830.61].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = idx === 0 ? 'sawtooth' : 'square';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.linearRampToValueAtTime(freq * 0.92, t + 0.62);
+          gain.gain.setValueAtTime(0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.63);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, false, 0.65, rec);
+          osc.start(t);
+          osc.stop(t + 0.64);
+        });
+
+        // Deterministic metallic screech noise burst
+        const nDur = 0.64;
+        const nBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * nDur), ctx.sampleRate);
+        const nData = nBuf.getChannelData(0);
+        for (let i = 0; i < nData.length; i++) {
+          const u = i / nData.length;
+          const white = ((i * 1103515245 + 12345) & 0x7fffffff) / 0x3fffffff - 1;
+          nData[i] = white * Math.exp(-u * 4.5);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = nBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1950, t);
+        bp.Q.value = 2.4;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.32, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(bus);
+        this._registerSynthNode(noise, key, channel, playbackId, true, 0.65, rec);
+        noise.start(t);
+        break;
+      }
+
+      case 'meri_jung_sad': {
+        // Comedic descending "sad trombone / violin sigh" pitch-bend (0.90s)
+        const steps = [
+          { start: 0.0, freq: 246.94, endFreq: 242.0, dur: 0.17 },
+          { start: 0.19, freq: 233.08, endFreq: 228.0, dur: 0.17 },
+          { start: 0.38, freq: 220.0, endFreq: 214.0, dur: 0.16 },
+          { start: 0.56, freq: 207.65, endFreq: 142.0, dur: 0.34 },
+        ];
+        steps.forEach((st, idx) => {
+          const start = t + st.start;
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(st.freq, start);
+          osc.frequency.exponentialRampToValueAtTime(st.endFreq, start + st.dur);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1080, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.24, start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + st.dur);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(bus);
+          const isLast = idx === steps.length - 1;
+          this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.9, rec);
+          osc.start(start);
+          osc.stop(start + st.dur + 0.01);
+        });
         break;
       }
 

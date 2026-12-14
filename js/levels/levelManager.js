@@ -16,11 +16,20 @@ import {
 } from '../physics.js';
 import { Player } from '../player.js';
 import {
+  loadSaveData,
+  onSaveReset,
+  persistSaveData,
   recordCareerDeath,
   recordClueUsed,
   recordLevelCleared,
   recordLevelStarted,
 } from '../storage.js';
+import { chaosDirector } from '../systems/chaosDirector.js';
+import { i18n } from '../systems/i18n.js';
+import { platformAdapter } from '../systems/platformAdapter.js';
+import { playstyleProfiler } from '../systems/playstyleProfiler.js';
+import { telemetry } from '../systems/telemetry.js';
+import { themeDirector } from '../systems/themeDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
 import { TimerRegistry } from '../utils/timers.js';
 
@@ -40,6 +49,17 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   say_cheese: 12,
   sharma_ji: 13,
   bhag_darwaza: 14,
+  aadat_ka_aadhaar: 15,
+  jump_ka_emi: 16,
+  budget_khatam: 17,
+  darwaza_bhadak_gaya: 18,
+  chashma_laga_le: 19,
+  chhod_de_bhai: 20,
+  signal_gaya: 21,
+  rang_badalta_duniya: 22,
+  breaking_kalesh: 23,
+  aawaz_aa_gayi: 24,
+  chai_break: 25,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -58,6 +78,17 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [12, 'say_cheese'],
   [13, 'sharma_ji'],
   [14, 'bhag_darwaza'],
+  [15, 'aadat_ka_aadhaar'],
+  [16, 'jump_ka_emi'],
+  [17, 'budget_khatam'],
+  [18, 'darwaza_bhadak_gaya'],
+  [19, 'chashma_laga_le'],
+  [20, 'chhod_de_bhai'],
+  [21, 'signal_gaya'],
+  [22, 'rang_badalta_duniya'],
+  [23, 'breaking_kalesh'],
+  [24, 'aawaz_aa_gayi'],
+  [25, 'chai_break'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -109,11 +140,23 @@ function cloneLevelData(def) {
 }
 
 export class LevelManager {
-  constructor({ input, audio, renderer, ui }) {
+  constructor({
+    input,
+    audio,
+    renderer,
+    ui,
+    isBotMode = null,
+    canRunAiDemo = null,
+    onRequestAiDemo = null,
+  }) {
     this.input = input;
     this.audio = audio;
     this.renderer = renderer;
     this.ui = ui;
+    this.isBotMode = typeof isBotMode === 'function' ? isBotMode : () => false;
+    this.canRunAiDemo = typeof canRunAiDemo === 'function' ? canRunAiDemo : () => false;
+    this.onRequestAiDemo = typeof onRequestAiDemo === 'function' ? onRequestAiDemo : null;
+    this.demoMode = false;
 
     this.levels = [];
     this.slugToIndex = new Map();
@@ -163,13 +206,37 @@ export class LevelManager {
     this._tabRoastShownThisAttempt = false;
     this._fakeSkipDeclinedThisAttempt = false;
 
+    this.playstyleProfiler = playstyleProfiler;
+    this.playstyleProfiler.init({ loadSaveData, persistSaveData });
+    this.chaosDirector = chaosDirector;
+    this.themeDirector = themeDirector;
+    onSaveReset(() => {
+      this.playstyleProfiler.syncFromStorage();
+      this.playstyleProfiler.resetAttempt({
+        slug: this.level?.slug || '',
+        isChapter2: this.activeIndex >= 15,
+        finalizePrevious: false,
+      });
+    });
+
     this.api = this._buildLevelApi();
     this.ctxAdapter = this._buildAdapterContext();
 
     if (typeof this.input.onStageClick === 'function') {
-      this.input.onStageClick(() => {
+      this.input.onStageClick((coords, e) => {
         if (this.state === GAME_STATE.SHAME_REPLAY && this.replayElapsed >= 0.35) {
           this._shameClickSkip = true;
+          return;
+        }
+        if (
+          this.state === GAME_STATE.PLAYING &&
+          !this.ui?.isTitleScreenVisible?.() &&
+          !this.ui?.isDrawerOpen?.() &&
+          !this.ui?.isPortraitLocked?.() &&
+          !this.ui?.isSettingsOpen?.() &&
+          typeof this.level?.onPointerDown === 'function'
+        ) {
+          this.level.onPointerDown(this.ctxAdapter, coords, e);
         }
       });
     }
@@ -249,6 +316,9 @@ export class LevelManager {
     if (typeof index !== 'number' || index < 0 || index >= this.levels.length) return;
 
     if (this.level) {
+      if (!this.ui.isTitleScreenVisible?.() && !this.demoMode) {
+        this.ui.triggerInkFlash?.();
+      }
       this.timers.clear();
       if (typeof this.level.onCleanup === 'function') {
         this.level.onCleanup(this.api);
@@ -290,7 +360,11 @@ export class LevelManager {
     this.ui.setRoastPopoverOpen?.(false);
     this.ui.hideSkipButton?.();
     this.ui.setFakeSkipPillVisible?.(false);
-    recordLevelStarted(this.activeIndex, this.levels.length);
+    if (!this.demoMode) {
+      recordLevelStarted(this.activeIndex, this.levels.length);
+      telemetry.recordStart(this.level.slug);
+      platformAdapter.gameplayStart();
+    }
 
     this.state = GAME_STATE.PLAYING;
     this.player.clearParticles();
@@ -299,6 +373,7 @@ export class LevelManager {
 
     this.input.setInputDelay(0);
     this.input.setJumpLocked(false);
+    this.audio.stopLongMemeStings?.();
     this.audio.stopMeme();
     this.audio.stopTheme();
     this.audio.resetChannelGains?.();
@@ -310,7 +385,11 @@ export class LevelManager {
     this.ui.hideClearBanner();
     this.ui.setShameReplayVisible(false);
 
-    const intro = this.level.narratorIntro || 'Good luck. You will need it.';
+    const intro = i18n.getLevelField(
+      this.level.slug,
+      'narratorIntro',
+      this.level.narratorIntro || 'Good luck. You will need it.'
+    );
     this._baseNarratorText = intro;
     this.ui.setHudMode({
       detached: false,
@@ -325,6 +404,15 @@ export class LevelManager {
     if (typeof this.renderer.resetCameraInstant === 'function') {
       this.renderer.resetCameraInstant();
     }
+
+    this.chaosDirector.disarm();
+    this.themeDirector.reset();
+    this.playstyleProfiler.syncFromStorage();
+    this.playstyleProfiler.resetAttempt({
+      slug: this.level.slug,
+      isChapter2: this.activeIndex >= 15,
+      finalizePrevious: false,
+    });
 
     if (typeof this.level.init === 'function') {
       this.level.init(this.ctxAdapter);
@@ -365,6 +453,7 @@ export class LevelManager {
 
     this.input.setInputDelay(0);
     this.input.setJumpLocked(false);
+    this.audio.stopLongMemeStings?.();
     this.ui.clearTraps();
     this.ui.hideSkipButton?.();
     this.ui.setShameReplayVisible(false);
@@ -374,6 +463,15 @@ export class LevelManager {
     if (typeof this.renderer.resetCameraInstant === 'function') {
       this.renderer.resetCameraInstant();
     }
+
+    const wasManualRestart = this.state === GAME_STATE.PLAYING && this.elapsed > 0;
+    this.chaosDirector.disarm();
+    this.themeDirector.reset();
+    this.playstyleProfiler.resetAttempt({
+      slug: this.level?.slug || '',
+      isChapter2: this.activeIndex >= 15,
+      finalizePrevious: wasManualRestart,
+    });
 
     if (typeof this.level.onRespawn === 'function') {
       this.level.onRespawn(this.ctxAdapter);
@@ -474,6 +572,9 @@ export class LevelManager {
     if (!this.level) return;
 
     this.renderer.update(dt);
+    this.themeDirector?.update?.(dt);
+
+    this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 
     this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 
@@ -612,6 +713,8 @@ export class LevelManager {
       debug: this.debugOverlay,
       attempt: this.attempt,
       timers: this.timers.getActive(),
+      chaosDirector: this.chaosDirector,
+      themeDirector: this.themeDirector,
     });
   }
 
@@ -626,6 +729,7 @@ export class LevelManager {
     }
 
     this.timers.step(1);
+    this.chaosDirector.update(dt, this.ctxAdapter);
     updatePlatforms(this.level.platforms, dt, this.elapsed);
 
     if (typeof this.level.update === 'function') {
@@ -650,6 +754,10 @@ export class LevelManager {
         this.player.onLand(impactVy);
       }
     );
+
+    this.playstyleProfiler.tick(this.player, this.input, dt, {
+      platforms: this.level?.platforms || [],
+    });
 
     if (this.level.entities?.length) {
       evaluateEntityHooks(this.player, this.level.entities, this.api);
@@ -728,7 +836,12 @@ export class LevelManager {
     }
 
     this.deaths += 1;
-    recordCareerDeath(this.level?.slug);
+    if (!this.demoMode) {
+      recordCareerDeath(this.level?.slug);
+      telemetry.recordDeath(this.level?.slug, reason);
+    }
+    this.playstyleProfiler.recordDeath((this.player.x + this.player.w * 0.5) / 32, reason);
+    this.chaosDirector.disarm();
     this.lastDeath = {
       roast,
       soundKey,
@@ -738,6 +851,7 @@ export class LevelManager {
     };
     this.player.setRageLevel(this.deaths);
     this.ui.setDeaths(this.deaths);
+    this.ui.triggerInkFlash?.();
     this.ui.setDeathSharePillVisible?.(false);
     this.ui.setFakeSkipPillVisible?.(false);
     this.ui.syncCareerUi?.();
@@ -871,6 +985,10 @@ export class LevelManager {
     return horizDist <= CHOKE_DISTANCE_PX;
   }
 
+  setDemoMode(active) {
+    this.demoMode = Boolean(active);
+  }
+
   triggerWin({ fake = false } = {}) {
     if (fake) {
       this.audio.play('fake_win');
@@ -879,6 +997,10 @@ export class LevelManager {
     if (this.state !== GAME_STATE.PLAYING) return;
 
     this.timers.clear();
+    this.chaosDirector.disarm();
+    if (!this.demoMode) {
+      this.playstyleProfiler.recordWin();
+    }
     this.clueRevealed = false;
     this.clueHintOpen = false;
     this.ui.hideClueButton?.();
@@ -893,7 +1015,7 @@ export class LevelManager {
       this.renderer.resetCameraInstant();
     }
 
-    if (typeof window.confetti === 'function') {
+    if (!this.demoMode && typeof window.confetti === 'function') {
       window.confetti({
         particleCount: 95,
         spread: 75,
@@ -902,7 +1024,7 @@ export class LevelManager {
     }
 
     const validAttempts = this.failedAttempts.filter((a) => a.length > 0);
-    const hasGhosts = this.deaths > 0 && validAttempts.length > 0;
+    const hasGhosts = !this.demoMode && this.deaths > 0 && validAttempts.length > 0;
     const maxFrames = hasGhosts
       ? Math.max(...validAttempts.map((a) => a.length))
       : 0;
@@ -916,8 +1038,11 @@ export class LevelManager {
       this._shameSkipShown = false;
       this.ui.setShameReplayVisible(true);
       this.ui.setNarrator(
-        this.level.narratorShame ||
-          'Behold: every terrible choice you just made.'
+        i18n.getLevelField(
+          this.level.slug,
+          'narratorShame',
+          this.level.narratorShame || 'Behold: every terrible choice you just made.'
+        )
       );
 
       if (this.audio.muted) {
@@ -947,10 +1072,13 @@ export class LevelManager {
       return;
     }
 
-    // Zero deaths -> show clear banner + play full alag_level.mp3 right away
+    // Zero deaths -> show clear banner + play full fanfare right away
     this.ui.setNarrator(
-      this.level.narratorZeroDeath ||
-        'Zero deaths? Suspicious. Enjoy the confetti anyway.'
+      i18n.getLevelField(
+        this.level.slug,
+        'narratorZeroDeath',
+        this.level.narratorZeroDeath || 'Zero deaths? Suspicious. Enjoy the confetti anyway.'
+      )
     );
     this._finishLevelClear();
   }
@@ -960,11 +1088,18 @@ export class LevelManager {
     this.ui.setShameReplayVisible(false);
     this.ui.setDeathSharePillVisible?.(false);
     this.audio.stopMeme();
+    if (this.demoMode) {
+      return;
+    }
     recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
+    telemetry.recordClear(this.level?.slug, this.elapsed);
+    platformAdapter.gameplayStop();
+    platformAdapter.happyTime(0.8);
     this.ui.syncCareerUi?.();
 
     const clearToken = ++this._clearToken;
     const hasNext = this.activeIndex < this.levels.length - 1;
+    const isSeason1Finale = this.level?.slug === 'bhag_darwaza';
     const clearTrack = this.deaths <= 1 ? 'alag_level' : 'win_gta';
 
     this._clearElapsed = 0;
@@ -977,12 +1112,12 @@ export class LevelManager {
         loop: false,
         onEnded: () => {
           this.ui.hideSkipButton?.();
-          if (hasNext && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
+          if (hasNext && !isSeason1Finale && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
             this._autoAdvanceNextLevel();
           }
         },
       });
-      if (hasNext && playRes?.started) {
+      if (hasNext && !isSeason1Finale && playRes?.started) {
         const clipDur =
           playRes.duration ||
           (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(clearTrack) : 2.0);
@@ -991,11 +1126,18 @@ export class LevelManager {
       }
     }
 
-    if (!hasNext && typeof this.level.onCampaignClear === 'function') {
+    if (isSeason1Finale && typeof this.level.onCampaignClear === 'function') {
       const handled = this.level.onCampaignClear(this.ctxAdapter, {
         levels: this.levels,
         deaths: this.deaths,
         ghosts: this.failedAttempts.length,
+        hasNext,
+        onNext: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.removeTrap('campaign-complete');
+          this.load(this.activeIndex + 1);
+        },
         onReplayKalesh: () => {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();
@@ -1012,11 +1154,17 @@ export class LevelManager {
       if (handled === true) return;
     }
 
-    if (!hasNext && typeof this.ui.showSeasonComplete === 'function') {
+    if (isSeason1Finale && typeof this.ui.showSeasonComplete === 'function') {
       this.ui.showSeasonComplete({
         levels: this.levels,
         deaths: this.deaths,
         ghosts: this.failedAttempts.length,
+        hasNext,
+        onNext: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.load(this.activeIndex + 1);
+        },
         onReplay: () => {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();
@@ -1036,27 +1184,56 @@ export class LevelManager {
       return;
     }
 
-    const rawTitle = this.level.clearTitle || 'Stage Cleared!';
-    const clearTitle = /^LVL \d+\b/.test(rawTitle)
-      ? rawTitle.replace(/^LVL \d+\b/, this.level.code)
-      : rawTitle;
+    const localizedRaw = i18n.getLevelField(
+      this.level?.slug,
+      'clearTitle',
+      this.level.clearTitle || 'Stage Cleared!'
+    );
+    const clearTitle = /^LVL \d+\b/.test(localizedRaw)
+      ? localizedRaw.replace(/^LVL \d+\b/, this.level.code)
+      : localizedRaw;
 
+    const isLevel03 = this.activeIndex === 2 || this.level?.slug === 'gaddari';
+    const isMilestone5 = (this.activeIndex + 1) % 5 === 0;
     this.ui.showClearBanner({
       title: clearTitle,
       deaths: this.deaths,
       ghosts: this.failedAttempts.length,
       hasNext,
+      hasBpReport: isMilestone5,
+      levelSlug: this.level?.slug || null,
+      onWatchStory: isLevel03
+        ? () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.ui.onWatchOriginStory?.();
+          }
+        : null,
       onReplay: () => {
         this.audio.fadeOut?.('theme', 120);
         this.ui.hideSkipButton?.();
         this.load(this.activeIndex);
       },
       onNext: () => {
-        this.audio.fadeOut?.('theme', 120);
-        this.ui.hideSkipButton?.();
-        this.load(this.activeIndex + 1);
+        this._advanceToLevel(this.activeIndex + 1);
       },
     });
+  }
+
+  _advanceToLevel(targetIndex) {
+    this.audio.fadeOut?.('theme', 120);
+    this.ui.hideSkipButton?.();
+    const isBot = Boolean(
+      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
+    );
+    if (platformAdapter.platform !== 'standalone' && !isBot) {
+      void platformAdapter.showInterstitial({ isBot }).then(() => {
+        this.load(targetIndex);
+      });
+      return;
+    }
+    void platformAdapter.showInterstitial({ isBot });
+    this.load(targetIndex);
   }
 
   _autoAdvanceNextLevel() {
@@ -1065,22 +1242,61 @@ export class LevelManager {
     this._clearCanAutoAdvance = false;
     this.ui.hideSkipButton?.();
     this.ui.hideClearBanner();
-    this.load(this.activeIndex + 1);
+    this._advanceToLevel(this.activeIndex + 1);
   }
 
   _pickRoast() {
     const pool = this.level?.roasts;
     if (pool && pool.length > 0) {
-      return pool[Math.floor(Math.random() * pool.length)];
+      return pool[(this.deaths + this.attempt) % pool.length];
     }
     return 'Skill issue detected.';
   }
 
+  _getEffectiveClueConfig() {
+    const slug = this.level?.slug;
+    if (this.level?.clue) {
+      return {
+        ...this.level.clue,
+        text: i18n.getLevelField(slug, 'clueText', this.level.clue.text || ''),
+      };
+    }
+    if (this.canRunAiDemo?.(slug)) {
+      return {
+        afterDeaths: 3,
+        buttonLabel: 'CLUE? 🤡',
+        text: i18n.getLevelField(
+          slug,
+          'clueText',
+          'Stuck? Tap AI BOT DEMO to watch the deterministic bot clear this level!'
+        ),
+        sound: 'yaad_aya',
+      };
+    }
+    return null;
+  }
+
+  applyLocale() {
+    if (!this.level) return;
+    if (this.state === GAME_STATE.PLAYING) {
+      const intro = i18n.getLevelField(
+        this.level.slug,
+        'narratorIntro',
+        this.level.narratorIntro || 'Good luck. You will need it.'
+      );
+      this._baseNarratorText = intro;
+      this.ui.setNarrator?.(intro);
+      this._syncClueUi();
+    }
+    this.ui.populateLevels?.(this.levels, this.activeIndex);
+  }
+
   _syncClueUi() {
-    const clueCfg = this.level?.clue;
+    const clueCfg = this._getEffectiveClueConfig();
     const minDeaths = clueCfg?.afterDeaths ?? 3;
     const eligible =
       Boolean(clueCfg) &&
+      !this.demoMode &&
       this.state === GAME_STATE.PLAYING &&
       this.deaths >= minDeaths;
 
@@ -1089,6 +1305,10 @@ export class LevelManager {
       this.ui.hideClueHint?.();
       return;
     }
+
+    const demoHandler = this.canRunAiDemo?.(this.level?.slug)
+      ? () => this.onRequestAiDemo?.({ slug: this.level?.slug })
+      : null;
 
     this.ui.showClueButton?.({
       label: clueCfg.buttonLabel || 'CLUE? 🤡',
@@ -1103,14 +1323,20 @@ export class LevelManager {
         onDismiss: () => {
           this.clueHintOpen = false;
         },
+        onWatchAiDemo: demoHandler,
       });
     }
   }
 
-  activateClue() {
-    const clueCfg = this.level?.clue;
+  activateClue({ bypassDeathGate = false } = {}) {
+    const clueCfg = this._getEffectiveClueConfig();
     const minDeaths = clueCfg?.afterDeaths ?? 3;
-    if (!clueCfg || this.state !== GAME_STATE.PLAYING || this.deaths < minDeaths) {
+    if (
+      !clueCfg ||
+      this.demoMode ||
+      this.state !== GAME_STATE.PLAYING ||
+      (!bypassDeathGate && this.deaths < minDeaths)
+    ) {
       return false;
     }
 
@@ -1126,6 +1352,10 @@ export class LevelManager {
     this.clueRevealed = true;
     this.clueHintOpen = true;
 
+    const demoHandler = this.canRunAiDemo?.(this.level?.slug)
+      ? () => this.onRequestAiDemo?.({ slug: this.level?.slug })
+      : null;
+
     this.ui.showClueButton?.({
       label: clueCfg.buttonLabel || 'CLUE? 🤡',
       keyHint: 'H',
@@ -1137,8 +1367,19 @@ export class LevelManager {
       onDismiss: () => {
         this.clueHintOpen = false;
       },
+      onWatchAiDemo: demoHandler,
     });
     return true;
+  }
+
+  async unlockClueWithRewardedAd() {
+    const isBot = Boolean(
+      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
+    );
+    return platformAdapter.showRewarded(
+      () => this.activateClue({ bypassDeathGate: true }),
+      { isBot }
+    );
   }
 
   _updateIdleDisrespect(dt) {
@@ -1229,6 +1470,11 @@ export class LevelManager {
       renderer: this.renderer,
       tiles,
       timers: this.timers,
+      playstyle: this.playstyleProfiler,
+      chaos: this.chaosDirector,
+      chaosDirector: this.chaosDirector,
+      theme: this.themeDirector,
+      themeDirector: this.themeDirector,
       get deaths() {
         return manager.deaths;
       },
@@ -1325,6 +1571,11 @@ export class LevelManager {
       renderer: this.renderer,
       timers: this.timers,
       tiles,
+      playstyle: this.playstyleProfiler,
+      chaos: this.chaosDirector,
+      chaosDirector: this.chaosDirector,
+      theme: this.themeDirector,
+      themeDirector: this.themeDirector,
       gfx: null,
       canvasCtx: null,
       get attempt() {

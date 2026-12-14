@@ -23,9 +23,15 @@ export class Player {
   constructor(x = 60, y = 400) {
     this.w = PHYSICS.PLAYER_WIDTH;
     this.h = PHYSICS.PLAYER_HEIGHT;
+    this._rngState = 0x51a7e123;
     this.reset(x, y);
     this.particles = [];
     this.rageLevel = 0;
+  }
+
+  _nextRand() {
+    this._rngState = (Math.imul(this._rngState, 1664525) + 1013904223) >>> 0;
+    return this._rngState / 4294967296;
   }
 
   reset(x, y) {
@@ -79,18 +85,18 @@ export class Player {
     const bodyColor = this.getBodyColor();
 
     for (let i = 0; i < 18; i++) {
-      const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.3;
-      const speed = 130 + Math.random() * 260;
+      const angle = (Math.PI * 2 * i) / 18 + (this._nextRand() - 0.5) * 0.3;
+      const speed = 130 + this._nextRand() * 260;
       this.particles.push({
         kind: 'shard',
-        x: cx + (Math.random() - 0.5) * 10,
-        y: cy + (Math.random() - 0.5) * 10,
+        x: cx + (this._nextRand() - 0.5) * 10,
+        y: cy + (this._nextRand() - 0.5) * 10,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 110,
-        size: 5 + Math.random() * 6,
-        rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 14,
-        life: 0.45 + Math.random() * 0.25,
+        size: 5 + this._nextRand() * 6,
+        rot: this._nextRand() * Math.PI * 2,
+        vRot: (this._nextRand() - 0.5) * 14,
+        life: 0.45 + this._nextRand() * 0.25,
         maxLife: 0.7,
         color: i % 3 === 0 ? COLORS.CARD_WHITE : bodyColor,
       });
@@ -143,14 +149,14 @@ export class Player {
       this._steamTimer += dt;
       if (this._steamTimer >= interval) {
         this._steamTimer = 0;
-        const side = Math.random() < 0.5 ? -1 : 1;
+        const side = this._nextRand() < 0.5 ? -1 : 1;
         this.particles.push({
           kind: 'steam',
           x: this.x + this.w * 0.5 + side * 9,
           y: this.y - 2,
-          vx: side * (16 + Math.random() * 18),
-          vy: -48 - Math.random() * 24,
-          size: 5 + Math.random() * 3,
+          vx: side * (16 + this._nextRand() * 18),
+          vy: -48 - this._nextRand() * 24,
+          size: 5 + this._nextRand() * 3,
           life: 0.42,
           maxLife: 0.42,
           color: COLORS.CARD_WHITE,
@@ -185,12 +191,12 @@ export class Player {
     for (let i = 0; i < count; i++) {
       this.particles.push({
         kind: 'dust',
-        x: x + (Math.random() - 0.5) * 12,
-        y: y - Math.random() * 3,
-        vx: (Math.random() - 0.5) * 85 * scale,
-        vy: -(18 + Math.random() * 48) * scale,
-        size: (3.5 + Math.random() * 3.5) * scale,
-        life: 0.25 + Math.random() * 0.14,
+        x: x + (this._nextRand() - 0.5) * 12,
+        y: y - this._nextRand() * 3,
+        vx: (this._nextRand() - 0.5) * 85 * scale,
+        vy: -(18 + this._nextRand() * 48) * scale,
+        size: (3.5 + this._nextRand() * 3.5) * scale,
+        life: 0.25 + this._nextRand() * 0.14,
         maxLife: 0.39,
         color: '#E5E0D5',
       });

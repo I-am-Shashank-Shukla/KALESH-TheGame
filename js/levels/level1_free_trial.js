@@ -1,5 +1,6 @@
 import { COLORS, LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, rectTiles } = tiles;
@@ -138,7 +139,11 @@ function drawPaperFloorBlock(g, x, w, { sliding = false, skidActive = false } = 
     g.font = '800 10px "JetBrains Mono", monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(skidActive ? 'KHISAK GAYA >>' : '100% PAKKA?', x + w * 0.5, FLOOR_Y + 24);
+    g.fillText(
+      i18n.pick(skidActive ? 'SLIPPED AWAY >>' : '100% SOLID?', skidActive ? 'KHISAK GAYA >>' : '100% PAKKA?'),
+      x + w * 0.5,
+      FLOOR_Y + 24
+    );
   }
 }
 
@@ -304,7 +309,11 @@ function drawShyExitDoor(g) {
     g.strokeRect(tagX, bubbleY, tagW, 18);
     g.fillStyle = COLORS.INK;
     g.font = '800 9px "JetBrains Mono", monospace';
-    g.fillText(state.doorRunning ? 'BHAAGO!! 💨' : 'AA GAYA? 👀', tagX + tagW * 0.5, bubbleY + 9.5);
+    g.fillText(
+      state.doorRunning ? i18n.pick('RUN AWAY!! 💨', 'BHAAGO!! 💨') : i18n.pick('MADE IT? 👀', 'AA GAYA? 👀'),
+      tagX + tagW * 0.5,
+      bubbleY + 9.5
+    );
   }
 
   g.restore();
@@ -364,7 +373,10 @@ const level2BharosaMatKar = {
       state.slidingActive = true;
       const slideSfx = ctx.audio?.hasSound?.('cartoon_tiptoe') ? 'cartoon_tiptoe' : 'click';
       ctx.audio?.play?.(slideSfx);
-      ctx.ui?.showToast?.('Floor thoda aage khisak gaya! 😂', 2200);
+      ctx.ui?.showToast?.(
+        i18n.pick('The floor just slid forward! 😂', 'Floor thoda aage khisak gaya! 😂'),
+        2200
+      );
     }
 
     if (state.slidingActive) {
@@ -384,13 +396,17 @@ const level2BharosaMatKar = {
       hero.y + hero.h > FLOOR_Y + 14
     ) {
       if (state.floorSlid) {
-        ctx.triggerDeath('Zameen ne hi saath chhod diya! 🕳️', 'faaah', {
-          reason: 'floor_slide',
-        });
+        ctx.triggerDeath(
+          i18n.pick('Even the ground abandoned you! 🕳️', 'Zameen ne hi saath chhod diya! 🕳️'),
+          'faaah',
+          { reason: 'floor_slide' }
+        );
       } else {
-        ctx.triggerDeath('2 tile ka gaddha bhi cross nahi hua?! 🕳️', 'ghop_ghop', {
-          reason: 'pit_1',
-        });
+        ctx.triggerDeath(
+          i18n.pick('Could not even clear a 2-tile pit?! 🕳️', '2 tile ka gaddha bhi cross nahi hua?! 🕳️'),
+          'ghop_ghop',
+          { reason: 'pit_1' }
+        );
       }
       return;
     }
@@ -405,7 +421,10 @@ const level2BharosaMatKar = {
       const scootSfx = ctx.audio?.hasSound?.('cartoon_tiptoe') ? 'cartoon_tiptoe' : 'record_scratch';
       ctx.audio?.play?.(scootSfx);
       ctx.audio?.play?.('bonk');
-      ctx.ui?.showToast?.('Itni jaldi kya hai? Thoda aur chal! 🚪💨', 2300);
+      ctx.ui?.showToast?.(
+        i18n.pick('What is the rush? Walk a bit more! 🚪💨', 'Itni jaldi kya hai? Thoda aur chal! 🚪💨'),
+        2300
+      );
     }
 
     if (state.doorRunning) {
@@ -424,9 +443,11 @@ const level2BharosaMatKar = {
     }
 
     if (state.spikePopped && rectsOverlap(hero, SHY_SPIKE_HAZARD_BOX)) {
-      ctx.triggerDeath('Darwaza bhaag gaya aur spike chhod gaya! 🌵😂', 'wrong', {
-        reason: 'shy_door_spike',
-      });
+      ctx.triggerDeath(
+        i18n.pick('The door bolted and left a spike! 🌵😂', 'Darwaza bhaag gaya aur spike chhod gaya! 🌵😂'),
+        'wrong',
+        { reason: 'shy_door_spike' }
+      );
       return;
     }
   },
@@ -438,13 +459,13 @@ const level2BharosaMatKar = {
         return {
           reason: 'floor_slide',
           soundKey: 'faaah',
-          roast: 'Zameen ne hi saath chhod diya! 🕳️',
+          roast: i18n.pick('Even the ground abandoned you! 🕳️', 'Zameen ne hi saath chhod diya! 🕳️'),
         };
       }
       return {
         reason: 'pit_1',
         soundKey: 'ghop_ghop',
-        roast: '2 tile ka gaddha bhi cross nahi hua?! 🕳️',
+        roast: i18n.pick('Could not even clear a 2-tile pit?! 🕳️', '2 tile ka gaddha bhi cross nahi hua?! 🕳️'),
       };
     }
     return null;

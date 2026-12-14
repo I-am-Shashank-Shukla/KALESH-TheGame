@@ -6,10 +6,10 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover"
   />
-  <title>KALESH — Free Indian Rage-Bait Platformer</title>
+  <title>KALESH — Rage-Bait Puzzle Platformer</title>
   <meta
     name="description"
-    content="Play KALESH free in your browser — 15 handcrafted Indian Paper-Ink rage-bait chambers built to test your trust issues on desktop and mobile."
+    content="Play KALESH free in your browser — 26 handcrafted Paper-Ink rage-bait chambers built to test your trust issues on desktop and mobile."
   />
   <meta name="theme-color" content="#F2EEE4" />
 
@@ -19,47 +19,47 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/icon-180.png?v=2" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <!-- Social Share / OpenGraph / SEO (Absolute URLs synced with site.config.json) -->
+  <!-- Social Share / OpenGraph / SEO -->
   <link rel="canonical" href="https://kalesh-thegame.pages.dev/" />
-  <meta property="og:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <meta property="og:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     property="og:description"
-    content="15 handcrafted Paper-Ink puzzle traps. Trust nobody, beat Sharma Ji, and collect your emotional damage receipt."
+    content="26 handcrafted Paper-Ink puzzle traps. Trust nobody, survive the betrayal, and share your BP Medical Report."
   />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="en_IN" />
   <meta property="og:url" content="https://kalesh-thegame.pages.dev/" />
-  <meta property="og:image" content="https://kalesh-thegame.pages.dev/assets/images/og-kalesh.png" />
+  <meta property="og:image" content="https://kalesh-thegame.pages.dev/assets/images/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="KALESH — Free Indian Rage-Bait Platformer" />
+  <meta name="twitter:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     name="twitter:description"
-    content="15 handcrafted Paper-Ink puzzle traps. Free to play in desktop and mobile browsers."
+    content="26 handcrafted Paper-Ink puzzle traps. Free to play in desktop and mobile browsers."
   />
-  <meta name="twitter:image" content="https://kalesh-thegame.pages.dev/assets/images/og-kalesh.png" />
+  <meta name="twitter:image" content="https://kalesh-thegame.pages.dev/assets/images/og-cover.png" />
 
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "VideoGame",
       "name": "KALESH",
-      "description": "Free 15-chamber Indian Paper-Ink rage-bait puzzle platformer playable in desktop and mobile browsers.",
+      "description": "Free 26-chamber Paper-Ink rage-bait puzzle platformer playable in desktop and mobile browsers.",
       "url": "https://kalesh-thegame.pages.dev/",
-      "image": "https://kalesh-thegame.pages.dev/assets/images/og-kalesh.png",
+      "image": "https://kalesh-thegame.pages.dev/assets/images/og-cover.png",
       "genre": ["Puzzle", "Platformer"],
       "playMode": "SinglePlayer",
       "applicationCategory": "Game",
       "operatingSystem": "Web Browser",
-      "inLanguage": "en-IN",
+      "inLanguage": "en",
       "isAccessibleForFree": true,
       "numberOfPlayers": 1
     }
   </script>
 
-  <link rel="stylesheet" href="css/fonts.css?v=3" />
-  <link rel="stylesheet" href="css/style.css?v=5" />
+  <link rel="stylesheet" href="css/fonts.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=8" />
   <script src="js/vendor/confetti.browser.min.js" defer></script>
 </head>
 <body>
@@ -100,6 +100,14 @@
       <div id="hud-narrator-box" class="narrator-box" aria-live="polite">
         <span class="narrator-tag">NARRATOR:</span>
         <span id="hud-narrator-text">Calibration room. Try not to embarrass yourself.</span>
+        <button
+          id="btn-narrator-ai-demo"
+          class="narrator-demo-btn hidden"
+          type="button"
+          title="Watch deterministic AI bot clear this level"
+        >
+          🤖 AI BOT DEMO
+        </button>
       </div>
 
       <div class="hud-right">
@@ -121,6 +129,16 @@
           aria-label="Restart Level"
         >
           ↺
+        </button>
+        <button
+          id="btn-hud-mute"
+          class="ink-btn ink-btn--icon hud-mute-btn"
+          type="button"
+          title="Toggle Audio (M)"
+          aria-label="Toggle Audio"
+          aria-pressed="false"
+        >
+          🔊
         </button>
         <button
           id="btn-settings"
@@ -154,7 +172,7 @@
       </div>
       <div class="roast-popover-rank">
         <span class="rank-skull-pill">💀 <strong id="popover-career-deaths">0</strong></span>
-        <span id="popover-rank-title" class="rank-title-chip">FRESH BAKRA</span>
+        <span id="popover-rank-title" class="rank-title-chip">FRESH TARGET</span>
       </div>
       <button id="btn-popover-share" class="ink-btn ink-btn--yellow roast-popover-share" type="button">
         📲 CHALLENGE A FRIEND
@@ -172,8 +190,11 @@
           <h2>SELECT YOUR TRAUMA</h2>
         </div>
         <div class="drawer-header-actions">
+          <button id="btn-drawer-bp" class="ink-btn ink-btn--amber drawer-share-btn" type="button">
+            📤 <span class="share-full-text">SHARE BP REPORT</span><span class="bp-short-text">BP</span>
+          </button>
           <button id="btn-drawer-share" class="ink-btn ink-btn--yellow drawer-share-btn" type="button">
-            📲 CHALLENGE A FRIEND
+            📲 <span class="share-full-text">CHALLENGE A FRIEND</span><span class="bp-short-text">SHARE</span>
           </button>
           <button id="btn-close-drawer" class="ink-btn ink-btn--icon" type="button" aria-label="Close Level Select">
             ✕
@@ -190,7 +211,7 @@
           aria-selected="true"
           data-page="1"
         >
-          <span>PAGE 1</span>
+          <span>CH 1</span>
           <small id="tab-page-1-meta" class="tab-meta">0 / --</small>
         </button>
         <button
@@ -201,8 +222,8 @@
           aria-selected="false"
           data-page="2"
         >
-          <span>PAGE 2 🔒</span>
-          <small class="tab-meta">16–30</small>
+          <span>CH 2</span>
+          <small class="tab-meta">16–26</small>
         </button>
         <button
           id="tab-page-3"
@@ -212,7 +233,7 @@
           aria-selected="false"
           data-page="3"
         >
-          <span>PAGE 3 🔒</span>
+          <span>CH 3 🔒</span>
           <small class="tab-meta">31–45</small>
         </button>
       </div>
@@ -222,28 +243,25 @@
         <section id="level-page-1" class="level-page" data-page="1">
           <div class="season-banner season-banner--live">
             <div>
-              <h3>SEASON 1: BHAROSA MAT KAR</h3>
-              <p>Simple sequential traps. Zero mercy.</p>
+              <h3 id="s1-banner-title">SEASON 1: TRUST NOBODY</h3>
+              <p id="s1-banner-sub">Simple sequential traps. Zero mercy.</p>
             </div>
             <span id="season1-status-pill" class="season-pill season-pill--live">PLAYABLE NOW</span>
           </div>
           <div id="level-list" class="level-list"></div>
         </section>
 
-        <!-- PAGE 2: SEASON 2 COMING SOON -->
+        <!-- PAGE 2: SEASON 2 (CH.2 EARLY ACCESS) -->
         <section id="level-page-2" class="level-page hidden" data-page="2">
           <div class="season-banner season-banner--soon">
             <div>
-              <h3>SEASON 2: AI TERA BAAP</h3>
-              <p><strong>CHAPTER 2 — DROPPING IN 5 DAYS</strong> · Adaptive traps that read your playstyle + live chaos events every attempt.</p>
+              <h3 id="s2-banner-title">SEASON 2: ENGINE BETRAYAL</h3>
+              <p id="s2-banner-sub">Adaptive traps that read your playstyle + chaos events every attempt.</p>
             </div>
-            <span class="season-pill season-pill--vermilion">LVL 16–30</span>
+            <span id="s2-banner-badge" class="season-pill season-pill--vermilion">LVL 16–26 LIVE</span>
           </div>
           <div class="season-stage-wrap">
-            <div class="slanted-stamp slanted-stamp--vermilion">
-              CHAPTER 2 — DROPPING IN 5 DAYS
-            </div>
-            <div id="level-list-s2" class="level-list level-list--teaser"></div>
+            <div id="level-list-s2" class="level-list"></div>
           </div>
           <div class="season-footer-bar">
             <button id="btn-notify-s2" class="ink-btn ink-btn--amber notify-btn" type="button">
@@ -257,13 +275,13 @@
           <div class="season-banner season-banner--boss">
             <div>
               <h3>SEASON 3: IQ TEST (FINAL BOSS)</h3>
-              <p>Maximum difficulty. Maximum roasting. Pure intelligence traps.</p>
+              <p>Maximum difficulty. Maximum trolling. Pure logic traps.</p>
             </div>
             <span class="season-pill season-pill--dark">LVL 31–45</span>
           </div>
           <div class="season-stage-wrap">
-            <div class="slanted-stamp slanted-stamp--dark">
-              COMING SOON — EXTRA PHONE LEKE AANA
+            <div id="s3-slanted-stamp" class="slanted-stamp slanted-stamp--dark">
+              COMING SOON — BRING A SPARE KEYBOARD
             </div>
             <div id="level-list-s3" class="level-list level-list--teaser level-list--dark"></div>
           </div>
@@ -287,6 +305,13 @@
           SHAME REPLAY
         </div>
 
+        <!-- Live Deterministic AI Bot Demo Active Badge -->
+        <div id="ai-demo-badge" class="ai-demo-badge hidden" role="status" aria-live="polite">
+          <span class="ai-demo-label">🤖 DETERMINISTIC QA BOT ACTIVE</span>
+          <span class="ai-demo-sep" aria-hidden="true">·</span>
+          <button id="btn-ai-demo-stop" class="ai-demo-stop-btn" type="button">[ STOP ]</button>
+        </div>
+
         <!-- Death #10+ Viral Share Pill -->
         <button
           id="death-share-pill"
@@ -294,17 +319,27 @@
           type="button"
           aria-label="Challenge a friend after 10 deaths"
         >
-          Apne dost ko bhi fasao 🤡 📲
+          Trap a friend too 🤡 📲
         </button>
 
-        <!-- Death #12+ Fake ₹50 Skip Trap -->
+        <!-- Death #12+ Fake Skip Trap -->
         <button
           id="btn-fake-skip"
           class="ink-btn ink-btn--amber fake-skip-pill hidden"
           type="button"
-          aria-label="Pay 50 rupees to skip level"
+          aria-label="Skip level trap"
         >
-          SKIP LEVEL (₹50)
+          SKIP LEVEL ($99)
+        </button>
+
+        <!-- Fever Meta: Death #6+ Dodging Easy Mode Bait -->
+        <button
+          id="btn-easy-mode-bait"
+          class="ink-btn ink-btn--yellow easy-mode-bait hidden"
+          type="button"
+          aria-label="Enable Easy Mode"
+        >
+          ✨ EASY MODE
         </button>
 
         <!-- Tactile SKIP Button for Long Memes / Shame Replay / Clear -->
@@ -312,6 +347,14 @@
           <span>SKIP ⏭</span>
           <span id="skip-key-tag" class="skip-key-tag">SPACE</span>
         </button>
+
+        <!-- Tactile Cinematic Intro Skip Button -->
+        <button id="btn-intro-skip" class="ink-btn ink-btn--yellow intro-skip-btn hidden" type="button" aria-label="Skip Intro Cinematic">
+          SKIP &gt;&gt;
+        </button>
+
+        <!-- Crisp <160ms Death / Restart Paper-Ink Flash Overlay -->
+        <div id="ink-flash-overlay" class="ink-flash-overlay hidden" aria-hidden="true"></div>
 
         <!-- Level Clear / Season 1 Complete Banner -->
         <div id="clear-banner" class="stage-banner hidden" role="dialog" aria-modal="false">
@@ -321,6 +364,9 @@
             <p id="banner-stats" class="banner-stats">Deaths: 00 | Shame Ghosts: 00</p>
             <div id="season-complete-box" class="season-complete-box hidden"></div>
             <div class="banner-actions">
+              <button id="btn-banner-bp" class="ink-btn ink-btn--amber hidden" type="button">
+                📤 SHARE BP REPORT
+              </button>
               <button id="btn-banner-share" class="ink-btn ink-btn--amber hidden" type="button">
                 📲 CHALLENGE A FRIEND
               </button>
@@ -329,6 +375,9 @@
               </button>
               <button id="btn-banner-levels" class="ink-btn hidden" type="button">
                 🗺 LEVELS
+              </button>
+              <button id="btn-banner-story" class="ink-btn ink-btn--white hidden" type="button">
+                🎬 Watch Origin Story
               </button>
               <button id="btn-banner-replay" class="ink-btn ink-btn--yellow" type="button">
                 Replay Level
@@ -342,21 +391,12 @@
       </div>
     </main>
 
-    <!-- Portrait Rotate Hint Pill -->
-    <div id="rotate-hint-pill" class="rotate-hint-pill hidden" role="note">
-      <span>📱 Rotate for bigger view</span>
-      <button id="btn-dismiss-rotate-hint" class="rotate-hint-close" type="button" aria-label="Dismiss rotate hint">
-        ✕
-      </button>
-    </div>
-
     <!-- Desktop Controls Hint -->
     <footer id="controls-hint" class="controls-hint">
-      <span><strong>MOVE:</strong> A/D or ←/→</span>
-      <span><strong>JUMP:</strong> W / ↑ / SPACE (hold for high arc)</span>
-      <span><strong>RESET:</strong> R</span>
-      <span><strong>MUTE:</strong> M</span>
-      <span><strong>DEBUG:</strong> F3</span>
+      <span><strong>A/D</strong> or <strong>←/→</strong> Move</span>
+      <span><strong>Space / W</strong> Jump</span>
+      <span><strong>R</strong> Restart</span>
+      <span><strong>M</strong> Mute</span>
     </footer>
 
     <!-- Responsive Mobile Touch Controls -->
@@ -376,21 +416,11 @@
     <!-- KALESH Tactile Paper-Ink Editorial Main Menu -->
     <section id="title-screen" class="title-screen main-menu-screen" role="dialog" aria-modal="true" aria-label="KALESH Main Menu">
       <div class="menu-top-strip">
-        <span class="menu-issue-stamp">EDITORIAL // VOL. 01</span>
+        <div id="menu-rank-badge" class="menu-rank-badge" title="Live Career Roast Rank">
+          <span class="rank-deaths-count">💀 <strong id="menu-career-deaths">0</strong></span>
+          <span id="menu-rank-title" class="rank-title-text">FRESH TARGET</span>
+        </div>
         <div class="menu-rank-cluster">
-          <div id="menu-rank-badge" class="menu-rank-badge" title="Live Career Roast Rank">
-            <span class="rank-deaths-count">💀 <strong id="menu-career-deaths">0</strong></span>
-            <span id="menu-rank-title" class="rank-title-text">FRESH BAKRA</span>
-          </div>
-          <button
-            id="btn-menu-mute"
-            class="ink-btn ink-btn--icon menu-mini-btn"
-            type="button"
-            title="Toggle Audio"
-            aria-label="Toggle Mute"
-          >
-            🔊
-          </button>
           <button
             id="btn-menu-settings"
             class="ink-btn ink-btn--icon menu-mini-btn"
@@ -417,22 +447,17 @@
           <!-- Animated Peeking Paper-Ink Blue Hero -->
           <div class="peeking-hero-wrap" aria-hidden="true">
             <svg class="peeking-hero-svg" viewBox="0 0 88 48" width="88" height="48">
-              <!-- Body peeking over the KALESH block -->
-              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3.5" />
-              <!-- Angry-cute brow creases -->
-              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#1E1D1A" stroke-width="2.5" stroke-linecap="round" />
-              <!-- Eyes container (animated blink / glance in CSS) -->
+              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#111111" stroke-width="3.5" />
+              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
               <g class="peeking-eyes">
-                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
-                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#1E1D1A" stroke-width="2.2" />
-                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#1E1D1A" />
-                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#1E1D1A" />
+                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#111111" />
+                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#111111" />
               </g>
-              <!-- Nervous smirk -->
-              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#1E1D1A" stroke-width="2.4" stroke-linecap="round" />
-              <!-- Left & Right ink hands gripping top of letters -->
-              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
-              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#1E1D1A" stroke-width="3" />
+              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" />
+              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
+              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
             </svg>
           </div>
           <h1 class="title-logo">KALESH</h1>
@@ -443,20 +468,41 @@
         </div>
 
         <div class="menu-primary-actions">
-          <button id="btn-start-game" class="ink-btn ink-btn--amber title-cta" type="button">
+          <button id="btn-start-game" class="ink-btn ink-btn--vermilion title-cta" type="button">
             ▶ PLAY
           </button>
           <div class="menu-secondary-row">
             <button id="btn-menu-levels" class="ink-btn ink-btn--white menu-sec-btn" type="button">
               🗺 LEVELS
             </button>
-            <button id="btn-menu-share" class="ink-btn ink-btn--vermilion menu-sec-btn" type="button">
-              📲 SEND TO A VICTIM
+            <button id="btn-menu-intro" class="ink-btn ink-btn--white menu-sec-btn menu-intro-btn" type="button" title="Watch Origin Story">
+              🎬 STORY
+            </button>
+            <button
+              id="btn-lang-toggle"
+              class="ink-btn ink-btn--white menu-lang-btn"
+              type="button"
+              title="Switch Language: English / Hinglish"
+              aria-label="Switch Language"
+            >
+              🌐 <span class="lang-opt is-active" data-lang="en">EN</span><span aria-hidden="true">/</span><span class="lang-opt" data-lang="hinglish">HINGLISH</span>
+            </button>
+            <button
+              id="btn-menu-mute"
+              class="ink-btn ink-btn--icon menu-mini-btn menu-sec-mute"
+              type="button"
+              title="Toggle Audio"
+              aria-label="Toggle Mute"
+            >
+              🔊
             </button>
           </div>
         </div>
 
         <div class="menu-troll-footer">
+          <button id="btn-menu-share" class="report-bug-link menu-share-chip" type="button">
+            📲 SEND TO A FRIEND
+          </button>
           <button
             id="btn-easy-mode"
             class="easy-mode-switch"
@@ -470,24 +516,37 @@
             </span>
           </button>
 
+          <button
+            id="btn-menu-ai-qa"
+            class="report-bug-link menu-ai-qa-btn"
+            type="button"
+            title="Watch Deterministic QA Bot Clear Active Level"
+          >
+            🤖 AI QA
+          </button>
+
           <button id="btn-report-bug" class="report-bug-link" type="button">
             REPORT BUG
           </button>
         </div>
       </div>
 
-      <p class="menu-bottom-note">Trust Nobody // Press SPACE or Tap ▶ to begin suffering</p>
+      <p class="menu-bottom-note">
+        <span>Trust Nobody</span>
+        <span class="credit-sep" data-outbound-link aria-hidden="true"> · </span>
+        <span class="menu-credit-brand" data-outbound-link>Shashank.dev</span>
+      </p>
 
       <details id="about-kalesh-faq" class="menu-faq-details">
-        <summary class="menu-faq-summary">About KALESH / Controls / FAQ</summary>
+        <summary id="faq-summary" class="menu-faq-summary">About KALESH / Controls / FAQ</summary>
         <div class="menu-faq-body">
-          <p>
-            <strong>About:</strong> KALESH is a 15-chamber Indian Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.
+          <p id="faq-about">
+            <strong>About:</strong> KALESH is a 26-stage Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.
           </p>
-          <p>
+          <p id="faq-controls">
             <strong>Controls:</strong> Move with <code>A/D</code> or <code>←/→</code> (or Left/Right touch buttons), hold <code>W / ↑ / SPACE / JUMP</code> for higher arcs, <code>R</code> to restart, <code>M</code> to mute, and <code>H</code> for clues after 3 deaths.
           </p>
-          <p>
+          <p id="faq-faq">
             <strong>FAQ:</strong> Progress saves automatically in your browser (<code>kalesh_save_v1</code>). Switch between Auto/Outside/Overlay touch controls or Left-Handed layout anytime via <strong>⚙️ Settings</strong>.
           </p>
         </div>
@@ -565,71 +624,15 @@
 
     <!-- Global Crisp Roast / Share / Alert Toast -->
     <div id="kalesh-toast" class="kalesh-toast hidden" role="status" aria-live="polite"></div>
-
-    <!-- Strict Mobile Portrait Lock & Troll Revenge Overlay -->
-    <div
-      id="portraitLockOverlay"
-      class="portrait-lock-overlay hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="portrait-lock-title"
-    >
-      <div id="portrait-lock-card" class="portrait-lock-card">
-        <div class="portrait-lock-visual" aria-hidden="true">
-          <svg
-            id="portrait-lock-mascot"
-            class="portrait-mascot-svg"
-            viewBox="0 0 64 64"
-            width="64"
-            height="64"
-            data-rage="0"
-          >
-            <rect x="6" y="6" width="52" height="52" rx="11" fill="#F04438" stroke="#111111" stroke-width="5.5" />
-            <g class="portrait-brows">
-              <path class="portrait-brow portrait-brow--left" d="M15 20 L29 25" stroke="#111111" stroke-width="4.5" stroke-linecap="round" />
-              <path class="portrait-brow portrait-brow--right" d="M49 20 L35 25" stroke="#111111" stroke-width="4.5" stroke-linecap="round" />
-            </g>
-            <circle cx="23" cy="30" r="5" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
-            <circle cx="41" cy="30" r="5" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
-            <circle cx="24" cy="31" r="2.2" fill="#111111" />
-            <circle cx="40" cy="31" r="2.2" fill="#111111" />
-            <path d="M21 44 Q32 39 43 44" fill="none" stroke="#111111" stroke-width="3.6" stroke-linecap="round" />
-          </svg>
-          <span class="portrait-arrow-cue">↻</span>
-          <svg class="rotating-phone-svg" viewBox="0 0 48 48" width="46" height="46">
-            <rect x="13" y="5" width="22" height="38" rx="4" fill="#FFFDF8" stroke="#111111" stroke-width="3.2" />
-            <rect x="16.5" y="10" width="15" height="24" fill="#FFE853" stroke="#111111" stroke-width="2" />
-            <circle cx="24" cy="38.5" r="1.8" fill="#111111" />
-          </svg>
-        </div>
-
-        <span class="portrait-lock-badge">🚫 PORTRAIT MODE BLOCKED</span>
-        <h2 id="portrait-lock-title" class="portrait-lock-headline">REELS DEKH RAHA HAI KYA? 📱</h2>
-        <p class="portrait-lock-sub">
-          Phone <strong>TEDA (Landscape)</strong> kar! Seedhe phone mein KALESH nahi chalega.
-        </p>
-
-        <p id="portrait-lock-status" class="portrait-lock-status hidden" aria-live="polite"></p>
-
-        <div class="portrait-lock-actions">
-          <button id="btn-force-landscape" class="ink-btn ink-btn--yellow portrait-force-btn" type="button">
-            ⛶ FORCE LANDSCAPE MODE
-          </button>
-          <button id="btn-portrait-bait" class="ink-btn ink-btn--white portrait-bait-btn" type="button">
-            Main Portrait Mein Hi Khelunga 🤡
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <noscript>
     <div class="noscript-fallback">
-      <h1>KALESH — Free Indian Rage-Bait Platformer</h1>
-      <p>JavaScript is required to run KALESH's 15 interactive Canvas chambers and Web Audio engine. Enable JavaScript and reload to play.</p>
+      <h1>KALESH — Free Paper-Ink Rage-Bait Platformer</h1>
+      <p>JavaScript is required to run KALESH's 26 interactive Canvas chambers and Web Audio engine. Enable JavaScript and reload to play.</p>
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

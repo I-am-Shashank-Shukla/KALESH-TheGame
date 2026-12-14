@@ -12,6 +12,7 @@ export class Renderer {
     this.shakeTimer = 0;
     this.shakeDuration = 0;
     this.shakeMagnitude = 0;
+    this._shakeTick = 0;
 
     this.roastBubble = null; // { x, y, text, timer }
 
@@ -27,6 +28,7 @@ export class Renderer {
     this.grayscaleFactor = 0;
     this.targetGrayscale = 0;
     this.skipPromptText = '';
+    this.feverMetaTrolls = null;
 
     this.syncSize();
     window.addEventListener('resize', () => this.syncSize());
@@ -75,6 +77,10 @@ export class Renderer {
       this.targetGrayscale = 0;
       this.skipPromptText = '';
     }
+  }
+
+  setMetaOverlay(metaEngine) {
+    this.feverMetaTrolls = metaEngine || null;
   }
 
   setSkipPrompt(text = '') {
@@ -137,21 +143,25 @@ export class Renderer {
     debug = false,
     attempt = 1,
     timers = [],
+    chaosDirector = null,
+    themeDirector = null,
   }) {
     const ctx = this.ctx;
+    const palette = themeDirector?.getPalette?.() || null;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Clear with drafting paper cream
-    ctx.fillStyle = COLORS.BG_PAPER;
+    // Clear with active era background (defaults to Paper-Ink cream)
+    ctx.fillStyle = palette?.bg || COLORS.BG_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Compute decaying screen shake offset
+    // Compute decaying deterministic screen shake offset
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeTimer > 0 && this.shakeDuration > 0) {
+      this._shakeTick = (this._shakeTick + 1) | 0;
       const intensity = (this.shakeTimer / this.shakeDuration) * this.shakeMagnitude;
-      shakeX = (Math.random() * 2 - 1) * intensity;
-      shakeY = (Math.random() * 2 - 1) * intensity;
+      shakeX = Math.sin(this._shakeTick * 2.17) * intensity;
+      shakeY = Math.cos(this._shakeTick * 3.11) * intensity;
     }
 
     // Clamp camera spotlight so zoomed viewport remains strictly inside [0..960, 0..540]
@@ -172,7 +182,11 @@ export class Renderer {
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    this._drawDraftingGrid(ctx);
+    if (!palette || palette.drawGrid) {
+      this._drawDraftingGrid(ctx, palette);
+    } else if (themeDirector?.isBrokenTv?.()) {
+      themeDirector.drawBackdrop?.(ctx, { width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
+    }
 
     if (level && typeof level.drawBackground === 'function' && ctxAdapter) {
       ctxAdapter.gfx = ctx;
@@ -193,7 +207,15 @@ export class Renderer {
         ctx.rect(cr.x, cr.y, cr.w, cr.h);
         ctx.clip();
       }
-      if (arenaTf.angle) {
+      if (arenaTf.scale !== undefined && arenaTf.scale !== 1) {
+        const txPx = arenaTf.translateX ?? 0;
+        const tyPx = arenaTf.translateY ?? 0;
+        const cx = arenaTf.cx ?? 0;
+        const cy = arenaTf.cy ?? 0;
+        ctx.translate(txPx + cx, tyPx + cy);
+        ctx.scale(arenaTf.scale, arenaTf.scale);
+        ctx.translate(-cx, -cy);
+      } else if (arenaTf.angle) {
         ctx.translate(arenaTf.cx, arenaTf.cy);
         ctx.rotate(arenaTf.angle);
         ctx.translate(-arenaTf.cx, -arenaTf.cy);
@@ -201,9 +223,9 @@ export class Renderer {
     }
 
     if (level) {
-      this._drawPlatforms(ctx, level.platforms || []);
-      this._drawExitDoor(ctx, level.exit);
-      this._drawHazards(ctx, level.hazards || []);
+      this._drawPlatforms(ctx, level.platforms || [], palette);
+      this._drawExitDoor(ctx, level.exit, palette);
+      this._drawHazards(ctx, level.hazards || [], palette);
       this._drawEntities(ctx, level.entities || []);
 
       if (typeof level.onRender === 'function') {
@@ -275,15 +297,41 @@ export class Renderer {
       this._drawDebugHudOverlay(ctx, { state, level, player, attempt, timers, ctxAdapter });
     }
 
+    // Chapter 2 Era CRT Scanline / OSD / Movie Transition #2 overlay (zero ctx.filter)
+    if (themeDirector?.drawScreenOverlay) {
+      themeDirector.drawScreenOverlay(ctx, {
+        width: LOGICAL_WIDTH,
+        height: LOGICAL_HEIGHT,
+        showOsd: !level?.hideThemeOsd,
+      });
+    }
+
+    // Chapter 2 ChaosDirector top-center Paper-Ink telegraph pill (inert unless armed)
+    if (chaosDirector?.armed) {
+      chaosDirector.drawTelegraph(ctx);
+    }
+
+    // Chapter 2 FeverMetaTrolls Fake Sarcastic Achievement banner (screen-space)
+    if (this.feverMetaTrolls?.draw) {
+      const mobileOverlay =
+        typeof window !== 'undefined' &&
+        Boolean(
+          window.matchMedia?.(
+            '(max-height: 500px) and (orientation: landscape), (pointer: coarse) and (max-width: 960px)'
+          )?.matches
+        );
+      this.feverMetaTrolls.draw(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT, { mobileOverlay });
+    }
+
     // Sarcastic skip hint rendered crisply in screen space
     if (this.skipPromptText) {
       this._drawSkipPrompt(ctx, this.skipPromptText);
     }
   }
 
-  _drawDraftingGrid(ctx) {
-    const step = 30;
-    ctx.strokeStyle = COLORS.GRID_LINE;
+  _drawDraftingGrid(ctx, palette = null) {
+    const step = palette?.wireframe ? 32 : 30;
+    ctx.strokeStyle = palette?.grid || COLORS.GRID_LINE;
     ctx.lineWidth = 1;
     ctx.beginPath();
 
@@ -298,14 +346,18 @@ export class Renderer {
     ctx.stroke();
   }
 
-  _drawPlatforms(ctx, platforms) {
+  _drawPlatforms(ctx, platforms, palette = null) {
+    const wireframe = Boolean(palette?.wireframe);
+    const crtGlow = Boolean(palette?.crtGlow);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
     for (const p of platforms) {
       if (p.broken || p.invisible || p.customRender) continue;
 
       // Subtle dashed rail behind moving platforms
       if (p.type === 'moving' && p.startX !== undefined && p.endX !== undefined) {
         ctx.save();
-        ctx.strokeStyle = '#B8B2A6';
+        ctx.strokeStyle = wireframe || crtGlow ? inkColor : '#B8B2A6';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
@@ -315,20 +367,37 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Hard 4px offset shadow
-      ctx.fillStyle = COLORS.INK;
-      ctx.fillRect(p.x + 4, p.y + 4, p.w, p.h);
+      if (crtGlow) {
+        ctx.fillStyle = 'rgba(34, 255, 102, 0.22)';
+        ctx.fillRect(p.x - 3, p.y - 3, p.w + 6, p.h + 6);
+      } else if (shadowOffset > 0) {
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(p.x + shadowOffset, p.y + shadowOffset, p.w, p.h);
+      }
 
       // Platform fill
-      ctx.fillStyle =
-        p.fill ||
-        (p.type === 'moving' ? COLORS.MOVING_FILL : COLORS.PLATFORM_FILL);
+      ctx.fillStyle = wireframe
+        ? palette.platformFill
+        : p.fill ||
+          (p.type === 'moving' ? (palette?.movingFill || COLORS.MOVING_FILL) : (palette?.platformFill || COLORS.PLATFORM_FILL));
       ctx.fillRect(p.x, p.y, p.w, p.h);
 
-      // Crisp 3px ink outline
-      ctx.strokeStyle = COLORS.INK;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(p.x, p.y, p.w, p.h);
+      if (crtGlow && palette.innerShade && p.w >= 14 && p.h >= 12) {
+        ctx.fillStyle = palette.innerShade;
+        ctx.fillRect(p.x + 4, p.y + 4, p.w - 8, p.h - 8);
+      }
+
+      // Crisp ink / wireframe / CRT outline
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = wireframe ? 2 : crtGlow ? 2.5 : 3;
+      if (wireframe) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+        ctx.restore();
+      } else {
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+      }
 
       // Tactile surface detail
       if (p.type === 'moving') {
@@ -341,18 +410,23 @@ export class Renderer {
     }
   }
 
-  _drawHazards(ctx, hazards) {
+  _drawHazards(ctx, hazards, palette = null) {
+    const wireframe = Boolean(palette?.wireframe);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
     for (const h of hazards) {
       if (h.disabled || h.hidden || h.customRender) continue;
 
       if (h.type === 'spikes') {
         this._drawSpikes(ctx, h);
       } else {
-        ctx.fillStyle = COLORS.INK;
-        ctx.fillRect(h.x + 4, h.y + 4, h.w, h.h);
-        ctx.fillStyle = COLORS.HAZARD_VERMILION;
-        ctx.strokeStyle = COLORS.INK;
-        ctx.lineWidth = 3;
+        if (shadowOffset > 0) {
+          ctx.fillStyle = inkColor;
+          ctx.fillRect(h.x + shadowOffset, h.y + shadowOffset, h.w, h.h);
+        }
+        ctx.fillStyle = wireframe ? '#FFFFFF' : (palette?.hazardFill || COLORS.HAZARD_VERMILION);
+        ctx.strokeStyle = inkColor;
+        ctx.lineWidth = wireframe ? 2 : 3;
         ctx.fillRect(h.x, h.y, h.w, h.h);
         ctx.strokeRect(h.x, h.y, h.w, h.h);
       }
@@ -400,33 +474,39 @@ export class Renderer {
     ctx.closePath();
   }
 
-  _drawExitDoor(ctx, exit) {
+  _drawExitDoor(ctx, exit, palette = null) {
     if (!exit || exit.hidden || exit.customRender) return;
+    const wireframe = Boolean(palette?.wireframe);
+    const inkColor = palette?.ink || COLORS.INK;
+    const shadowOffset = palette ? palette.shadowOffset : 4;
 
-    // Hard offset shadow
-    ctx.fillStyle = COLORS.INK;
-    ctx.beginPath();
-    ctx.roundRect(exit.x + 4, exit.y + 4, exit.w, exit.h, [8, 8, 0, 0]);
-    ctx.fill();
+    if (shadowOffset > 0) {
+      ctx.fillStyle = inkColor;
+      ctx.beginPath();
+      ctx.roundRect(exit.x + shadowOffset, exit.y + shadowOffset, exit.w, exit.h, [8, 8, 0, 0]);
+      ctx.fill();
+    }
 
     // Door frame
-    ctx.fillStyle = exit.fake ? COLORS.MOVING_FILL : COLORS.EXIT_EMERALD;
-    ctx.strokeStyle = COLORS.INK;
-    ctx.lineWidth = 3;
+    ctx.fillStyle = exit.fake
+      ? (palette?.movingFill || COLORS.MOVING_FILL)
+      : (palette?.exitFill || COLORS.EXIT_EMERALD);
+    ctx.strokeStyle = inkColor;
+    ctx.lineWidth = wireframe ? 2 : 3;
     ctx.beginPath();
     ctx.roundRect(exit.x, exit.y, exit.w, exit.h, [8, 8, 0, 0]);
     ctx.fill();
     ctx.stroke();
 
     // Inner recessed arch
-    ctx.fillStyle = '#065F46';
+    ctx.fillStyle = palette?.exitInner || '#065F46';
     ctx.beginPath();
     ctx.roundRect(exit.x + 8, exit.y + 9, exit.w - 16, exit.h - 14, [5, 5, 0, 0]);
     ctx.fill();
 
     // Door knob
-    ctx.fillStyle = COLORS.MOVING_FILL;
-    ctx.strokeStyle = COLORS.INK;
+    ctx.fillStyle = palette?.movingFill || COLORS.MOVING_FILL;
+    ctx.strokeStyle = inkColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(exit.x + exit.w - 12, exit.y + exit.h * 0.56, 3.5, 0, Math.PI * 2);
@@ -436,7 +516,7 @@ export class Renderer {
     // Small "EXIT" badge above door
     ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = COLORS.INK;
+    ctx.fillStyle = inkColor;
     ctx.fillText('EXIT', exit.x + exit.w * 0.5, exit.y - 7);
   }
 

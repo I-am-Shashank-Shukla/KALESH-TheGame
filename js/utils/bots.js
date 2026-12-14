@@ -1,4 +1,16 @@
-import { FIXED_DT, GAME_STATE } from '../config.js';
+import { FIXED_DT, GAME_STATE, SOUND_KEYS } from '../config.js';
+import { PACK3_SOUND_PATHS } from '../audio.js';
+import * as storageApi from '../storage.js';
+import { ChaosDirector, CHAOS_STATE } from '../systems/chaosDirector.js';
+import { PlaystyleProfiler, PLAYSTYLE_ARCHETYPES } from '../systems/playstyleProfiler.js';
+import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
+import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
+import { ROAST_CATEGORIES, RoastDirector } from '../systems/roastDirector.js';
+import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
+import { PLATFORMS, PlatformAdapter } from '../systems/platformAdapter.js';
+import { BP_CARD_HEIGHT, BP_CARD_WIDTH, ShareCardGenerator, computeMedicalDiagnosis } from '../systems/shareCard.js';
+import { TelemetryTracker } from '../systems/telemetry.js';
+import { i18n, LANGS } from '../systems/i18n.js';
 import { tiles } from './tiles.js';
 
 const KEY_TO_ACTION = new Map([
@@ -84,6 +96,8 @@ function outcomeMatches(manager, expected) {
 /**
  * Deterministic in-browser Bot Test Runner exposed at `window.__bots`.
  */
+class BotAbortedError extends Error {}
+
 export class BotHarness {
   constructor({ levelManager, input, stepSimulation, onBusyChange = null }) {
     this.levelManager = levelManager;
@@ -93,6 +107,31 @@ export class BotHarness {
 
     this._registry = new Map();
     this._running = false;
+    this._stopRequested = false;
+  }
+
+  /** Abort an active interactive bot demo cleanly on the next simulation tick. */
+  stop() {
+    if (!this._running) return false;
+    this._stopRequested = true;
+    this.input.clearVirtualKeys();
+    return true;
+  }
+
+  /** Resolve the canonical winning demo bot name registered for a level slug. */
+  resolveDemoBot(slug, attempt = 1) {
+    const map = this._registry.get(slug);
+    if (!map || map.size === 0) return null;
+    if (slug === 'sandbox' && map.has('trivialWin')) return 'trivialWin';
+    if (slug === 'rotate') {
+      if (attempt >= 2 && map.has('attempt2Bot')) return 'attempt2Bot';
+      if (map.has('attempt1Bot')) return 'attempt1Bot';
+    }
+    if (map.has('winBot')) return 'winBot';
+    for (const name of map.keys()) {
+      if (name.toLowerCase().includes('win')) return name;
+    }
+    return null;
   }
 
   /**
@@ -143,8 +182,11 @@ export class BotHarness {
 
     const botName = typeof botNameOrFn === 'function' ? 'inlineBot' : botNameOrFn;
     const framesPerYield = Math.max(1, options.framesPerYield ?? 16);
+    const realTimeDemo = Boolean(options.realTimeDemo);
+    const demoMode = Boolean(options.demoMode);
 
     this._running = true;
+    this._stopRequested = false;
     this.onBusyChange?.(true);
 
     let savedBeforeBot = null;
@@ -157,6 +199,7 @@ export class BotHarness {
     let framesRun = 0;
     let outcomeObserved = null;
     let yieldedCount = 0;
+    let demoFrameTargetMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
     const snapshot = () => ({
       slug: this.levelManager.level?.slug || slug,
@@ -182,12 +225,29 @@ export class BotHarness {
     });
 
     const stepOne = async () => {
+      if (this._stopRequested) {
+        throw new BotAbortedError('AI Demo stopped by user');
+      }
       this.stepSimulation(FIXED_DT);
       framesRun += 1;
       yieldedCount += 1;
-      if (yieldedCount >= framesPerYield) {
+      if (realTimeDemo) {
+        demoFrameTargetMs += 1000 / 60;
+        let safety = 0;
+        while (safety < 4) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          if (this._stopRequested) {
+            throw new BotAbortedError('AI Demo stopped by user');
+          }
+          if (performance.now() >= demoFrameTargetMs - 2) break;
+          safety += 1;
+        }
+      } else if (yieldedCount >= framesPerYield) {
         yieldedCount = 0;
         await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (this._stopRequested) {
+          throw new BotAbortedError('AI Demo stopped by user');
+        }
       }
     };
 
@@ -215,6 +275,9 @@ export class BotHarness {
       until: async (predicate, maxFrames = 600) => {
         const limit = Math.max(1, Math.round(maxFrames));
         for (let i = 0; i < limit; i++) {
+          if (this._stopRequested) {
+            throw new BotAbortedError('AI Demo stopped by user');
+          }
           const snap = snapshot();
           if (predicate(snap)) return snap;
           await stepOne();
@@ -290,6 +353,9 @@ export class BotHarness {
 
     try {
       this.input.clearAll();
+      if (demoMode) {
+        this.levelManager.setDemoMode?.(true);
+      }
       if (options.loadFresh !== false) {
         this.levelManager.loadBySlug(slug);
       }
@@ -297,7 +363,21 @@ export class BotHarness {
       // Allow Shame Replay / Clear audio if any only during live interactive play; clean up virtual keys
       this.input.clearVirtualKeys();
       return result || outcomeObserved || { ok: true, slug, botName, frames: framesRun };
+    } catch (err) {
+      if (err instanceof BotAbortedError) {
+        return {
+          ok: true,
+          aborted: true,
+          slug,
+          botName,
+          frames: framesRun,
+          simSeconds: Number((framesRun * FIXED_DT).toFixed(3)),
+        };
+      }
+      throw err;
     } finally {
+      this.levelManager.setDemoMode?.(false);
+      this._stopRequested = false;
       this.input.clearVirtualKeys();
       try {
         if (savedBeforeBot === null) {
@@ -308,6 +388,14 @@ export class BotHarness {
       } catch {
         // Ignore storage error
       }
+      this.levelManager.chaosDirector?.disarm?.();
+      this.levelManager.playstyleProfiler?.setRuntimeOverride?.(null);
+      this.levelManager.playstyleProfiler?.syncFromStorage?.();
+      this.levelManager.playstyleProfiler?.resetAttempt?.({
+        slug: this.levelManager.level?.slug || '',
+        isChapter2: this.levelManager.activeIndex >= 15,
+        finalizePrevious: false,
+      });
       this.levelManager.ui.syncCareerUi?.();
       this._running = false;
       this.onBusyChange?.(false);
@@ -721,6 +809,33 @@ export function registerDefaultBots(harness) {
     if (batAfter < 0.3) {
       throw new Error(`Expected battery >= 0.3s on clear, got ${batAfter.toFixed(2)}s`);
     }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // ── LVL 03: gaddari ("Gaddari Korbe?") ─────────────────────────────────────
+  harness.register('gaddari', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.api?._levelState;
+    // Walk from left ledge onto the BRO ferry, then stop & ride
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 232, 120);
+    await bot.until(() => getSt()?.broState === 'TELEGRAPH', 240);
+    // Hop onto BRO's head during TELEGRAPH window to stomp & stun him
+    await bot.press(['right', 'jump'], 5);
+    for (let f = 0; f < 60; f++) {
+      if (getSt()?.broState === 'STUNNED') break;
+      const snap = bot.snapshot();
+      const targetX = (getSt()?.broX ?? 540) + 4;
+      if (snap.hero.x < targetX - 6) {
+        await bot.press(['right'], 1);
+      } else {
+        await bot.wait(1);
+      }
+    }
+    await holdUntil(
+      bot,
+      ['right'],
+      (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 870,
+      180
+    );
     return bot.assertOutcome('win', 6);
   });
 
@@ -1251,5 +1366,2023 @@ export function registerDefaultBots(harness) {
       }
     }
     return bot.assertOutcome('die:interval_timeout', 5);
+  });
+
+  // ── Chapter 2 Step 1 System Tests ───────────────────────────────────────────
+
+  harness.register('sandbox', 'profilerSystemTest', async (bot) => {
+    const dt = FIXED_DT;
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`profilerSystemTest failed: ${msg}`);
+    };
+
+    // 1. Live 15Hz deterministic sampling on sandbox (12 ticks = exact 3 samples)
+    const live = harness.levelManager.playstyleProfiler;
+    live.resetAttempt({ slug: 'sandbox', isChapter2: false, finalizePrevious: false, clearAllStats: true });
+    await bot.press('right', 12);
+    assert(live.data._activeSamples === 3, `expected 3 samples after 12 ticks, got ${live.data._activeSamples}`);
+    assert(live.data._holdRightSamples === 3, `expected 3 right samples, got ${live.data._holdRightSamples}`);
+
+    // 2. All 6 archetypes deterministically classified
+    const simPlat = [{ x: 0, y: 440, w: 320, h: 100, broken: false, passThrough: false }];
+    const makePlayer = (x = 80, vx = 0, grounded = true) => ({ x, y: 406, w: 28, h: 34, vx, grounded });
+
+    // BALANCED (1.0s mixed movement, 1 jump -> low jumpSpamRate, ~0.5 holdRightRatio)
+    const pBal = new PlaystyleProfiler();
+    pBal.resetAttempt({ slug: 'sys_bal', isChapter2: true });
+    for (let i = 0; i < 60; i++) {
+      const goRight = i < 24;
+      const goLeft = i >= 24 && i < 48;
+      pBal.tick(makePlayer(80, goRight ? 180 : goLeft ? -180 : 0), { right: goRight, left: goLeft, jumpHeld: false, jumpJustPressed: i === 30 }, dt);
+    }
+    assert(pBal.getArchetype() === 'BALANCED', `expected BALANCED, got ${pBal.getArchetype()}`);
+
+    // SPEEDRUNNER
+    const pSpeed = new PlaystyleProfiler();
+    pSpeed.resetAttempt({ slug: 'sys_speed', isChapter2: true });
+    for (let i = 0; i < 32; i++) {
+      pSpeed.tick(makePlayer(80 + i * 5, 315), { right: true, left: false, jumpHeld: false, jumpJustPressed: false }, dt);
+    }
+    assert(pSpeed.getArchetype() === 'SPEEDRUNNER', `expected SPEEDRUNNER, got ${pSpeed.getArchetype()}`);
+
+    // JUMP_ADDICT
+    const pJump = new PlaystyleProfiler();
+    pJump.resetAttempt({ slug: 'sys_jump', isChapter2: true });
+    for (let i = 0; i < 40; i++) {
+      pJump.tick(makePlayer(80 + i * 3, 200, i % 10 === 0), { right: true, left: false, jumpHeld: i % 10 < 4, jumpJustPressed: i % 10 === 0 }, dt);
+    }
+    assert(pJump.getArchetype() === 'JUMP_ADDICT', `expected JUMP_ADDICT, got ${pJump.getArchetype()}`);
+
+    // OVERTHINKER
+    const pThink = new PlaystyleProfiler();
+    pThink.resetAttempt({ slug: 'sys_think', isChapter2: true });
+    for (let i = 0; i < 120; i++) {
+      pThink.tick(makePlayer(80, 0, true), { right: false, left: false, jumpHeld: false, jumpJustPressed: false }, dt);
+    }
+    assert(pThink.getArchetype() === 'OVERTHINKER', `expected OVERTHINKER, got ${pThink.getArchetype()}`);
+
+    // EDGE_CAMPER (two distinct pauses right before x=320 pit edge)
+    const pEdge = new PlaystyleProfiler();
+    pEdge.resetAttempt({ slug: 'sys_edge', isChapter2: true });
+    for (let pauseRun = 0; pauseRun < 2; pauseRun++) {
+      for (let i = 0; i < 8; i++) {
+        pEdge.tick(makePlayer(280, 180, true), { right: true, left: false }, dt, { platforms: simPlat });
+      }
+      for (let i = 0; i < 28; i++) {
+        pEdge.tick(makePlayer(296, 0, true), { right: false, left: false }, dt, { platforms: simPlat });
+      }
+    }
+    assert(pEdge.data.edgePauseCount >= 2, `expected >= 2 edge pauses, got ${pEdge.data.edgePauseCount}`);
+    assert(pEdge.getArchetype() === 'EDGE_CAMPER', `expected EDGE_CAMPER, got ${pEdge.getArchetype()}`);
+
+    // PANIC_CLICKER
+    const pClick = new PlaystyleProfiler();
+    pClick.resetAttempt({ slug: 'sys_click', isChapter2: true });
+    pClick.recordClick(0.2);
+    pClick.recordClick(0.5);
+    pClick.recordClick(0.8);
+    pClick.recordClick(1.1);
+    assert(pClick.data.doubleClickRate >= 0.35, `expected doubleClickRate >= 0.35, got ${pClick.data.doubleClickRate}`);
+    assert(pClick.getArchetype() === 'PANIC_CLICKER', `expected PANIC_CLICKER, got ${pClick.getArchetype()}`);
+
+    // 3. URL query ?archetype=SPEEDRUNNER override + sanitization
+    const prevHref = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?archetype=SPEEDRUNNER');
+      assert(pThink.getArchetype() === 'SPEEDRUNNER', `expected URL override SPEEDRUNNER, got ${pThink.getArchetype()}`);
+      window.history.replaceState(null, '', '?archetype=INVALID_FAKE');
+      assert(pThink.getArchetype() === 'OVERTHINKER', `expected sanitized fallback OVERTHINKER, got ${pThink.getArchetype()}`);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+
+    // 4. Additive kalesh_save_v1.playstyle_v1 persistence preserving Chapter 1 clears
+    const seededSave = {
+      careerDeaths: 7,
+      unlockedIndex: 3,
+      lastPlayedIndex: 2,
+      cluesUsed: 1,
+      cleared: { free_trial: { bestDeaths: 2, clears: 1, code: 'LVL 02', name: 'Free Trial Ended' } },
+      deathsBySlug: { free_trial: 2 },
+      cluesBySlug: {},
+    };
+    storageApi.persistSaveData(seededSave);
+    const pSave = new PlaystyleProfiler();
+    pSave.init(storageApi);
+    pSave.resetAttempt({ slug: 'ch2_mock', isChapter2: true });
+    for (let i = 0; i < 24; i++) {
+      pSave.tick(makePlayer(80 + i * 5, 315), { right: true, left: false }, dt);
+    }
+    pSave.recordDeath(14.5, 'bonk');
+
+    const rawAfter = JSON.parse(window.localStorage.getItem('kalesh_save_v1') || '{}');
+    assert(rawAfter.cleared?.free_trial?.bestDeaths === 2, 'Chapter 1 cleared data wiped!');
+    assert(rawAfter.unlockedIndex === 3 && rawAfter.careerDeaths === 7, 'Chapter 1 progression wiped!');
+    assert(rawAfter.playstyle_v1?.avgDeathX === 14.5, `expected avgDeathX 14.5, got ${rawAfter.playstyle_v1?.avgDeathX}`);
+    assert(rawAfter.playstyle_v1?.totalAttemptsCh2 === 1, `expected totalAttemptsCh2=1, got ${rawAfter.playstyle_v1?.totalAttemptsCh2}`);
+    assert(rawAfter.playstyle_v1?.lastTraces?.length === 1, 'expected compacted trace saved');
+    assert(PLAYSTYLE_ARCHETYPES.includes(pSave.getSummaryCardData().archetype), 'summary card invalid');
+
+    return { ok: true, slug: 'sandbox', botName: 'profilerSystemTest', actual: 'pass', simSeconds: 0.2 };
+  });
+
+  harness.register('sandbox', 'chaosDirectorSystemTest', async (bot) => {
+    const dt = FIXED_DT;
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`chaosDirectorSystemTest failed: ${msg}`);
+    };
+
+    // 1. Verify completely inert on Chapter 1 levels (sandbox + bhag_darwaza)
+    await bot.press('right', 15);
+    assert(harness.levelManager.chaosDirector.armed === false, 'ChaosDirector must be unarmed on Chapter 1 sandbox');
+    assert(harness.levelManager.chaosDirector.state === CHAOS_STATE.IDLE, 'ChaosDirector must remain IDLE on Chapter 1');
+
+    // 2. Identical Mulberry32 sequences for identical seeds; distinct for different seeds
+    const runSequence = (seed) => {
+      const cd = new ChaosDirector();
+      const transitions = [];
+      let simT = 0;
+      let teleStart = -1;
+      let minTeleObserved = Infinity;
+      cd.arm({
+        slug: 'ch2_sim',
+        attempt: 2,
+        seed,
+        initialDelaySec: 0.3,
+        onTelegraph: () => {
+          teleStart = simT;
+          transitions.push({ type: 'TELEGRAPH', t: Number(simT.toFixed(3)) });
+        },
+        onEventStart: (ev) => {
+          const waited = simT - teleStart;
+          if (waited < minTeleObserved) minTeleObserved = waited;
+          transitions.push({ type: 'ACTIVE', id: ev.id, t: Number(simT.toFixed(3)) });
+        },
+      });
+      for (let i = 0; i < 900; i++) {
+        simT += dt;
+        cd.update(dt, null);
+      }
+      return { seq: cd.getState().sequenceHistory, transitions, minTeleObserved };
+    };
+
+    const runA = runSequence(424242);
+    const runB = runSequence(424242);
+    const runC = runSequence(987654);
+    assert(runA.seq.length >= 2, `expected >= 2 events in 15s, got ${runA.seq.length}`);
+    assert(JSON.stringify(runA) === JSON.stringify(runB), 'identical seeds produced divergent chaos sequences!');
+    assert(JSON.stringify(runA.seq) !== JSON.stringify(runC.seq), 'distinct seeds should diverge');
+    assert(runA.minTeleObserved >= 1.2 - 1e-6, `telegraph too short: ${runA.minTeleObserved}`);
+
+    // 3. Enforce >= 1.2s minimum telegraph even if custom event requests < 1.2s
+    const cdMin = new ChaosDirector();
+    cdMin.registerEvent('SHORT_REQ_TEST', { label: 'SHORT TEST', telegraphSec: 0.2, activeSec: 1.0, cooldownSec: 1.0 });
+    cdMin.arm({ slug: 'ch2_min', attempt: 1, seed: 111, events: ['SHORT_REQ_TEST'], initialDelaySec: 0.1 });
+    let teleTicks = 0;
+    let sawActive = false;
+    for (let i = 0; i < 150; i++) {
+      cdMin.update(dt, null);
+      const st = cdMin.getState().state;
+      if (st === CHAOS_STATE.TELEGRAPH) teleTicks += 1;
+      if (st === CHAOS_STATE.ACTIVE) {
+        sawActive = true;
+        break;
+      }
+    }
+    assert(sawActive && teleTicks >= 72, `expected >= 72 ticks (>=1.2s) in TELEGRAPH, got ${teleTicks}`);
+
+    // 4. Verify ?chaosSeed query override + Paper-Ink drawTelegraph() renders cleanly
+    const prevHref = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?chaosSeed=7777');
+      const cdQuery = new ChaosDirector();
+      cdQuery.arm({ slug: 'ch2_query', attempt: 1 });
+      assert(cdQuery.seed === 7777, `expected query seed 7777, got ${cdQuery.seed}`);
+      for (let i = 0; i < 70; i++) cdQuery.update(dt, null);
+      assert(cdQuery.state === CHAOS_STATE.TELEGRAPH, `expected TELEGRAPH state for draw check, got ${cdQuery.state}`);
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 960;
+      offCanvas.height = 540;
+      const offCtx = offCanvas.getContext('2d');
+      cdQuery.drawTelegraph(offCtx);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'chaosDirectorSystemTest', actual: 'pass', simSeconds: 0.25 };
+  });
+
+  harness.register('sandbox', 'themeDirectorSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`themeDirectorSystemTest failed: ${msg}`);
+    };
+    const td = new ThemeDirector();
+    assert(td.getEra() === THEME_ERAS.PAPER, 'default era must be paper');
+    assert(td.getPalette().shadowOffset === 4, 'paper era shadowOffset must be 4');
+
+    td.setEra('wireframe');
+    td.setDetailLevel(0.25);
+    assert(td.isWireframe() && td.getDetailLevel() === 0.25, 'wireframe state mismatch');
+    assert(td.getPalette().bg === '#FFFFFF' && td.getPalette().shadowOffset === 0, 'wireframe palette mismatch');
+
+    td.setEra('mspaint');
+    assert(td.isMsPaint() && td.getPalette().drawGrid === false, 'mspaint palette must disable drafting grid');
+
+    td.setEra('NON_EXISTENT_ERA');
+    assert(td.getEra() === THEME_ERAS.PAPER, 'invalid era must sanitize back to paper');
+
+    td.reset();
+    assert(td.getEra() === THEME_ERAS.PAPER && td.getDetailLevel() === 1, 'reset must restore paper + full detail');
+
+    return { ok: true, slug: 'sandbox', botName: 'themeDirectorSystemTest', actual: 'pass', simSeconds: 0.05 };
+  });
+
+  // ── Level 15 (slot 15 / LVL 16): aadat_ka_aadhaar ("AADAT KA AADHAAR") ─────
+
+  const withQueryArchetype = async (archetypeId, fn) => {
+    const prevHref = window.location.href;
+    window.history.replaceState(null, '', `?archetype=${encodeURIComponent(archetypeId)}`);
+    try {
+      harness.levelManager.loadBySlug('aadat_ka_aadhaar');
+      return await fn();
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+  };
+
+  const aadhaarClimbToKycKey = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1 (SPEED/BALANCED): cross 5.2t -> short hop at 5.8t cleanly over Challan bumper [7.6..9.0t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.8 * 32, 120);
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 9.6 * 32, 90);
+
+    // Jump cleanly across Lower Pit [12.5..15.0t] over "EASY" bait (13.75t, 1.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 60);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 15.6 * 32, 100);
+    if (harness.levelManager.player.x > 17.2 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 16.9 * 32, 60);
+    }
+
+    // Climb STEP_1 (17.5..20.5t, y=2.2t) -> UPPER_RIGHT (16.0..26.8t, y=4.4t) -> KYC KEY (25.0t)
+    await bot.press(['right', 'jump'], 13);
+    await holdUntil(
+      bot,
+      ['right'],
+      (s) => s.hero.grounded && s.hero.y + s.hero.h <= 376 && s.hero.x >= 19.6 * 32,
+      110
+    );
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.kycGrabbed), 140);
+  };
+
+  // 1. Full 4-Beat Clear
+  harness.register('aadat_ka_aadhaar', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await aadhaarClimbToKycKey(bot);
+
+    // Beat 3: Return left across Upper Balcony (25.0 -> 6.0t), jumping Biometric Laser & 16.0..13.5t gap
+    for (let step = 0; step < 320; step++) {
+      const st = getSt();
+      if (!st || st.overridePulled) break;
+      const s = bot.snapshot();
+      if (s.state !== 'PLAYING') {
+        throw new Error(`Unexpected state returning left in LVL 16: state=${s.state} lastDeath=${JSON.stringify(harness.levelManager.lastDeath)}`);
+      }
+      const hxT = s.hero.x / 32;
+      const hcT = (s.hero.x + s.hero.w * 0.5) / 32;
+      const nearUpperGap = s.hero.grounded && hxT >= 15.6 && hxT <= 16.7;
+      const teleNear = st.laserTelegraphing && hcT >= st.laserX - 0.8 && hcT <= st.laserX + 2.4;
+      const laserThreat = s.hero.grounded && st.laserActive && Math.abs(st.laserX - hcT) <= 2.3;
+      if (teleNear) {
+        await bot.wait(2);
+      } else if (laserThreat) {
+        await bot.press(['jump'], 12);
+        await bot.until((sn) => sn.hero.grounded || sn.state !== 'PLAYING', 60);
+      } else if (nearUpperGap) {
+        const landingUnsafe = st.laserActive && st.laserX >= 9.5 && st.laserX <= 15.2;
+        if (landingUnsafe) {
+          await bot.wait(4);
+        } else {
+          await bot.press(['left', 'jump'], 13);
+          await holdUntil(bot, ['left'], (sn) => sn.hero.grounded || sn.state !== 'PLAYING', 70);
+        }
+      } else {
+        await bot.press(['left'], 2);
+      }
+    }
+    if (!getSt()?.overridePulled) {
+      throw new Error(`Failed to reach Override Lever at x=6.0t: ${JSON.stringify(getSt())}`);
+    }
+
+    // Drop safely left off UPPER_LEFT (4.8t) to lower floor (Beat 1 traps now disabled)
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.x <= 4.3 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y + s.hero.h >= 430, 90);
+
+    // Sprint back right across Lower Pit [12.5..15.0t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 140);
+    await bot.press(['right', 'jump'], 16);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 16.5 * 32, 100);
+
+    // Beat 4: Trigger OTP trap (>= 20.4t) and jump cleanly over [24.2..25.4t] into Exit Door (27.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 120);
+    await bot.press(['right', 'jump'], 15);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 100);
+    return bot.assertOutcome('win', 8);
+  });
+
+  // 2. Speedrunner Challan Trap (?archetype=SPEEDRUNNER) -> die:challan_trap
+  harness.register('aadat_ka_aadhaar', 'speedrunnerChallanFail', async (bot) => {
+    return withQueryArchetype('SPEEDRUNNER', async () => {
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+      return bot.assertOutcome('die:challan_trap', 5);
+    });
+  });
+
+  // 3. Jump Addict Spike Canopy (?archetype=JUMP_ADDICT) -> die:canopy_spikes
+  harness.register('aadat_ka_aadhaar', 'jumpAddictCanopyFail', async (bot) => {
+    return withQueryArchetype('JUMP_ADDICT', async () => {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.6 * 32, 90);
+      await bot.press(['right', 'jump'], 12);
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 60);
+      return bot.assertOutcome('die:canopy_spikes', 5);
+    });
+  });
+
+  // 4. Overthinker Crumbling Floor (?archetype=OVERTHINKER) -> die:overthink_pit
+  harness.register('aadat_ka_aadhaar', 'overthinkerFloorFail', async (bot) => {
+    return withQueryArchetype('OVERTHINKER', async () => {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 3.6 * 32, 80);
+      await bot.until((s) => s.state !== 'PLAYING', 180);
+      return bot.assertOutcome('die:overthink_pit', 5);
+    });
+  });
+
+  // 5. KYC Biometric Laser Failure -> die:biometric_laser
+  harness.register('aadat_ka_aadhaar', 'kycLaserFail', async (bot) => {
+    await aadhaarClimbToKycKey(bot);
+    // Position cleanly at x ~ 17.0t on UPPER_RIGHT directly in the path of the sweeping Biometric Laser
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 17.0 * 32 || s.state !== 'PLAYING', 120);
+    await bot.until((s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:biometric_laser', 6);
+  });
+
+  // ── Level 16 (slot 16 / LVL 17): jump_ka_emi ("JUMP KA EMI") ──────────────
+
+  const emiClimbToNoc = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Walk cleanly past fake chalk & overhead Matkas (0 jumps spent)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.85 * 32, 120);
+
+    // Jump #1 across Pit 1 [8.6..10.8t]
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.2 * 32, 90);
+
+    // Beat 2: Walk past +5 FREE JUMPS chest without grabbing loan, to Pit 2 takeoff
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.8 * 32, 90);
+
+    // Jump #2 across Pit 2 [15.5..17.8t], land cleanly on floorRight or directly onto LED_1
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.6 * 32, 90);
+
+    // Jump #3 straight up onto LED_1 [18.2..21.2t, top 2.1t] if still below LED_1
+    if (bot.snapshot().hero.y > 350) {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 350, 90);
+    }
+
+    // Walk under LED_2 [20.4..23.2t, top 4.1t] & Jump #4 straight up if still below LED_2
+    if (bot.snapshot().hero.y > 285) {
+      if (bot.snapshot().hero.x < 20.6 * 32) {
+        await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.6 * 32, 60);
+      }
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 285, 90);
+    }
+
+    // Jump #5 early BEFORE Processing Fee edge spike [22.2..22.9t] onto LED_3 [24.0..27.0t, top 5.6t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 21.45 * 32, 60);
+    await bot.press(['right', 'jump'], 15);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.4 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 236, 90);
+
+    // Collect NOC STAMP @ 25.85..26.75t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.nocGrabbed), 90);
+    return getSt();
+  };
+
+  const emiDropOffNocLeft = async (bot) => {
+    // Walk left off LED_3 edge (24.0t) cleanly down the 22.9..24.0t chimney to floorRight
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 390, 90);
+    if (bot.snapshot().hero.y < 390) {
+      await bot.until((s) => s.hero.grounded || s.hero.y >= 390, 90);
+      if (bot.snapshot().hero.grounded && bot.snapshot().hero.y < 390) {
+        await holdUntil(bot, ['right'], (s) => !s.hero.grounded || s.hero.y >= 390, 60);
+      }
+    }
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 390, 120);
+  };
+
+  // 1. Clean Win Bot (<= 7 jumps used, 0 deaths)
+  harness.register('jump_ka_emi', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await emiClimbToNoc(bot);
+    await emiDropOffNocLeft(bot);
+
+    // Wait safely well left of GST Stamp [26.0..27.1t] until stamp phase is OPEN & safe
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.3 * 32, 60);
+    await bot.until(() => {
+      const st = getSt();
+      return st?.gstPhase === 'OPEN' && !st?.gstDangerous;
+    }, 180);
+
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 29.2 * 32, 90);
+    const st = getSt();
+    if (!st || st.usedJumps > 7 || st.emiJumps < 0) {
+      throw new Error(`Invalid jump budget telemetry at finish: ${JSON.stringify(st)}`);
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. EMI Bounce / Jump Exhaustion -> die:emi_bounce
+  harness.register('jump_ka_emi', 'emiBounceFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Stay safely at x ~ 1.6t (clear of Beat 1 Matkas) and spend all 7 jumps
+    for (let j = 0; j < 7; j++) {
+      await bot.press(['jump'], 4);
+      await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 90);
+    }
+    const after7 = getSt();
+    if (!after7 || after7.emiJumps !== 0 || !after7.emiLocked) {
+      throw new Error(`Expected 0 jumps & emiLocked=true after 7 jumps, got ${JSON.stringify(after7)}`);
+    }
+    await bot.wait(2);
+    // Locked attempt #1 (warning) + locked attempt #2 (Bank Seizure)
+    await bot.press(['jump'], 3);
+    await bot.wait(3);
+    await bot.press(['jump'], 3);
+    return bot.assertOutcome('die:emi_bounce', 4);
+  });
+
+  // 3. Beat 1 Fake Chalk & Dropping Matka Bonk -> die:matka_bonk
+  harness.register('jump_ka_emi', 'matkaDropFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.75 * 32, 90);
+    for (let i = 0; i < 4; i++) {
+      const snap = bot.snapshot();
+      if (snap.state !== 'PLAYING') break;
+      await bot.press(['jump'], 10);
+      await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    }
+    return bot.assertOutcome('die:matka_bonk', 6);
+  });
+
+  // 4. +5 FREE JUMPS 36% APR Loan Chain Trap -> proves reduced jump fails LED_1 -> die:emi_pit
+  harness.register('jump_ka_emi', 'loanChainFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.85 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.2 * 32, 90);
+
+    // Deliberately position beneath "+5 FREE JUMPS" golden chest @ 13.75..15.0t (y=3.78t) and jump into it
+    if (bot.snapshot().hero.x > 14.35 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.1 * 32, 60);
+    } else if (bot.snapshot().hero.x < 13.8 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.0 * 32, 60);
+    }
+    await bot.press(['jump'], 18);
+    await bot.until((s) => s.hero.grounded && Boolean(getSt()?.loanChestGrabbed), 90);
+
+    const chainedSt = getSt();
+    if (!chainedSt?.loanChained || chainedSt.emiJumps <= 5) {
+      throw new Error(`Expected loanChained=true & bonus jumps, got ${JSON.stringify(chainedSt)}`);
+    }
+
+    // Cross Pit 2 while chained and attempt to climb LED_1 (2.1t) -> reduced 35% jump maxes ~1.54t
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.8 * 32, 60);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.2 * 32, 90);
+
+    // Hold full jump beneath LED_1 & measure exact peak pixel Y across every frame
+    let minY = 999;
+    let leftGround = false;
+    await holdUntil(bot, ['jump'], (s) => {
+      minY = Math.min(minY, s.hero.y);
+      if (!s.hero.grounded) leftGround = true;
+      return leftGround && s.hero.grounded;
+    }, 90);
+    if (minY <= 345) {
+      throw new Error(`36% APR chained jump unexpectedly reached LED_1 height (minY=${minY})`);
+    }
+
+    // Walk left off floorRight into Pit 2 without Foreclose -> die:emi_pit
+    await holdUntil(bot, ['left'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:emi_pit', 6);
+  });
+
+  // 5. Final +18% GST Stamp Slam -> die:gst_stamp
+  harness.register('jump_ka_emi', 'gstStampFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await emiClimbToNoc(bot);
+    await emiDropOffNocLeft(bot);
+    // Approach GST Stamp staging spot & walk right straight into active slammed stamp
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 25.0 * 32 || s.state !== 'PLAYING', 60);
+    if (bot.snapshot().state === 'PLAYING') {
+      await bot.until(() => Boolean(getSt()?.gstDangerous) || bot.snapshot().state !== 'PLAYING', 180);
+      if (bot.snapshot().state === 'PLAYING') {
+        await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+      }
+    }
+    return bot.assertOutcome('die:gst_stamp', 6);
+  });
+
+  // ── Level 17 (slot 17 / LVL 18): budget_khatam ("BUDGET KHATAM") ───────────
+
+  const budgetClimbToInvestor = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Cross x=4.2t -> artCutTriggered & wireframe, skip +₹50 bait, cross Pit 1 [9.6..11.8t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.3 * 32, 120);
+    const beat1St = getSt();
+    if (!beat1St?.artCutTriggered || beat1St.era !== 'wireframe') {
+      throw new Error(`Expected art cut wireframe era by x=8.3t, got ${JSON.stringify(beat1St)}`);
+    }
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 13.7 * 32, 100);
+
+    // Beat 2: Zero budget at 13.4t -> position safely before [TODO: SPIKES] [16.2..17.5t] and clear cleanly
+    if (bot.snapshot().hero.x > 14.9 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.6 * 32, 60);
+    } else if (bot.snapshot().hero.x < 14.3 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.6 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 18.8 * 32, 100);
+
+    // Cross Pit 2 [19.6..22.0t], land on FLOOR_R or PLAT_FUNDING [22.6..25.0t]
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 22.8 * 32, 100);
+
+    if (bot.snapshot().hero.y > 350) {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.hero.grounded && s.hero.y <= 350, 90);
+    }
+
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.fundingGrabbed), 90);
+    const fundedSt = getSt();
+    if (!fundedSt?.doorFixed || fundedSt.era !== 'paper') {
+      throw new Error(`Expected paper era & doorFixed after Investor, got ${JSON.stringify(fundedSt)}`);
+    }
+
+    // Drop cleanly off right edge of PLAT_FUNDING [25.0t] onto FLOOR_R safely left of Tax Audit [26.2t]
+    await holdUntil(bot, ['right'], (s) => !s.hero.grounded || s.hero.y >= 390, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 390, 90);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot
+  harness.register('budget_khatam', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await budgetClimbToInvestor(bot);
+    await bot.until(() => getSt()?.auditPhase === 'OPEN' && !getSt()?.auditDangerous, 180);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 90);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 +₹50 Coin Bait -> Dev Tax Crush
+  harness.register('budget_khatam', 'coinCrushFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.8 * 32, 90);
+    await bot.wait(8);
+    if (bot.snapshot().hero.x < 7.25 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.35 * 32, 30);
+    }
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:coin_tax_crush', 6);
+  });
+
+  // 3. Beat 2 Wireframe Spike Fail
+  harness.register('budget_khatam', 'wireframeSpikeFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.9 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 13.7 * 32, 100);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:wireframe_spike', 6);
+  });
+
+  // 4. Beat 3 Tax Audit Stamp Fail
+  harness.register('budget_khatam', 'taxAuditFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await budgetClimbToInvestor(bot);
+    await bot.until(() => Boolean(getSt()?.auditDangerous), 180);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:tax_audit', 6);
+  });
+
+  // ── Level 18 (slot 18 / LVL 19): darwaza_bhadak_gaya ("DARWAZA BHADAK GAYA") ──
+
+  const paintClimbToUpperDeck = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+
+    // Beat 1: Outrun live MS Paint Eraser along FLOOR_LEFT & jump onto STEP_MID [10.6..14.2t, 1.8t]
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.35 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.y <= 355 && s.hero.x >= 10.6 * 32, 100);
+
+    // Jump from STEP_MID to UPPER_PAINT_DECK [15.6..22.6t, top 3.4t]
+    if (bot.snapshot().hero.x < 12.9 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.0 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.y <= 310, 110);
+    await bot.until(() => Boolean(getSt()?.lavaFilled), 30);
+    return getSt();
+  };
+
+  const paintDropOffUpperDeckToWakeDoor = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Run right off UPPER_PAINT_DECK onto BALCONY_ERASER, drop left onto FLOOR_RIGHT, then approach x >= 25.2t cleanly
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 345, 90);
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 395, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 395, 90);
+    await holdUntil(
+      bot,
+      ['right'],
+      () => {
+        const ds = getSt()?.doorState;
+        return ds === 'FREEZE' || ds === 'CHASING';
+      },
+      120
+    );
+  };
+
+  // 1. Clean Win Bot (Bait Hunter Door -> Climb BALCONY_ERASER -> Stomp ERASER -> Clear Stunned Door)
+  harness.register('darwaza_bhadak_gaya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await paintClimbToUpperDeck(bot);
+    await paintDropOffUpperDeckToWakeDoor(bot);
+
+    // Bait chasing Hunter Door leftward & climb onto BALCONY_ERASER [20.2..25.0t, 2.3t]
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.3 * 32, 120);
+    await bot.press(['right', 'jump'], 14);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 345, 90);
+
+    // Position onto [ERASER] stomp pad [22.0..23.4t] and wait until Hunter Door runs under to get stunned
+    if (bot.snapshot().hero.x < 22.3 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.4 * 32, 60);
+    } else if (bot.snapshot().hero.x > 23.0 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 22.8 * 32, 60);
+    }
+    await bot.until(() => Boolean(getSt()?.doorStunned), 180);
+
+    // Drop left off BALCONY_ERASER cleanly onto FLOOR_RIGHT and enter stunned legless Exit Door
+    await holdUntil(bot, ['left'], (s) => !s.hero.grounded || s.hero.y >= 395, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.y >= 395, 90);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Stall -> Erased Void Fail
+  harness.register('darwaza_bhadak_gaya', 'erasedVoidFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 2.5 * 32, 40);
+    await bot.until((s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:erased_void', 6);
+  });
+
+  // 3. Beat 1 Pale-Grey Fake Layer Step Fail
+  harness.register('darwaza_bhadak_gaya', 'fakeLayerFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.45 * 32, 90);
+    await bot.wait(8);
+    if (bot.snapshot().state === 'PLAYING') {
+      await bot.press(['jump'], 14);
+      await bot.until((s) => s.state !== 'PLAYING', 140);
+    }
+    return bot.assertOutcome('die:fake_layer', 6);
+  });
+
+  // 4. Beat 2 CTRL + Z Self-Own Trap
+  harness.register('darwaza_bhadak_gaya', 'ctrlZSelfOwnFail', async (bot) => {
+    await paintClimbToUpperDeck(bot);
+    if (bot.snapshot().hero.x < 18.4 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 18.5 * 32, 60);
+    } else if (bot.snapshot().hero.x > 19.3 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.0 * 32, 60);
+    }
+    await bot.wait(8);
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:ctrl_z_self_own', 6);
+  });
+
+  // 5. Beat 3 Hunter Door Stab Fail
+  harness.register('darwaza_bhadak_gaya', 'hunterDoorStabFail', async (bot) => {
+    await paintClimbToUpperDeck(bot);
+    await paintDropOffUpperDeckToWakeDoor(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:hunter_door_stab', 6);
+  });
+
+  // ── Level 19 (slot 19 / LVL 20): chashma_laga_le ("CHASHMA LAGA LE") ───────
+
+  const chashmaCrossToStairs = async (bot) => {
+    // Jump Pit 1 [6.2..8.2t] -> triggers 1st shrink (1.0 -> 0.88)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.65 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 8.5 * 32, 90);
+
+    // Walk calmly beneath [ZOOM IN] bait [10.6..11.8t, y=2.1t] to STAIR_1 takeoff @ 14.5t
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.5 * 32, 120);
+  };
+
+  const chashmaClimbStair2 = async (bot) => {
+    // Hop onto STAIR_1 [15.4..17.8t, 1.6t] releasing right cleanly over center [16.2t]
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.2 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 366, 90);
+
+    // Hop onto STAIR_2 [18.8..21.4t, 3.1t]
+    if (bot.snapshot().hero.x < 17.0 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 17.1 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.4 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 318, 90);
+  };
+
+  // 1. Clean Win Bot: climbs to [100%] switch -> restores 1.0 scale -> enters full-size Exit Door
+  harness.register('chashma_laga_le', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await chashmaCrossToStairs(bot);
+    await chashmaClimbStair2(bot);
+
+    // Jump onto STAIR_3 [22.2..25.0t, 4.6t]
+    if (bot.snapshot().hero.x < 20.6 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.7 * 32, 60);
+    }
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 22.8 * 32, 60);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 270, 90);
+
+    // Touch [ 100% ] switch @ 23.05..24.15t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.zoomResetDone), 90);
+    await bot.until(() => getSt()?.viewScale >= 0.99, 60);
+    const resetSt = getSt();
+    if (!resetSt?.zoomResetDone || resetSt.targetScale !== 1) {
+      throw new Error(`Expected targetScale 1.0 & zoomResetDone after [100%], got ${JSON.stringify(resetSt)}`);
+    }
+
+    // Walk straight right off STAIR_3 (25.0t) onto RIGHT_FLOOR & enter full-size Exit Door
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 150);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Over-Zoom 185% + Blind Spike Fail -> die:zoom_blind_spike
+  harness.register('chashma_laga_le', 'zoomBlindFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.65 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 9.9 * 32, 90);
+
+    // Small jump into [ZOOM IN] bait @ 10.45..11.95t so we land before BLIND_SPIKE (13.0..14.0t)
+    await bot.press(['right', 'jump'], 6);
+    await bot.until(() => Boolean(getSt()?.overZoomActive), 60);
+    await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    if (bot.snapshot().state === 'PLAYING') {
+      await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    }
+    return bot.assertOutcome('die:zoom_blind_spike', 6);
+  });
+
+  // 3. Beat 2 Cyan Paint Flood Fail -> die:paint_flood
+  harness.register('chashma_laga_le', 'paintFloodFail', async (bot) => {
+    await chashmaCrossToStairs(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.5 * 32 || s.state !== 'PLAYING', 90);
+    await bot.until((s) => s.state !== 'PLAYING', 240);
+    return bot.assertOutcome('die:paint_flood', 6);
+  });
+
+  // 4. Beat 3 Microscopic Exit Door Bonk Fail -> die:tiny_door_bonk
+  harness.register('chashma_laga_le', 'tinyDoorBonkFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await chashmaCrossToStairs(bot);
+    await chashmaClimbStair2(bot);
+
+    // Reposition near 19.7t on STAIR_2 so 9-frame jump lands cleanly on STAIR_3 left side (~22.1t, < 23.8t)
+    if (bot.snapshot().hero.x > 19.75 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 19.75 * 32, 60);
+    } else if (bot.snapshot().hero.x < 19.5 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.55 * 32, 60);
+    }
+    await bot.wait(6);
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.y <= 270, 90);
+    if (getSt()?.zoomResetDone) {
+      throw new Error(`tinyDoorBonkFail accidentally touched [100%] at x=${bot.snapshot().hero.x}`);
+    }
+    // Full single continuous 16-frame jump (no JUMP_CUT) vaults high over [100%] past 25.3t, then drops onto RIGHT_FLOOR
+    await bot.press(['right', 'jump'], 16);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 25.3 * 32 || s.state !== 'PLAYING', 40);
+    await bot.until((s) => s.hero.grounded || s.state !== 'PLAYING', 60);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    if (getSt()?.zoomResetDone) {
+      throw new Error(`tinyDoorBonkFail hit [100%] during vault at x=${bot.snapshot().hero.x}, y=${bot.snapshot().hero.y}`);
+    }
+    return bot.assertOutcome('die:tiny_door_bonk', 6);
+  });
+
+  // 5. Shrink Clamp 0.40 & Clean Reset Check
+  harness.register('chashma_laga_le', 'shrinkClampCheck', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    for (let i = 0; i < 8; i++) {
+      await bot.press(['jump'], 4);
+      await bot.until((s) => s.hero.grounded, 90);
+    }
+    await bot.until(() => getSt()?.viewScale <= 0.405, 60);
+    const clamped = getSt();
+    if (!clamped || clamped.targetScale !== 0.4 || clamped.viewScale < 0.399 || clamped.viewScale > 0.41) {
+      throw new Error(`Expected clamp at 0.40, got ${JSON.stringify(clamped)}`);
+    }
+
+    harness.levelManager.reset(false);
+    const afterReset = getSt();
+    if (!afterReset || afterReset.viewScale !== 1 || afterReset.targetScale !== 1) {
+      throw new Error(`Expected 1.0 reset on retry, got ${JSON.stringify(afterReset)}`);
+    }
+    return {
+      ok: true,
+      slug: 'chashma_laga_le',
+      botName: 'shrinkClampCheck',
+      actual: 'pass',
+      state: harness.levelManager.state,
+      frames: bot.snapshot().frame,
+      simSeconds: bot.snapshot().simSeconds,
+    };
+  });
+
+  // ── Level 21 (slot 21 / LVL 22): signal_gaya ("SIGNAL GAYA") ───────────────
+
+  const signalClimbOverRoof = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Run to x = 4.75t and jump cleanly up onto CLOWN_TUNNEL_ROOF (6.2..9.6t, yUp = 1.9t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.75 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 6.4 * 32 && s.hero.y <= 355, 90);
+
+    // Drop off right side of CLOWN_TUNNEL_ROOF (9.6t) onto FLOOR_1 and trigger Mummy Calling @ 11.2t
+    await holdUntil(bot, ['right'], (s) => Boolean(getSt()?.callActive) && s.hero.grounded && s.hero.y >= 395, 120);
+    await bot.wait(10); // Let card finish quick drop settle
+    return getSt();
+  };
+
+  const signalCrossBarsToFloorTv = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    // Approach PIT_SIGNAL takeoff (14.15t)
+    if (bot.snapshot().hero.x < 14.0 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.05 * 32, 90);
+    } else if (bot.snapshot().hero.x > 14.35 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 14.25 * 32, 60);
+    }
+
+    // Jump onto BAR_1 (15.8..17.4t, top 1.3t) & coast squarely onto center (~16.3t)
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 15.8 * 32 && s.hero.y <= 400, 90);
+
+    // Jump onto BAR_2 (18.4..20.0t, top 2.2t) & coast squarely onto center (~18.9t)
+    await bot.press(['right', 'jump'], 9);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 18.2 * 32 && s.hero.y <= 372, 90);
+
+    // Walk right off BAR_2 (20.0t) onto FLOOR_TV (20.6..29.8t, y = 0)
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 20.8 * 32 && s.hero.y >= 395, 120);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot: Roof jump -> headbutt ACCEPT -> brokentv + bars -> [CH+] -> CH-02 Exit -> WIN
+  harness.register('signal_gaya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+
+    // Position on FLOOR_1 directly under [ 🟢 ACCEPT ] (12.6..15.1t) and jump headbutt it
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.3 * 32, 90);
+    await bot.press(['jump'], 10);
+    await bot.until((s) => Boolean(getSt()?.callChoice === 'ACCEPT') && s.hero.grounded, 90);
+
+    const acceptedSt = getSt();
+    if (!acceptedSt?.signalBarsActive || acceptedSt.era !== 'brokentv') {
+      throw new Error(`Expected brokentv era & signalBarsActive after ACCEPT, got ${JSON.stringify(acceptedSt)}`);
+    }
+
+    await signalCrossBarsToFloorTv(bot);
+    if (getSt()?.channel !== 1 || !getSt()?.exitFake) {
+      throw new Error(`Expected initial CH-01 Horror Door on FLOOR_TV, got ${JSON.stringify(getSt())}`);
+    }
+
+    // Position under [ 📺 CH+ ] (23.4..24.6t, y = 2.1t) and jump to flip channel to CH-02
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 23.55 * 32, 90);
+    await bot.press(['jump'], 10);
+    await bot.until(() => getSt()?.channel === 2 && !getSt()?.exitFake, 60);
+    await bot.until((s) => s.hero.grounded, 90);
+
+    // Confirm Movie Transition #2 finishes cleanly & walk into CH-02 Exit Door -> WIN
+    await bot.until(() => !getSt()?.transitionActive, 60);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 120);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Walk under CLOWN_TUNNEL_ROOF into "100% SAFE SHORTCUT" -> die:clown_shortcut
+  harness.register('signal_gaya', 'clownShortcutFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:clown_shortcut', 4);
+  });
+
+  // 3. Beat 2 Trigger Mummy's Call & Click [ 🔴 DECLINE ] -> die:mummy_chappal
+  harness.register('signal_gaya', 'mummyDeclineFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    const btn = getSt()?.declineBtn;
+    if (!btn) throw new Error('Missing declineBtn layout');
+    dispatchLogicalPointer('pointerdown', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    dispatchLogicalPointer('pointerup', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    if (getSt()?.callChoice !== 'DECLINE') {
+      throw new Error(`Expected DECLINE via pointer tap, got ${JSON.stringify(getSt())}`);
+    }
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:mummy_chappal', 4);
+  });
+
+  // 4. Beat 2 Ignore Mummy's Call & drop straight into PIT_SIGNAL -> die:static_void
+  harness.register('signal_gaya', 'staticVoidFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 150);
+    if (getSt()?.signalBarsActive) {
+      throw new Error('staticVoidFail should not activate signal bars');
+    }
+    return bot.assertOutcome('die:static_void', 4);
+  });
+
+  // 5. Beat 3 Click ACCEPT, cross Signal Bars, skip [ CH+ ] & walk into CH-01 Door -> die:wrong_channel_ghost
+  harness.register('signal_gaya', 'wrongChannelGhostFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await signalClimbOverRoof(bot);
+    const btn = getSt()?.acceptBtn;
+    if (!btn) throw new Error('Missing acceptBtn layout');
+    dispatchLogicalPointer('pointerdown', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    dispatchLogicalPointer('pointerup', btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    if (getSt()?.callChoice !== 'ACCEPT' || getSt()?.era !== 'brokentv') {
+      throw new Error(`Expected brokentv after clicking ACCEPT, got ${JSON.stringify(getSt())}`);
+    }
+    await signalCrossBarsToFloorTv(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:wrong_channel_ghost', 6);
+  });
+
+  // ── Level 22 (slot 22 / LVL 23): rang_badalta_duniya ───────────────────────
+
+  const rangCrossToCyan = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 8.3 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.4 * 32, 90);
+  };
+
+  const rangCrossToMagenta = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossToCyan(bot);
+
+    // Walk safely past SPIKE_CEIL_CYAN (11.8..14.2t) then super-bounce onto MAGENTA_LEDGE (16.4..21.4t, 2.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 14.7 * 32, 90);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 16.5 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 16.4 * 32 && s.hero.y <= 360, 120);
+    await bot.until(() => Boolean(getSt()?.magentaZoneActive), 10);
+
+    const magSt = getSt();
+    if (!magSt?.cyanBoostApplied || !magSt?.magentaZoneActive) {
+      throw new Error(`Expected Cyan boost & Magenta invert active, got ${JSON.stringify(magSt)}`);
+    }
+    return magSt;
+  };
+
+  const rangCrossMagentaToRed = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossToMagenta(bot);
+
+    // Inverted controls on Magenta: hold LEFT to move RIGHT toward PIT_MAGENTA (21.4..23.4t)
+    await holdUntil(bot, ['left'], (s) => s.hero.x >= 20.1 * 32, 120);
+    await bot.press(['left', 'jump'], 10);
+    await holdUntil(bot, ['left'], (s) => s.hero.x >= 22.85 * 32, 90);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 23.4 * 32 && s.hero.y >= 395, 90);
+
+    const redSt = getSt();
+    if (!redSt?.magentaRestored || redSt?.magentaZoneActive) {
+      throw new Error(`Expected controls restored past x=22.8t, got ${JSON.stringify(redSt)}`);
+    }
+    return redSt;
+  };
+
+  // 1. Clean Win Bot: Yellow jump -> Cyan bounce -> Magenta inverse LEFT -> sprint through 1% Battery -> WIN
+  harness.register('rang_badalta_duniya', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossMagentaToRed(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 140);
+    if (!getSt()?.batteryAmbushActive) {
+      throw new Error('Expected fake 1% Low Battery ambush to trigger along RED_MELT_FLOOR run');
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Skid on Yellow Oil floor into PIT_OIL without early jump -> die:oil_slide
+  harness.register('rang_badalta_duniya', 'oilSlideFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 180);
+    return bot.assertOutcome('die:oil_slide', 4);
+  });
+
+  // 3. Jump early at x = 12.6 on Cyan into SPIKE_CEIL_CYAN -> die:moon_bonk
+  harness.register('rang_badalta_duniya', 'moonBonkFail', async (bot) => {
+    await rangCrossToCyan(bot);
+    if (bot.snapshot().hero.x > 13.5 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 12.8 * 32, 90);
+    } else if (bot.snapshot().hero.x < 12.4 * 32) {
+      await holdUntil(bot, ['right'], (s) => s.hero.x >= 12.6 * 32, 60);
+    }
+    await bot.press(['jump'], 14);
+    await bot.until((s) => s.state !== 'PLAYING', 90);
+    return bot.assertOutcome('die:moon_bonk', 4);
+  });
+
+  // 4. Hold Right on Magenta inverted ledge (walks left off edge into spikes) -> die:magenta_brain_lag
+  harness.register('rang_badalta_duniya', 'magentaReverseFail', async (bot) => {
+    await rangCrossToMagenta(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 140);
+    return bot.assertOutcome('die:magenta_brain_lag', 4);
+  });
+
+  // 5. Stop at x = 24.5 when Fake 1% Battery hits & fall through melting red tile -> die:battery_panic
+  harness.register('rang_badalta_duniya', 'batteryPanicFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await rangCrossMagentaToRed(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 24.4 * 32 && Boolean(getSt()?.batteryAmbushActive), 90);
+    await bot.wait(65);
+    return bot.assertOutcome('die:battery_panic', 4);
+  });
+
+  // ── Level 23 (slot 23 / LVL 24): breaking_kalesh ("BREAKING KALESH") ──────
+
+  const breakingCrossTickerToMid = async (bot) => {
+    // Jump BACK_SPIKE_TRAP (2.2..3.0t) cleanly from spawn (x = 1.2t) onto ~3.8t of TICKER_CONVEYOR
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 3.1 * 32, 60);
+
+    // Hop Mic Spike 1 (6.0..6.6t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.9 * 32, 90);
+    await bot.press(['right', 'jump'], 8);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 6.8 * 32, 90);
+
+    // Hop Mic Spike 2 (9.0..9.6t) & land cleanly around 10.8..11.6t before CRUSHER_1 trigger (12.3t)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 7.95 * 32, 90);
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 9.9 * 32, 90);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 11.8 * 32, 60);
+  };
+
+  const breakingPassCrushersToVolBtn = async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    const getC = (idx) => getSt()?.crushers?.[idx];
+    await breakingCrossTickerToMid(bot);
+
+    // Bait CRUSHER_1 (trigger @ 12.3t), step back onto 11.9t, wait until RISE >= 1.6t
+    await holdUntil(bot, ['right'], () => getC(0)?.phase === 'SHAKE', 60);
+    await holdUntil(bot, ['left'], (s) => s.hero.x <= 11.9 * 32, 45);
+    await bot.until(() => getC(0)?.phase === 'RISE' && getC(0).bottomT >= 1.6, 120);
+
+    // Cross into pocket (15.0..16.0t), trigger CRUSHER_2 (@ 15.8t), step back cleanly into pocket center, wait for RISE >= 1.6t
+    await holdUntil(bot, ['right'], () => getC(1)?.phase === 'SHAKE', 120);
+    if (bot.snapshot().hero.x > 15.38 * 32) {
+      await holdUntil(bot, ['left'], (s) => s.hero.x <= 15.38 * 32, 45);
+    }
+    await bot.until(() => getC(1)?.phase === 'RISE' && getC(1).bottomT >= 1.6, 120);
+
+    // Position calmly below [ 🔊 VOL + ] button (18.4..19.6t center ~18.7t after decel)
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 18.3 * 32, 120);
+    return getSt();
+  };
+
+  // 1. Clean Win Bot: Cross ticker + crushers + hit [VOL+] 4x -> cross VOL 100% bridge -> WIN
+  harness.register('breaking_kalesh', 'winBot', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await breakingPassCrushersToVolBtn(bot);
+
+    // Trigger [ 🔊 VOL + ] 4 times cleanly (2x headbutt + 2x click, or 4x headbutt with >= 0.20s debounce)
+    for (let hit = 1; hit <= 4; hit++) {
+      await bot.until(() => !getSt()?.volDebounceActive, 30);
+      await bot.press(['jump'], 9);
+      await bot.until((s) => getSt()?.volLevel === hit && s.hero.grounded, 90);
+    }
+
+    const bridgeSt = getSt();
+    if (bridgeSt?.volLevel !== 4 || bridgeSt.bridgeWidthTiles < 5.1) {
+      throw new Error(`Expected VOL 100% full bridge (5.2t), got ${JSON.stringify(bridgeSt)}`);
+    }
+
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING' || s.hero.x >= 28.8 * 32, 160);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Step onto TICKER_CONVEYOR (x = 4.2t) & stop until shoved into BACK_SPIKE_TRAP -> die:ticker_shred
+  harness.register('breaking_kalesh', 'tickerShredFail', async (bot) => {
+    await bot.press(['right', 'jump'], 8);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 3.1 * 32, 60);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.2 * 32, 60);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:ticker_shred', 4);
+  });
+
+  // 3. Stand still at x = 13.6t under CRUSHER_1 until flattened -> die:breaking_crushed
+  harness.register('breaking_kalesh', 'breakingCrushedFail', async (bot) => {
+    await breakingCrossTickerToMid(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 13.5 * 32, 60);
+    await bot.until((s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:breaking_crushed', 4);
+  });
+
+  // 4. Skip [VOL+] and jump straight into 5.2t PIT_TRP_VOID -> die:trp_pit
+  harness.register('breaking_kalesh', 'trpPitFail', async (bot) => {
+    await breakingPassCrushersToVolBtn(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== 'PLAYING', 120);
+    return bot.assertOutcome('die:trp_pit', 4);
+  });
+
+  // 5. Hit [ 🔊 VOL + ] 5 times (using real canvas pointer tap) -> die:volume_overload
+  harness.register('breaking_kalesh', 'volumeOverloadFail', async (bot) => {
+    const getSt = () => harness.levelManager.level?.getLevelState?.();
+    await breakingPassCrushersToVolBtn(bot);
+    const vb = getSt()?.volBtn;
+    if (!vb) throw new Error('Missing volBtn layout');
+    for (let hit = 1; hit <= 5; hit++) {
+      await bot.until(() => !getSt()?.volDebounceActive, 30);
+      dispatchLogicalPointer('pointerdown', vb.x + vb.w * 0.5, vb.y + vb.h * 0.5);
+      dispatchLogicalPointer('pointerup', vb.x + vb.w * 0.5, vb.y + vb.h * 0.5);
+      await bot.wait(14);
+    }
+    if (getSt()?.volLevel !== 5) {
+      throw new Error(`Expected volLevel=5 overload, got ${JSON.stringify(getSt())}`);
+    }
+    await bot.until((s) => s.state !== 'PLAYING', 60);
+    return bot.assertOutcome('die:volume_overload', 4);
+  });
+
+  // ── System Tests: IntroCutscene & RoastDirector ────────────────────────────
+  harness.register('sandbox', 'introCutsceneSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`introCutsceneSystemTest failed: ${msg}`);
+    };
+    const realAudio = harness.levelManager.audio;
+    assert(INTRO_TOTAL_TICKS === 1200, `Expected INTRO_TOTAL_TICKS=1200, got ${INTRO_TOTAL_TICKS}`);
+    assert(INTRO_PANEL_PATHS.length === 6, `Expected 6 intro panels, got ${INTRO_PANEL_PATHS.length}`);
+
+    for (const src of INTRO_PANEL_PATHS) {
+      assert(!src.startsWith('/'), `Asset path must be relative: ${src}`);
+      const resp = await fetch(src);
+      assert(resp.status === 200, `Expected HTTP 200 for ${src}, got ${resp.status}`);
+    }
+
+    const playedCues = [];
+    const cueTicks = {};
+    let currentTick = 0;
+
+    const mockAudio = {
+      play: (key) => {
+        playedCues.push(key);
+        cueTicks[key] = cueTicks[key] || [];
+        cueTicks[key].push(currentTick);
+        const resolved = realAudio.resolveSoundKey(key);
+        assert(Boolean(resolved), `Unresolved audio key: ${key}`);
+        assert(realAudio.hasSound(key), `Missing sound fallback for: ${key}`);
+      },
+    };
+
+    let completedCount = 0;
+    let skipCount = 0;
+    const cutscene = new IntroCutscene({
+      audio: mockAudio,
+      onComplete: () => {
+        completedCount += 1;
+      },
+      onSkip: () => {
+        skipCount += 1;
+      },
+    });
+
+    const preloaded = await cutscene.preload();
+    assert(preloaded === true, 'Expected all 6 WebP panels to preload cleanly');
+
+    cutscene.start();
+    const ctx = harness.levelManager.renderer.ctx;
+    const actsSeen = new Set();
+    for (let i = 0; i < INTRO_TOTAL_TICKS; i++) {
+      currentTick = i;
+      const st = cutscene.step(1);
+      assert(Number.isFinite(st.tick) && Number.isFinite(st.act) && Number.isFinite(st.seconds), `NaN state at tick ${i}`);
+      actsSeen.add(st.act);
+      if (
+        i % 60 === 0 ||
+        i === 168 ||
+        i === 227 ||
+        i === 228 ||
+        i === 324 ||
+        i === 435 ||
+        i === 444 ||
+        i === 636 ||
+        i === 732 ||
+        i === 828 ||
+        i === 912 ||
+        i === 936 ||
+        i === 1044 ||
+        i === 1104 ||
+        i === 1170 ||
+        i === 1199
+      ) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        cutscene.draw(ctx);
+        ctx.restore();
+      }
+    }
+
+    const endSt = cutscene.getState();
+    assert(actsSeen.size === 6, `Expected 6 acts, saw ${[...actsSeen].join(',')}`);
+    assert(endSt.completed === true && endSt.active === false, `Expected completed state, got ${JSON.stringify(endSt)}`);
+    assert(endSt.tick === INTRO_TOTAL_TICKS, `Expected tick=${INTRO_TOTAL_TICKS}, got ${endSt.tick}`);
+    assert(completedCount === 1, `Expected 1 onComplete callback, got ${completedCount}`);
+
+    // Verify all 10 Intro SFX cues fired deterministically on expected ticks
+    const expectedSfx = [
+      'mouse_click_bait',
+      'dramatic_serial_sting',
+      'vortex_suck_in',
+      'glitch_error_pop',
+      'bp_thump_fast',
+      'whip_pan_whoosh',
+      'cartoon_tiptoe',
+      'fake_win_rip',
+      'eyebrow_slam_boom',
+      'title_slam_hit',
+    ];
+    for (const cue of expectedSfx) {
+      assert(playedCues.includes(cue), `Expected intro SFX cue "${cue}" to fire`);
+    }
+    assert(cueTicks.glitch_error_pop?.join(',') === '264,306,348', `Unexpected glitch_error_pop ticks: ${cueTicks.glitch_error_pop}`);
+    assert(cueTicks.bp_thump_fast?.join(',') === '480,540,600', `Unexpected bp_thump_fast ticks: ${cueTicks.bp_thump_fast}`);
+
+    // Test mid-cutscene SKIP >> skips cleanly
+    cutscene.start();
+    cutscene.step(120);
+    const didSkip = cutscene.skip();
+    assert(didSkip === true && skipCount === 1, 'Expected SKIP >> to trigger onSkip cleanly');
+    assert(cutscene.getState().active === false && cutscene.getState().skipped === true, 'Expected skipped=true & inactive');
+
+    cutscene.start();
+    cutscene.step(60);
+    assert(cutscene.handlePointerDown(900, 24) === true && skipCount === 2, 'Expected top-right bar tap to trigger skip');
+
+    return { ok: true, slug: 'sandbox', botName: 'introCutsceneSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  harness.register('sandbox', 'roastDirectorSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`roastDirectorSystemTest failed: ${msg}`);
+    };
+    const realAudio = harness.levelManager.audio;
+    const rd = new RoastDirector();
+
+    // 1. Intro skipped
+    const skipRes = rd.onIntroSkipped();
+    assert(skipRes?.code === 'intro_skipped' && skipRes?.sfxKey === 'fake_ping_bait', 'Intro skip roast mismatch');
+
+    // 2. 99% fail takes priority over instant spawn death
+    const chokeRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 26.5, doorX: 27.5, attemptAgeSec: 0.5, deathCount: 1, localHour: 14 });
+    assert(chokeRes?.sfxKey === 'dramatic_serial_sting' && chokeRes?.code === 'choke_99', `Expected 99% choke, got ${JSON.stringify(chokeRes)}`);
+
+    // 3. Instant <= 1.1s spawn death -> sarcastic_claps
+    const fastRes = rd.onDeath({ levelSlug: 'sandbox', deathX: 4.0, doorX: 27.5, attemptAgeSec: 0.85, deathCount: 1, localHour: 14 });
+    assert(
+      fastRes?.sfxKey === 'sarcastic_claps' && fastRes?.code === 'instant_spawn_death',
+      `Expected sarcastic_claps instant death, got ${JSON.stringify(fastRes)}`
+    );
+
+    // 4. 3x same-spot victim within 1.2 tiles -> text roast on #1/#2, meri_jung_sad + repeat_spot on #3
+    rd.resetLevel('trap_test');
+    const r1 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.1, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 14 });
+    const r2 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.6, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 14 });
+    const r3 = rd.onDeath({ levelSlug: 'trap_test', deathX: 12.3, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 3, localHour: 14 });
+    assert(
+      r1?.code === 'text_roast' && r2?.code === 'text_roast',
+      `Expected text_roast before 3rd hit, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`
+    );
+    assert(
+      r3?.code === 'repeat_spot' && r3?.sfxKey === 'meri_jung_sad',
+      `Expected repeat spot meri_jung_sad on 3rd hit, got ${JSON.stringify(r3)}`
+    );
+
+    // 5. Late-night player roast on death #2 once per session
+    rd.resetSession();
+    rd.resetLevel('night_test');
+    rd.onDeath({ levelSlug: 'night_test', deathX: 5.0, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 1, localHour: 2 });
+    const ln1 = rd.onDeath({ levelSlug: 'night_test', deathX: 8.0, doorX: 28.0, attemptAgeSec: 3.0, deathCount: 2, localHour: 2 });
+    assert(ln1?.code === 'late_night' && ln1?.sfxKey === 'fake_ping_bait', `Expected late night roast, got ${JSON.stringify(ln1)}`);
+
+    // 6. Idle >= 4.5s once per attempt
+    let idleRes = null;
+    for (let i = 0; i < 280; i++) {
+      const hit = rd.updateIdle(FIXED_DT, { isPlaying: true, isGrounded: true, isMoving: false });
+      if (hit) idleRes = hit;
+    }
+    assert(idleRes?.code === 'idle_stall', `Expected idle_stall roast at 4.5s, got ${JSON.stringify(idleRes)}`);
+
+    // 7. Manual restart -> meri_jung_sad & High-BP pulse rate limit
+    const mrRes = rd.onManualRestart();
+    assert(mrRes?.code === 'manual_restart' && mrRes?.sfxKey === 'meri_jung_sad', `Expected meri_jung_sad on manual_restart, got ${JSON.stringify(mrRes)}`);
+    const p1 = rd.onRespawn({ deathCount: 8, simSeconds: 10.0 });
+    const p2 = rd.onRespawn({ deathCount: 9, simSeconds: 11.0 });
+    assert(p1?.sfxKey === 'bp_thump_fast' && !p2, 'Expected rate-limited bp_thump_fast');
+
+    // 8. Verify all 9 copyright-safe Pack 3 MP3 files return HTTP 200 and register with zero aliases shadowing them
+    const pack3Entries = Object.entries(PACK3_SOUND_PATHS);
+    assert(pack3Entries.length === 9, `Expected 9 Pack 3 MP3 entries, got ${pack3Entries.length}`);
+    for (const [key, url] of pack3Entries) {
+      assert(!url.startsWith('/'), `Asset path must be relative: ${url}`);
+      assert(realAudio.resolveSoundKey(key) === key, `Real Pack 3 sound "${key}" shadowed by alias: ${realAudio.resolveSoundKey(key)}`);
+      assert(realAudio.hasSound(key), `Missing Pack 3 registration for ${key}`);
+      const resp = await fetch(url);
+      assert(resp.status === 200, `Expected HTTP 200 for ${url}, got ${resp.status}`);
+    }
+
+    // 9. Verify upgraded wishlist aliases resolve cleanly with zero warnings
+    const upgradedAliases = {
+      eyebrow_slam_boom: 'title_slam_hit',
+      budget_expired_stamp: 'title_slam_hit',
+      door_rage_roar: 'kanchana_jumpscare',
+      abbe_yaar_sigh: 'meri_jung_sad',
+      browser_popup_ding: 'glitch_error_pop',
+      windows_freeze_buzz: 'glitch_error_pop',
+      emi_bounce_siren: 'kyc_rejected_buzzer',
+      loan_chain_clang: 'vault_unlock_clank',
+      paint_flood_alarm: 'paint_bucket_splash',
+      magnifier_pop_ding: 'aadhaar_scan_beep',
+      phone_ring_mummy: 'whatsapp_ping',
+      tv_static_snap: 'record_scratch',
+    };
+    for (const [alias, target] of Object.entries(upgradedAliases)) {
+      assert(realAudio.resolveSoundKey(alias) === target, `Expected alias "${alias}" -> "${target}", got "${realAudio.resolveSoundKey(alias)}"`);
+      assert(realAudio.hasSound(alias), `Missing audio target for upgraded alias ${alias}`);
+    }
+
+    // 10. Existing roast & meme channel helpers work cleanly
+    for (const k of ['fake_win_rip', 'dramatic_serial_sting', 'abbe_yaar_sigh', 'cartoon_tiptoe', 'fake_ping_bait', 'bp_thump_fast', 'vortex_suck_in', 'eyebrow_slam_boom']) {
+      assert(realAudio.hasSound(k), `Missing audio fallback for ${k}`);
+    }
+    assert(realAudio.getChannelForKey('dramatic_serial_sting') === 'meme', 'dramatic_serial_sting should use meme channel');
+    assert(realAudio.getChannelForKey('kanchana_jumpscare') === 'meme', 'kanchana_jumpscare should use meme channel');
+    assert(realAudio.getChannelForKey('meri_jung_sad') === 'meme', 'meri_jung_sad should use meme channel');
+    assert(realAudio.getChannelForKey('sarcastic_claps') === 'meme', 'sarcastic_claps should use meme channel');
+    realAudio.stopLongMemeStings?.();
+
+    // 11. Verify BUILT_LEVEL_COUNT === 26, slots 20..25, & Era 3 brokentv transition
+    const lvls = harness.levelManager.levels;
+    assert(lvls.length === 26, `Expected 26 built levels, got ${lvls.length}`);
+    assert(lvls[20]?.slug === 'chhod_de_bhai' && lvls[20]?.isStub === true, `Expected LVL 21 chhod_de_bhai stub at slot 20, got ${lvls[20]?.slug}`);
+    assert(lvls[21]?.slug === 'signal_gaya' && lvls[21]?.code === 'LVL 22', `Expected LVL 22 signal_gaya at slot 21, got ${lvls[21]?.slug}`);
+    assert(lvls[22]?.slug === 'rang_badalta_duniya' && lvls[22]?.code === 'LVL 23', `Expected LVL 23 rang_badalta_duniya at slot 22, got ${lvls[22]?.slug}`);
+    assert(lvls[23]?.slug === 'breaking_kalesh' && lvls[23]?.code === 'LVL 24', `Expected LVL 24 breaking_kalesh at slot 23, got ${lvls[23]?.slug}`);
+    assert(lvls[24]?.slug === 'aawaz_aa_gayi' && lvls[24]?.code === 'LVL 25', `Expected LVL 25 aawaz_aa_gayi at slot 24, got ${lvls[24]?.slug}`);
+    assert(lvls[25]?.slug === 'chai_break' && lvls[25]?.code === 'LVL 26', `Expected LVL 26 chai_break at slot 25, got ${lvls[25]?.slug}`);
+
+    const td = new ThemeDirector();
+    td.setEra(THEME_ERAS.MSPAINT);
+    td.setEra(THEME_ERAS.BROKENTV, { transition: true, fromEra: THEME_ERAS.MSPAINT, durationTicks: 45 });
+    assert(td.getEra() === 'brokentv' && td.isBrokenTv() && td.isTransitioning(), 'Expected active 45-tick brokentv transition');
+    assert(td.getPalette().bg === '#111318' && td.getPalette().ink === '#22FF66' && td.getPalette().innerShade === '#0B3D1A', 'Broken TV palette mismatch');
+    for (let i = 0; i < 45; i++) td.update(FIXED_DT);
+    assert(!td.isTransitioning(), 'Expected Movie Transition #2 to finish at tick 45');
+
+    // 12. Deterministic text roast category rotation, 360-tick ambient cooldown, & 300ms silence bonk
+    const isoPlayLog = [];
+    const isoToastLog = [];
+    const isoRd = new RoastDirector({
+      audio: {
+        play: (k, v) => isoPlayLog.push({ type: 'sfx', key: k, vol: v }),
+      },
+      ui: {
+        showToast: (txt) => isoToastLog.push(txt),
+      },
+    });
+
+    // 12a. near_miss rotation + non-repeating taglines
+    const nm1 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.0, doorX: 28.0, attemptAgeSec: 3.0 });
+    const nm2 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.1, doorX: 28.0, attemptAgeSec: 3.0 });
+    const nm3 = isoRd.onDeath({ levelSlug: 'nm_test', deathX: 27.2, doorX: 28.0, attemptAgeSec: 3.0 });
+    assert(
+      nm1?.sfxKey === 'dramatic_serial_sting' &&
+        nm1?.tagline &&
+        nm2?.tagline &&
+        nm3?.tagline &&
+        nm1.tagline !== nm2.tagline &&
+        nm2.tagline !== nm3.tagline,
+      `Expected sequential near_miss taglines, got ${JSON.stringify([nm1, nm2, nm3])}`
+    );
+
+    // 12b. repeated_death <-> ai_profiling alternation on 3x repeat spot
+    isoRd.resetSession();
+    isoRd.resetLevel('rep_test');
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 1
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.2, doorX: 28.0, attemptAgeSec: 3.0 }); // 2
+    const repA = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 3
+    const repB = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 10.1, doorX: 28.0, attemptAgeSec: 3.0 }); // 4
+    assert(
+      repA?.category === ROAST_CATEGORIES.REPEATED_DEATH &&
+        repB?.category === ROAST_CATEGORIES.AI_PROFILING &&
+        repA?.sfxKey === 'meri_jung_sad',
+      `Expected repeat alternation repeated_death -> ai_profiling, got ${repA?.category} -> ${repB?.category}`
+    );
+
+    // 12c. 6th death -> 18-tick (300ms) Deadpan Silence + quiet bonk (0.45) + "..."
+    isoRd.onDeath({ levelSlug: 'rep_test', deathX: 18.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 5
+    isoPlayLog.length = 0;
+    isoToastLog.length = 0;
+    const silenceDeath = isoRd.onDeath({ levelSlug: 'rep_test', deathX: 22.0, doorX: 28.0, attemptAgeSec: 3.0 }); // 6th!
+    assert(
+      silenceDeath?.deadpanSilence === true && silenceDeath?.silenceTicks === 18,
+      `Expected 18-tick deadpan silence on 6th death, got ${JSON.stringify(silenceDeath)}`
+    );
+    for (let t = 0; t < 17; t++) {
+      isoRd.update(FIXED_DT, { isPlaying: true, heroX: 100 });
+    }
+    assert(
+      isoPlayLog.length === 0 && isoToastLog.length === 0,
+      `Expected pure silence for first 17 ticks, got logs=${JSON.stringify(isoPlayLog)}`
+    );
+    const bonkEvt = isoRd.update(FIXED_DT, { isPlaying: true, heroX: 100 }); // Tick 18!
+    assert(
+      bonkEvt?.code === 'deadpan_bonk' &&
+        isoPlayLog.some((e) => e.type === 'sfx' && e.key === 'bonk' && Math.abs(e.vol - 0.45) < 0.01) &&
+        isoToastLog.includes('...'),
+      `Expected quiet bonk (0.45) + "..." toast on 18th tick, got evt=${JSON.stringify(bonkEvt)} log=${JSON.stringify(isoPlayLog)}`
+    );
+
+    // 12d. Jumping spam (>= 4 rapid jumps within 3.0s) + 360-tick ambient cooldown
+    isoToastLog.length = 0;
+    let jumpEvt1 = null;
+    for (let j = 0; j < 4; j++) {
+      const ev = isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+      if (ev) jumpEvt1 = ev;
+    }
+    assert(
+      jumpEvt1?.code === 'ambient_jumping' && jumpEvt1?.text && isoToastLog.includes(jumpEvt1.text),
+      `Expected ambient_jumping text roast, got ${JSON.stringify(jumpEvt1)}`
+    );
+    let jumpEvt2 = null;
+    for (let j = 0; j < 4; j++) {
+      const ev = isoRd.update(FIXED_DT, { isPlaying: true, jumpJustPressed: true, heroX: 200 });
+      if (ev) jumpEvt2 = ev;
+    }
+    assert(!jumpEvt2, 'Expected 360-tick ambient cooldown to block repeat jumping roast');
+
+    // 12e. Victory roasts (on 2nd clear or >=3 deaths)
+    const v1 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 1st clear -> skipped
+    const v2 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 0 }); // 2nd clear -> fires
+    const v3 = isoRd.onLevelClear({ levelSlug: 'any_lvl', deathCount: 3 }); // >=3 deaths -> fires
+    assert(
+      !v1 &&
+        v2?.code === 'victory_roast' &&
+        v2?.text &&
+        v3?.code === 'victory_roast' &&
+        v3?.text &&
+        v2.text !== v3.text,
+      `Expected sequential victory text roasts, got v1=${JSON.stringify(v1)} v2=${JSON.stringify(v2)} v3=${JSON.stringify(v3)}`
+    );
+
+    return { ok: true, slug: 'sandbox', botName: 'roastDirectorSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── System Test: FeverMetaTrolls (5 Achievements, Lying HUD, Easy Mode Bait) ─
+  harness.register('sandbox', 'feverMetaTrollsSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(`feverMetaTrollsSystemTest failed: ${msg}`);
+    };
+
+    const playedSounds = [];
+    const toasts = [];
+    let currentGlitch = null;
+    let baitState = { visible: false, dodged: false, label: '' };
+
+    const meta = new FeverMetaTrolls({
+      audio: {
+        play: (k) => playedSounds.push(k),
+      },
+      ui: {
+        setDeathCounterGlitch: (lbl) => {
+          currentGlitch = lbl;
+        },
+        setEasyModeBaitState: (st) => {
+          baitState = { ...st };
+        },
+        showToast: (msg) => {
+          toasts.push(msg);
+        },
+      },
+    });
+
+    // 1. Death #1 -> 'gravity_works' (180 ticks) + yaad_aya
+    meta.onDeath({ levelDeaths: 1, deathX: 5.0, doorX: 28.0 });
+    let st = meta.getState();
+    assert(
+      st.activeAchievement?.id === 'gravity_works' &&
+        st.activeAchievement.ticksLeft === 180 &&
+        playedSounds.includes('yaad_aya'),
+      `Expected gravity_works on death #1, got ${JSON.stringify(st)}`
+    );
+
+    // Verify deterministic expiry after 180 ticks
+    for (let i = 0; i < 180; i++) meta.update(FIXED_DT);
+    assert(meta.getState().activeAchievement === null, 'Expected achievement to expire after 180 ticks');
+
+    // 2. Deaths #2 & #3 within <12s -> 'respawn_speedrunner'
+    meta.onDeath({ levelDeaths: 2, deathX: 6.0, doorX: 28.0 });
+    for (let i = 0; i < 60; i++) meta.update(FIXED_DT);
+    meta.onDeath({ levelDeaths: 3, deathX: 7.0, doorX: 28.0 });
+    assert(
+      meta.getState().activeAchievement?.id === 'respawn_speedrunner',
+      `Expected respawn_speedrunner on rapid 3rd death, got ${JSON.stringify(meta.getState())}`
+    );
+
+    // 3. Death #4 -> Lying Death Counter glitch for exactly 45 ticks
+    meta.onDeath({ levelDeaths: 4, deathX: 8.0, doorX: 28.0 });
+    st = meta.getState();
+    assert(
+      st.glitchTicksLeft === 45 && Boolean(currentGlitch),
+      `Expected 45-tick HUD glitch on death #4, got ${JSON.stringify(st)} glitch=${currentGlitch}`
+    );
+    for (let i = 0; i < 44; i++) meta.update(FIXED_DT);
+    assert(currentGlitch !== null && meta.getState().glitchTicksLeft === 1, 'Expected glitch active through tick 44');
+    meta.update(FIXED_DT); // Tick 45!
+    assert(currentGlitch === null && meta.getState().glitchTicksLeft === 0, 'Expected HUD counter restored cleanly at tick 45');
+
+    // 4. Death #5 + Near Exit -> 'rent_free_failure' & 'professional_choker' queued once per session
+    meta.onDeath({ levelDeaths: 5, deathX: 27.2, doorX: 28.0 });
+    st = meta.getState();
+    assert(
+      st.unlockedIds.includes('rent_free_failure') && st.unlockedIds.includes('professional_choker'),
+      `Expected rent_free_failure & professional_choker unlocked on death #5 near exit, got ${JSON.stringify(st.unlockedIds)}`
+    );
+
+    // 5. Death #6 -> [ ✨ EASY MODE ] visible -> Tap 1 dodges (+120px) -> Tap 2 dismisses with toast
+    meta.onDeath({ levelDeaths: 6, deathX: 10.0, doorX: 28.0 });
+    assert(
+      baitState.visible === true && baitState.dodged === false && baitState.label === '✨ EASY MODE',
+      `Expected Easy Mode bait on death #6, got ${JSON.stringify(baitState)}`
+    );
+    const prevMetaLang = i18n.getLang();
+    try {
+      i18n.setLang(LANGS.EN, { persist: false });
+      const tap1 = meta.onEasyModeTap();
+      assert(
+        tap1 === 'dodged' &&
+          baitState.visible === true &&
+          baitState.dodged === true &&
+          baitState.label === 'CATCH ME FIRST' &&
+          playedSounds.includes('cartoon_tiptoe'),
+        `Expected Tap 1 dodge, got ${tap1} ${JSON.stringify(baitState)}`
+      );
+      const tap2 = meta.onEasyModeTap();
+      assert(
+        tap2 === 'dismissed' &&
+          baitState.visible === false &&
+          meta.getState().easyModeDismissedThisLevel === true &&
+          playedSounds.includes('goofy_clown_horn') &&
+          toasts.includes('Easy mode? Life does not have one either.'),
+        `Expected Tap 2 dismiss + toast, got ${tap2} ${JSON.stringify(baitState)}`
+      );
+    } finally {
+      i18n.setLang(prevMetaLang, { persist: false });
+    }
+
+    // 6. Level Clear after 5+ deaths -> 'accidental_victory' once per session
+    meta.onLevelClear({ levelDeaths: 6 });
+    assert(
+      meta.getState().unlockedIds.includes('accidental_victory'),
+      `Expected accidental_victory unlock, got ${JSON.stringify(meta.getState().unlockedIds)}`
+    );
+    const unlockedCountBefore = meta.getState().unlockedIds.length;
+    meta.onDeath({ levelDeaths: 1, deathX: 27.5, doorX: 28.0 });
+    assert(meta.getState().unlockedIds.length === unlockedCountBefore, 'Expected achievements to stay unlocked once per session');
+
+    return { ok: true, slug: 'sandbox', botName: 'feverMetaTrollsSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── Growth & Monetization: ShareCard + PlatformAdapter + Synth Stings + Telemetry Test ──
+  harness.register('sandbox', 'shareCardAndAdapterSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+    const realAudio = harness.levelManager.audio;
+    assert(realAudio, 'Expected AudioManager instance on levelManager');
+
+    // 1. Copyright-safe procedural comic stings (moved out of PACK3_SOUND_PATHS MP3s -> 0 network 404s)
+    const synthStings = ['dramatic_serial_sting', 'kanchana_jumpscare', 'meri_jung_sad'];
+    for (const k of synthStings) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Copyrighted MP3 key "${k}" must not exist in PACK3_SOUND_PATHS`);
+      assert(realAudio.resolveSoundKey(k) === k, `Synth sting "${k}" must resolve directly, got ${realAudio.resolveSoundKey(k)}`);
+      assert(realAudio.hasSound(k), `Synth sting "${k}" must remain registered in AudioManager`);
+      assert(realAudio.getChannelForKey(k) === 'meme', `Synth sting "${k}" should route to meme channel`);
+      const prevMuted = realAudio.muted;
+      realAudio.muted = true;
+      const playRes = realAudio.play(k);
+      realAudio.muted = prevMuted;
+      assert(playRes && playRes.key === k && playRes.wishlist === false, `Expected clean play result for ${k}, got ${JSON.stringify(playRes)}`);
+    }
+    if (typeof realAudio.unlock === 'function' && realAudio.ctx) {
+      for (const k of synthStings) {
+        realAudio._playSynth(k, 'meme', 0.25, 9000, []);
+      }
+      realAudio.stopMeme?.();
+    }
+
+    // 2. 1-Tap Viral BP Medical Report Share Card (1080x1350 pure Paper-Ink canvas)
+    const diagLow = computeMedicalDiagnosis(3);
+    const diagMid = computeMedicalDiagnosis(12);
+    const diagHigh = computeMedicalDiagnosis(24);
+    const diagCrit = computeMedicalDiagnosis(34);
+    assert(diagLow.bpReading === '120/80 · NORMAL' && diagLow.diagnosis === 'LEGENDARY SURVIVOR', `Unexpected diagLow: ${JSON.stringify(diagLow)}`);
+    assert(diagMid.bpReading === '156/100 · ELEVATED' && diagMid.diagnosis === 'TRUST ISSUES DETECTED', `Unexpected diagMid: ${JSON.stringify(diagMid)}`);
+    assert(diagHigh.bpReading === '198/130 · HIGH ALERT', `Unexpected diagHigh: ${JSON.stringify(diagHigh)}`);
+    assert(diagCrit.bpReading === '240/160 · CRITICAL' && diagCrit.diagnosis === 'CERTIFIED RAGE QUITTER', `Unexpected diagCrit: ${JSON.stringify(diagCrit)}`);
+
+    const cardGen = new ShareCardGenerator();
+    const bpCanvas = cardGen.renderToCanvas({
+      levelCode: 'LVL 05',
+      levelName: 'ROBOT',
+      chapterLabel: 'CHAPTER 1',
+      clearedCount: 5,
+      totalLevels: 26,
+      totalDeaths: 34,
+      rankTitle: 'CERTIFIED RAGE QUITTER',
+    });
+    assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, `Expected 1080x1350 BP canvas, got ${bpCanvas.width}x${bpCanvas.height}`);
+    const dataUrl = bpCanvas.toDataURL('image/png');
+    assert(dataUrl.startsWith('data:image/png;base64,') && dataUrl.length > 5000, 'Expected non-empty rendered PNG dataUrl');
+
+    // 3. PlatformAdapter standalone + mocked Poki/CrazyGames lifecycle hooks
+    const adapter = new PlatformAdapter();
+    const initPlat = await adapter.init({});
+    assert(initPlat === PLATFORMS.STANDALONE && adapter.initialized === true, `Expected standalone init, got ${initPlat}`);
+    adapter.gameplayStart();
+    adapter.happyTime(0.8);
+    adapter.gameplayStop();
+    const st = adapter.getState();
+    assert(st.happyTimeCount === 1 && st.gameplayActive === false, `Unexpected adapter state: ${JSON.stringify(st)}`);
+    const interBot = await adapter.showInterstitial({ isBot: true });
+    assert(interBot.shown === false && interBot.reason === 'skipped', `Expected bot interstitial skip, got ${JSON.stringify(interBot)}`);
+    let rewardedFired = false;
+    const rwBot = await adapter.showRewarded(() => {
+      rewardedFired = true;
+    }, { isBot: true });
+    assert(rwBot.rewarded === false && !rewardedFired, 'Expected standalone/bot rewarded break to skip safely');
+    const mockPokiWin = { PokiSDK: { init: async () => {} } };
+    assert(adapter.detectPlatform(mockPokiWin) === PLATFORMS.POKI, 'Expected Poki SDK auto-detection');
+    assert(window.__engine?.platformAdapter?.platform === PLATFORMS.STANDALONE, 'Expected live engine platformAdapter in standalone mode');
+
+    // 4. Lightweight localStorage Funnel Telemetry (restore cleanly after test)
+    const prevStatsRaw = window.localStorage.getItem('kalesh_stats_v1');
+    try {
+      const tracker = new TelemetryTracker();
+      tracker.reset();
+      tracker.recordStart('gaddari');
+      tracker.recordStart('gaddari');
+      tracker.recordDeath('gaddari', 'spike');
+      tracker.recordClear('gaddari', 4.25);
+      tracker.recordShare('gaddari');
+      const snap = tracker.getStats();
+      assert(
+        snap.totalStarts === 2 &&
+          snap.totalDeaths === 1 &&
+          snap.totalClears === 1 &&
+          snap.totalShares === 1 &&
+          snap.levels.gaddari?.bestTimeMs === 4250 &&
+          snap.levels.gaddari?.dropOffPct === 50,
+        `Unexpected telemetry snapshot: ${JSON.stringify(snap)}`
+      );
+      assert(typeof window.__kaleshStats === 'function', 'Expected window.__kaleshStats helper to be exposed');
+      const liveStats = window.__kaleshStats();
+      assert(liveStats && typeof liveStats === 'object' && typeof liveStats.totalStarts === 'number', 'Expected valid live telemetry object');
+    } finally {
+      if (prevStatsRaw === null) {
+        window.localStorage.removeItem('kalesh_stats_v1');
+      } else {
+        window.localStorage.setItem('kalesh_stats_v1', prevStatsRaw);
+      }
+      window.__engine?.telemetry?._load?.();
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'shareCardAndAdapterSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // ── LVL 25 ("aawaz_aa_gayi") Bots ──────────────────────────────────────────
+  const aawazJumpBeat1 = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 4.9 * 32, 120);
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 8.2 * 32, 90);
+  };
+
+  const aawazJumpBeat2 = async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 10.8 * 32, 90);
+    await bot.press(['right', 'jump'], 5);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 14.0 * 32, 90);
+  };
+
+  // 1. Clean Win Bot: ignores all 4 narrator lies, clears beats 1-4, enters real Exit -> WIN (win banner fired)
+  harness.register('aawaz_aa_gayi', 'winBot', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    // Run flat underneath CEIL_SPIKES_3 (16.4..19.6t) without jumping
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.62 * 32, 160);
+    // Jump open PIT_REAL (20.6..22.6t)
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.0 * 32, 90);
+    // Walk straight into real Exit Door despite FAKE EXIT gaslight
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.5 * 32, 160);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'win') {
+      throw new Error(`Expected bannerKey 'win' on clear, got ${JSON.stringify(lState)}`);
+    }
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Pit Lie Fail: trusts "floor bilkul safe hai" and walks onto FAKE_FLOOR_1
+  harness.register('aawaz_aa_gayi', 'pitLieFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 180);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap1_die') {
+      throw new Error(`Expected 'trap1_die', got ${JSON.stringify(lState)}`);
+    }
+    return bot.assertOutcome('die:narrator_pit_lie', 4);
+  });
+
+  // 3. Beat 2 Spike Lie Fail: trusts "jump mat maarna" and runs into TRAP_2 pop-up spikes
+  harness.register('aawaz_aa_gayi', 'spikeLieFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap2_die') {
+      throw new Error(`Expected 'trap2_die', got ${JSON.stringify(lState)}`);
+    }
+    return bot.assertOutcome('die:narrator_spike_lie', 4);
+  });
+
+  // 4. Beat 3 Ceiling Lie Fail: trusts "jaldi jump maar!" under CEIL_SPIKES_3
+  harness.register('aawaz_aa_gayi', 'ceilingLieFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 17.2 * 32, 120);
+    await bot.press(['right', 'jump'], 12);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 60);
+    const lState = harness.levelManager.level.getLevelState();
+    if (lState?.bannerKey !== 'trap3_die') {
+      throw new Error(`Expected 'trap3_die', got ${JSON.stringify(lState)}`);
+    }
+    return bot.assertOutcome('die:narrator_ceiling_lie', 4);
+  });
+
+  // 5. Beat 4 Door Bluff Fail: triggers door_gaslight banner on FLOOR_END, turns left into PIT_REAL
+  harness.register('aawaz_aa_gayi', 'doorBluffFail', async (bot) => {
+    await aawazJumpBeat1(bot);
+    await aawazJumpBeat2(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 19.62 * 32, 160);
+    await bot.press(['right', 'jump'], 6);
+    await holdUntil(bot, ['right'], (s) => s.hero.grounded && s.hero.x >= 23.4 * 32, 90);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.bannerKey === 'door_gaslight', 15);
+    const gasState = harness.levelManager.level.getLevelState();
+    if (gasState?.bannerKey !== 'door_gaslight') {
+      throw new Error(`Expected 'door_gaslight', got ${JSON.stringify(gasState)}`);
+    }
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+    return bot.assertOutcome('die:narrator_door_bluff', 4);
+  });
+
+  // ── LVL 26 ("chai_break") Bots ─────────────────────────────────────────────
+  const chaiCrossFerryCleanly = async (bot) => {
+    // Walk to trigger kettle at 5.2t, pause briefly until tea pour vanishes cleanly
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(2);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.kettlePhase === 'done', 140);
+    // Walk onto docked CHAI EXPRESS
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 120);
+    // Confirm CHAI BREAK pause triggers cleanly, wait calmly until ferry docks right
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'break', 100);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'docked_right', 180);
+  };
+
+  // 1. Clean Win Bot: waits out Garam Chai, rides Chai Express through break, hops over VIP Exit -> WIN
+  harness.register('chai_break', 'winBot', async (bot) => {
+    await chaiCrossFerryCleanly(bot);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 20.8 * 32, 120);
+    await bot.press(['right', 'jump'], 10);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 160);
+    return bot.assertOutcome('win', 6);
+  });
+
+  // 2. Beat 1 Garam Chai Fail: steps under pouring kettle at 6.4..7.6t right as tea pours
+  harness.register('chai_break', 'garamChaiFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(12);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 6.8 * 32 || s.state !== GAME_STATE.PLAYING, 60);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 90);
+    return bot.assertOutcome('die:garam_chai', 4);
+  });
+
+  // 3. Beat 2 Chai Panic Pit Fail: panics during CHAI BREAK and jumps off ferry into PIT_CHAI
+  harness.register('chai_break', 'chaiPanicPitFail', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 5.1 * 32, 90);
+    await bot.wait(2);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.kettlePhase === 'done', 140);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 11.4 * 32, 150);
+    await bot.until(() => harness.levelManager.level.getLevelState()?.ferryPhase === 'break', 120);
+    await holdUntil(bot, ['right'], (s) => s.hero.x >= 15.4 * 32, 60);
+    await bot.wait(6);
+    await bot.press(['right', 'jump'], 5);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 90);
+    return bot.assertOutcome('die:chai_panic_pit', 4);
+  });
+
+  // ── LVL 21 Stub ("chhod_de_bhai") Demo Bot ──────────────────────────────────
+  harness.register('chhod_de_bhai', 'winBot', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 26.5 * 32, 240);
+    return bot.assertOutcome('win', 4);
+  });
+
+  // ── Interactive AI Bot Demo System Verification ──────────────────────────────
+  harness.register('sandbox', 'aiDemoSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+
+    // 1. Canonical demo bot resolution covers all 26 levels (including special slugs)
+    for (const lvl of harness.levelManager.levels) {
+      const resolved = harness.resolveDemoBot(lvl.slug, 1);
+      assert(Boolean(resolved), `Missing AI demo win bot for slug "${lvl.slug}"`);
+    }
+    assert(harness.resolveDemoBot('sandbox', 1) === 'trivialWin', 'sandbox should resolve trivialWin');
+    assert(harness.resolveDemoBot('chai_break', 1) === 'winBot', 'chai_break should resolve winBot');
+    assert(harness.resolveDemoBot('rotate', 1) === 'attempt1Bot', 'rotate attempt 1 should resolve attempt1Bot');
+    assert(harness.resolveDemoBot('rotate', 2) === 'attempt2Bot', 'rotate attempt 2 should resolve attempt2Bot');
+
+    // 2. Demo mode isolation: clearing a level in demoMode MUST NOT unlock next levels or write save data
+    const prevSaveRaw = window.localStorage.getItem('kalesh_save_v1');
+    try {
+      storageApi.resetSaveData();
+      const before = storageApi.loadSaveData();
+      assert(!before.cleared?.sandbox, 'Expected fresh save to not have sandbox cleared');
+      harness.levelManager.setDemoMode(true);
+      harness.levelManager.loadBySlug('sandbox');
+      harness.levelManager.triggerWin();
+      assert(harness.levelManager.state === GAME_STATE.LEVEL_CLEAR, 'Expected demo triggerWin to reach LEVEL_CLEAR');
+      const after = storageApi.loadSaveData();
+      assert(!after.cleared?.sandbox && after.unlockedIndex === 0, `Demo clear polluted save data: ${JSON.stringify(after)}`);
+    } finally {
+      harness.levelManager.setDemoMode(false);
+      if (prevSaveRaw === null) {
+        window.localStorage.removeItem('kalesh_save_v1');
+      } else {
+        window.localStorage.setItem('kalesh_save_v1', prevSaveRaw);
+      }
+      harness.levelManager.load(0);
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'aiDemoSystemTest', actual: 'pass', simSeconds: 0.1 };
+  });
+
+  // 4. Beat 3 VIP Cardboard Fail: walks blindly into flashy fake VIP EXIT cutout
+  harness.register('chai_break', 'vipCardboardFail', async (bot) => {
+    await chaiCrossFerryCleanly(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 140);
+    return bot.assertOutcome('die:vip_cardboard', 4);
+  });
+
+  // ── Portal Release Compliance Test (i18n EN Default, Copyright Audio, CrazyGames SDK v3) ──
+  harness.register('sandbox', 'portalComplianceSystemTest', async () => {
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error(msg);
+    };
+    const realAudio = harness.levelManager.audio;
+    assert(realAudio, 'Expected live AudioManager instance');
+
+    // 1. Copyrighted MP3s scrubbed + all SOUND_KEYS resolve without 404s
+    const forbidden = ['kanchana_jumpscare', 'meri_jung_sad', 'dramatic_serial_sting', 'title_slam_hit'];
+    for (const k of forbidden) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Forbidden MP3 "${k}" still in PACK3_SOUND_PATHS`);
+    }
+    const pack3Urls = Object.values(PACK3_SOUND_PATHS);
+    assert(pack3Urls.length === 9, `Expected 9 copyright-safe Pack 3 MP3s, got ${pack3Urls.length}`);
+    for (const key of SOUND_KEYS) {
+      assert(realAudio.hasSound(key), `Missing sound registration for "${key}"`);
+      const resKey = realAudio.resolveSoundKey(key);
+      assert(typeof resKey === 'string' && resKey.length > 0, `Invalid resolveSoundKey for "${key}"`);
+    }
+
+    // 2. i18n EN Default & EN | HINGLISH persistence
+    const prevSavedLang = window.localStorage.getItem('kalesh_lang_v1');
+    const prevLang = i18n.getLang();
+    try {
+      window.localStorage.removeItem('kalesh_lang_v1');
+      assert(
+        i18n._loadInitialLang() === LANGS.EN,
+        'Expected fresh load without localStorage key to default strictly to EN'
+      );
+      i18n.setLang(LANGS.EN);
+      assert(i18n.getLang() === LANGS.EN, 'Expected lang === en');
+      assert(i18n.pick('Mom', 'Mummy') === 'Mom', 'Expected EN pick result');
+      assert(
+        i18n.getLevelField('free_trial', 'name') === 'TRUST NOBODY' &&
+          i18n.getLevelField('signal_gaya', 'name') === 'SIGNAL LOST' &&
+          i18n.getLevelField('chai_break', 'name') === 'TEA BREAK',
+        'Expected EN default localized level titles'
+      );
+
+      i18n.setLang(LANGS.HINGLISH);
+      assert(window.localStorage.getItem('kalesh_lang_v1') === 'hinglish', 'Expected kalesh_lang_v1 persisted as hinglish');
+      assert(i18n.pick('Mom', 'Mummy') === 'Mummy', 'Expected Hinglish pick result');
+      assert(i18n.getLevelField('free_trial', 'name') === 'Bharosa Mat Kar', 'Expected Hinglish level name toggle');
+    } finally {
+      i18n.setLang(prevLang);
+      if (prevSavedLang === null) {
+        window.localStorage.removeItem('kalesh_lang_v1');
+      } else {
+        window.localStorage.setItem('kalesh_lang_v1', prevSavedLang);
+      }
+    }
+
+    // 3. CrazyGames SDK v3 lifecycle, ad mute/pause, and portal outbound-link suppression
+    const cgAdapter = new PlatformAdapter();
+    assert(
+      cgAdapter.detectPlatform({ location: { search: '?platform=crazygames', hostname: 'localhost' } }) ===
+        PLATFORMS.CRAZYGAMES,
+      'Expected ?platform=crazygames detection'
+    );
+    assert(
+      cgAdapter.detectPlatform({ CrazyGames: { SDK: {} }, location: { search: '', hostname: 'example.com' } }) ===
+        PLATFORMS.CRAZYGAMES,
+      'Expected window.CrazyGames.SDK detection'
+    );
+    cgAdapter.platform = PLATFORMS.CRAZYGAMES;
+    assert(cgAdapter.isPortalRestricted() === true, 'Expected CRAZYGAMES to restrict outbound URLs');
+
+    let pausedByAd = false;
+    let resumedByAd = false;
+    cgAdapter.setAdHandlers({
+      onAdStarted: () => {
+        pausedByAd = true;
+      },
+      onAdFinished: () => {
+        resumedByAd = true;
+      },
+    });
+    cgAdapter.gameplayStart();
+    cgAdapter.handleAdStarted();
+    assert(cgAdapter.isAdPaused() === true && pausedByAd === true && cgAdapter.getState().gameplayActive === false, 'Ad start must pause & stop gameplay');
+    cgAdapter.handleAdFinished();
+    assert(cgAdapter.isAdPaused() === false && resumedByAd === true, 'Ad finish must clear adPaused and invoke resume');
+
+    // Live audio mute/pause roundtrip via live platformAdapter
+    const liveAdapter = window.__engine?.platformAdapter;
+    if (liveAdapter) {
+      const prevPlat = liveAdapter.platform;
+      const prevMuted = realAudio.muted;
+      try {
+        realAudio.muted = false;
+        liveAdapter.handleAdStarted();
+        assert(liveAdapter.isAdPaused() === true && realAudio.muted === true, 'Live adStarted must mute audio & set adPaused');
+        liveAdapter.handleAdFinished();
+        assert(liveAdapter.isAdPaused() === false && realAudio.muted === false, 'Live adFinished must restore prior unmuted state');
+
+        liveAdapter.platform = PLATFORMS.CRAZYGAMES;
+        assert(liveAdapter.isPortalRestricted() === true, 'Expected live portal restriction under crazygames');
+        const bpCanvas = new ShareCardGenerator().renderToCanvas({
+          levelCode: 'LVL 02',
+          levelName: 'TRUST NOBODY',
+          chapterLabel: 'CHAPTER 1',
+          clearedCount: 2,
+          totalLevels: 26,
+          totalDeaths: 4,
+        });
+        assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, 'Portal BP card render failed');
+      } finally {
+        liveAdapter.handleAdFinished();
+        realAudio.muted = prevMuted;
+        liveAdapter.platform = prevPlat;
+      }
+    }
+
+    return { ok: true, slug: 'sandbox', botName: 'portalComplianceSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 }

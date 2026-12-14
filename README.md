@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/images/og-kalesh.png" alt="KALESH — Free Indian Rage-Bait Platformer" width="100%" />
+<img src="./assets/images/og-cover.png" alt="KALESH — Free Paper-Ink Rage-Bait Platformer" width="100%" />
 
 <br />
 
@@ -8,159 +8,125 @@
 
 **Trust Nobody. Read Everything. Regret Jumping.**
 
-A 15-chamber **Indian Paper-Ink rage-bait puzzle platformer** built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `1/60s` deterministic physics), **44** normalized meme audio cues, Shame Replay ghost theater, and mobile-first responsive touch controls — with **zero build tools and zero runtime CDN dependencies**.
+A 26-level **Indian Paper-Ink rage-bait puzzle platformer** built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `60Hz` deterministic simulation), **106** automated Playwright QA bots, live in-browser **Deterministic AI Bot Replay**, dual Portrait/Landscape mobile ergonomics, procedural Web Audio + normalized MP3 sound design, and **zero runtime dependencies**.
+
+### 👉 [**PLAY LIVE: https://kalesh-thegame.pages.dev/**](https://kalesh-thegame.pages.dev/)
 
 <p>
-  <img src="https://img.shields.io/badge/Season%201-15%20Chambers-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="15 Chambers" />
+  <img src="https://img.shields.io/badge/Levels-26%20Stages%20(Ch%201%20%2B%20Ch%202)-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="26 Levels" />
   <img src="https://img.shields.io/badge/Stack-Vanilla%20ES6%20%2B%20Canvas-10B981?style=for-the-badge&labelColor=1E1D1A" alt="Vanilla ES6 + Canvas" />
-  <img src="https://img.shields.io/badge/Audio-44%20Normalized%20MP3s-F04E36?style=for-the-badge&labelColor=1E1D1A" alt="44 Normalized MP3s" />
-  <img src="https://img.shields.io/badge/Bots-46%20%2F%2046%20Deterministic-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="46 Deterministic Bots" />
+  <img src="https://img.shields.io/badge/Runtime%20Deps-0%20Packages-38BDF8?style=for-the-badge&labelColor=1E1D1A" alt="Zero Runtime Dependencies" />
+  <img src="https://img.shields.io/badge/QA%20Automation-106%20Deterministic%20Bots-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="106 Deterministic Bots" />
 </p>
 
-[Features](#-signature-chaos--mechanics) • [All 15 Chambers](#-season-1-chambers-lvl-01--lvl-15) • [Controls](#-controls--accessibility) • [Play Locally](#-run-locally) • [Architecture](#-project-architecture) • [Deploy](#-deployment)
+[Key Metrics](#-key-metrics) • [Architecture & Systems](#-architecture--systems) • [Live AI Bot Demo](#-interactive-ai-bot-demo-mode) • [AI-Assisted Workflow](#-ai-assisted-engineering-workflow) • [Level Roster](#-level-roster-lvl-01--lvl-26) • [Run & Verify Locally](#-local-setup--qa-verification)
 
 </div>
 
 ---
 
-## 🎯 Why KALESH?
+## 📊 Key Metrics
 
-Most rage games just drop invisible spikes. **KALESH traps the browser UI, the volume slider, the pause button, your mobile screen orientation, the fine print, and your own muscle memory.** Every level subverts platformer expectations in classic **Tactile Paper-Ink Neobrutalism** (`#F2EEE4` drafting paper, heavy `#1E1D1A` ink borders, `#F2A33A` amber, `#F04E36` danger vermilion, and `#10B981` emerald exits).
-
----
-
-## 🔥 Signature Chaos & Mechanics
-
-| Feature | How It Works |
-| --- | --- |
-| **Audio-Synced Death Spotlight** | Dying triggers a `60ms` hit-stop, screen shake, `1.18x` comic camera zoom, and plays one of **44** `-14 LUFS` MP3 audio reactions (with a tactile `SKIP ⏭` button / `Space` shortcut on long cues). |
-| **Shame Replay (`curb_credits`)** | Choking within `90px` of the exit or dying `3+` times triggers a playback of your most recent failed attempts as transparent ghost clones alongside your winning run. |
-| **Live Rage Meter & Career Rank** | Escalates your hero's stress, angry eyebrows, steam puffs, and HUD blood-pressure vibe (`120/80 NORMAL` onward) plus tracks lifetime deaths (`FRESH BAKRA` upward) across sessions. |
-| **Tactile Editorial Menu & Level Select** | Animated peeking Paper-Ink hero over the tilted `KALESH` stamp, rotating Hinglish roasts, **Easy Mode** option, **3-page Level Select** (`LVL 01–15` playable; Pages 2–3 reserved for upcoming seasons), and **Report Bug** modal. |
-| **Dhaba Thermal Receipt Generator** | Clearing Season 1 unlocks a downloadable **PNG thermal receipt** (`kalesh-season1-receipt.png`) tallying your cleared chambers, career deaths, and worst trauma. |
-| **Cross-Device Responsive Stage** | Locked 16:9 `960×540` canvas inside a `100dvh` / `visualViewport` shell with `safe-area-inset-*` support, portrait deck, **Auto / Outside / Overlay** landscape touch layouts, Left-Handed swap, and Reduced Motion mode. |
-| **Offline-Safe Self-Hosted Assets** | Local `.woff2` fonts (`Space Grotesk`, `JetBrains Mono`), local `canvas-confetti`, relative `./` asset URLs, PWA `manifest.webmanifest`, and Web Audio synth fallback if muted or blocked. |
-
----
-
-## 🗺 Season 1 Chambers (`LVL 01` – `LVL 15`)
-
-Every chamber uses a deterministic `30 × 16.875` tile grid (`32px/tile`) compiled cleanly onto `960×540`. A progressive clue toggle (`H` / Clue Pill) unlocks after 3 deaths per chamber.
-
-| Code | Title | Slug | Concept Tease |
-| --- | --- | --- | --- |
-| `LVL 01` | **Physics & Rage Calibration Sandbox** | `sandbox` | Calibration room — learn movement and spot the first betrayal early. |
-| `LVL 02` | **Free Trial Ended** | `free_trial` | Easy warm-up jump... until your free platforming trial expires mid-run. |
-| `LVL 03` | **Gaddari Korbe?** | `gaddari` | Even the exit door has trust issues. |
-| `LVL 04` | **Itna Sannata Kyun Hai?** | `sannata` | Wedding band blaring at full volume — manage your audio slider to survive. |
-| `LVL 05` | **Main Robot Nahi Hoon** | `robot` | Platforming under a hostile `reCAPTCHA: Select all squares with COWS` grid. |
-| `LVL 06` | **3: Sharma Uncle** | `forward` | `FORWARD TO 5 CONTACTS IN 12s OR 7 YEARS BAD LUCK 🙏` |
-| `LVL 07` | **Auto-Rotate Lock Hai** | `rotate` | The door is sideways on the ceiling — rotate gravity carefully (`R` / button). |
-| `LVL 08` | **Pause Allowed. Bunty Not.** | `pause` | Freezing badged hazards works (`P`)... except when Bunty refuses to pause. |
-| `LVL 09` | **READ THE FINE PRINT** | `fine_print` | Read Section 4.2 before leaping — yes, there is a hidden clause. |
-| `LVL 10` | **BASS KA BADLA** | `bass_badla` | Crank or dial the bass EQ just right to ride the soundwaves safely. |
-| `LVL 11` | **OFFICE HOURS** | `office_hours` | Clock in on exact corporate time — neither early nor late. |
-| `LVL 12` | **RAGE QUIT?** | `rage_quit` | A suspiciously simple jump disrupted by draggable OS popup windows. |
-| `LVL 13` | **SAY CHEESE, GENIUS** | `say_cheese` | Dodge live CCTV sweep cones — jumping at the wrong time gets you framed. |
-| `LVL 14` | **Sharma Ji Ka Beta** | `sharma_ji` | Let the golden topper flex across rigged pads until his own ego becomes your bridge. |
-| `LVL 15` | **INTERVAL BLOCK: DARWAZA MAHARAJ** | `bhag_darwaza` | **3-Phase Season 1 Finale Boss** under a live **45.0s** countdown: Chappal Spears, Mirage Clones + Lightning, Golden Front/Top Shield, Floor Shockwave Echoes, and an unmarked Paper-Tear Flank. |
-
----
-
-## 🎮 Controls & Accessibility
-
-| Input | Desktop | Mobile / Touch |
+| Metric | Verified Value | Notes |
 | --- | --- | --- |
-| **Move Left / Right** | `A` / `D` or `←` / `→` | On-screen `◀` / `▶` buttons |
-| **Jump (Variable Height)** | `W` / `↑` / `Space` *(hold for high arc)* | On-screen `JUMP` button |
-| **Skip Long Death Audio** | `Space` *(after 0.65s)* | Tap `SKIP ⏭` pill |
-| **Quick Restart** | `R` | Top HUD `↺` button |
-| **Mute / Unmute Audio** | `M` | HUD / Menu `🔊` button |
-| **Clue Hint** | `H` *(unlocks after 3 deaths)* | HUD `CLUE` pill |
-| **Debug Tile Grid Overlay** | `F3` | — |
-| **Touch Customization** | — | **⚙️ Settings:** `AUTO` / `OUTSIDE` / `OVERLAY`, Left-Handed swap, Reduced Motion |
-
-> Progress persists locally via `kalesh_save_v1` and preferences via `kalesh_settings_v1`.
+| **Runtime Dependencies** | **0** | Pure Vanilla ES6 Modules + Browser Canvas / Web Audio APIs (no React, no Phaser, no bundler required) |
+| **Simulation Loop** | **`60Hz` Fixed Timestep (`1/60s`)** | Decoupled accumulator + capped `MAX_FRAME_DT = 0.05` & deterministic `TimerRegistry` |
+| **Content Scope** | **26 Levels** (`Ch 1: 01–15`, `Ch 2: 16–26`) | 25 handcrafted chambers + `LVL 21` Chapter 2 intermission preview stub across 3 visual eras |
+| **Automated QA Suite** | **106 Deterministic Bots & System Tests** | Every clear route (`winBot`), trap failure (`failBot`), audio check, and engine system verified in headless Chromium |
+| **Static Bundle Weight** | **~5.18 MB total (`~3.91 MB` assets)** | Compressed WebP comic panels + PNG icons (`647.3 KB`), self-hosted `.woff2` fonts (`104.6 KB`), 55 Mono MP3 cues (`~3.18 MB`), plus Web Audio synths |
+| **Copyright Compliance** | **100% Clean Audio & Visuals** | Procedural Web Audio comic stings + royalty-free MP3 SFX for portal distribution |
 
 ---
 
-## 🚀 Run Locally
+## 🧠 Architecture & Systems
 
-Zero npm install or bundler required — any static HTTP server works (ES6 modules require HTTP rather than `file://`).
+KALESH is structured cleanly as decoupled systems around a deterministic physics core so levels never mutate global physics constants or leak per-frame GC allocations:
+
+| System / Module | Responsibility | Key Implementation Details |
+| --- | --- | --- |
+| **Fixed-Timestep Sim & Physics** | [`js/main.js`](js/main.js), [`js/physics.js`](js/physics.js), [`js/config.js`](js/config.js) | `60Hz` (`FIXED_DT = 1/60`) accumulator loop, coyote time (`90ms`), jump buffer (`100ms`), forgiving hazard shrink ratio (`20%`), moving platform carry deltas. |
+| **Tile-Grid Coordinate Engine** | [`js/utils/tiles.js`](js/utils/tiles.js), [`js/utils/timers.js`](js/utils/timers.js) | `30 × 16.875` logical tile grid (`32px/tile`) mapping cleanly onto `960×540` canvas with upward floor-relative placement and tick-accurate `TimerRegistry`. |
+| **Portrait / Landscape Renderer** | [`js/renderer.js`](js/renderer.js), [`js/ui.js`](js/ui.js), [`css/style.css`](css/style.css) | HiDPI DPR-capped rendering; seamless switching between **Game-Boy Portrait Handheld Deck** (`◀ ▶` slide-dpad + `JUMP`, zero canvas occlusion) and fullscreen Landscape touch controls. |
+| **Multi-Era Theme Director** | [`js/systems/themeDirector.js`](js/systems/themeDirector.js) | Switches live between Paper-Ink, `ai` (Cyber-Scam Scan), `mspaint` (MS Paint Canvas), and `brokentv` (Broken Doordarshan CRT Static) using zero `ctx.filter` calls. |
+| **3-Channel Audio & Procedural Synth** | [`js/audio.js`](js/audio.js) | Independent `sfx`, `meme`, and `theme` buses, `SKIP ⏭` support, instant long-sting interruption on respawn, and Web Audio synthesized dramatic/jumpscare/sad-trombone stings (`0` external fetches). |
+| **Viral BP Share Card PNG** | [`js/systems/shareCard.js`](js/systems/shareCard.js) | Generates a `1080×1350` Paper-Ink diagnostic medical report offscreen PNG strictly on click (`navigator.share({ files })` on mobile + automatic PNG download fallback). |
+| **Portal SDK Adapter** | [`js/systems/platformAdapter.js`](js/systems/platformAdapter.js) | Zero-dependency auto-detector for `standalone`, `window.PokiSDK`, and `window.CrazyGames.SDK` (`gameplayStart/Stop`, `happyTime`, cooldown-gated interstitials, rewarded clues). |
+| **Analytics & Player Systems** | [`js/systems/telemetry.js`](js/systems/telemetry.js), [`roastDirector.js`](js/systems/roastDirector.js), [`feverMetaTrolls.js`](js/systems/feverMetaTrolls.js), [`playstyleProfiler.js`](js/systems/playstyleProfiler.js) | Local funnel stats (`kalesh_stats_v1` via `window.__kaleshStats()`), deterministic 4th-wall achievements, HUD gaslighting, escaping `EASY MODE` bait, and adaptive trap profiling. |
+
+---
+
+## 🤖 Interactive AI Bot Demo Mode
+
+Stuck on a chamber — or reviewing engineering quality? Watch the **exact deterministic Playwright verification bot** execute live frame-by-frame inside the real browser canvas:
+
+1. **Main Menu Footer:** Click **`🤖 AI QA`** to launch a real-time `60Hz` AI bot demo on your current level.
+2. **In-Level Clue Card (3+ Deaths):** Press `H` / tap **`CLUE? 🤡`** and click **`🤖 AI BOT DEMO`**.
+3. **Zero Unfair Unlocks:** While running, a crisp top-right badge displays **`🤖 DETERMINISTIC QA BOT ACTIVE · [ STOP ]`**. Clicking `[ STOP ]`, restarting (`R`), or completing the demo cleanly resets to manual player control without marking the level cleared or polluting `kalesh_save_v1`.
+
+---
+
+## ⚡ AI-Assisted Engineering Workflow
+
+AI tooling was integrated into this codebase as a **disciplined engineering force multiplier** rather than unverified code generation:
+
+- **Deterministic Verification First (`106` Bots):** Every level pairs a canonical clear bot (`winBot` / `trivialWin` / `attempt1Bot`) with trap-specific failure bots (`failBot`) executed in headless Chromium via [`js/utils/bots.js`](js/utils/bots.js). No level is considered done without deterministic state assertions passing across all branches.
+- **Asset & Audio Pipeline Compression:** The 6-act comic intro ([`introCutscene.js`](js/systems/introCutscene.js)) uses style-locked Paper-Ink panels compressed to WebP; sound cues were processed via Python/FFmpeg (`silenceremove`, `-14 LUFS` loudness normalization, mono `24kHz`) into lightweight MP3s, while copyrighted serial/movie clips were replaced cleanly with procedural Web Audio synths.
+- **Strict Engine Invariants Before Every Commit:**
+  - **Determinism:** Zero `Math.random()`, `Date.now()`, or `setTimeout()` inside simulation loops or system modules tested by bots (`utils/timers.js` fixed-tick scheduling instead).
+  - **60 FPS Budget:** Zero `ctx.filter`, zero CSS `filter:`, and zero per-frame offscreen canvas allocations inside `draw()`.
+  - **Relative Hosting Safety:** Relative `./` asset URLs (`assets/...`, no leading `/`) and zero HTTP 404 checks for effortless deploy on Cloudflare Pages, GitHub Pages, or itch.io.
+
+---
+
+## 🗺 Level Roster (`LVL 01` – `LVL 26`)
+
+| Chapter | Range | Highlights & Mechanics |
+| --- | --- | --- |
+| **Chapter 1: Paper-Ink Classics** | `LVL 01` – `LVL 15` | `sandbox`, `free_trial` (**Bharosa Mat Kar** — sliding landing floor + shy fleeing exit door), `gaddari` (BRO ferry betrayal), `sannata`, `robot` (live reCAPTCHA trap), `forward`, `rotate` (90° gravity turn), `pause` (`P` freezer), `fine_print`, `bass_badla`, `office_hours`, `rage_quit`, `say_cheese`, `sharma_ji`, and 3-phase boss **`bhag_darwaza`** (`45.0s` timer). |
+| **Chapter 2: Cyber-Scam → Paint → CRT** | `LVL 16` – `LVL 26` | `aadat_ka_aadhaar` (profiler traps + KYC laser), `jump_ka_emi`, `budget_khatam` (`Theme: ai`), `darwaza_bhadak_gaya`, `chashma_laga_le` (`Theme: mspaint` tools), `chhod_de_bhai` (intermission stub), `signal_gaya` (Mummy incoming call + Doordarshan CRT switch), `rang_badalta_duniya` (SMPTE colour-physics floors + fake 1% battery blackout), `breaking_kalesh` (news ticker + VOL+ overload), `aawaz_aa_gayi` (gaslighting narrator traps), and **`chai_break`** (all-ages Garam Chai + CHAI EXPRESS pause + fake VIP door). |
+
+---
+
+## 🛠 Local Setup & QA Verification
+
+### 1. Run Locally (Zero Build Step)
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/I-am-Shashank-Shukla/KALESH-TheGame.git
 cd KALESH-TheGame
-
-# 2. Serve with Python (or any static file server)
 python -m http.server 8000
 ```
 
-Then open **http://localhost:8000** in your browser.
+Open **http://localhost:8000** (or **http://localhost:8000?bot=1** for automated harnesses).
 
----
+### 2. Syntax & Static Checks
 
-## 🧪 Automated QA & Regression Bots
-
-KALESH exposes a built-in headless deterministic bot harness (`window.__bots`) in [`js/utils/bots.js`](js/utils/bots.js) covering all 15 chambers (**46 total bots**: win routes, trap deaths, UI interactions, boss phases, and timeout/shield checks):
-
-- List all registered bots in browser DevTools console:
-  ```js
-  window.__bots.list()
-  ```
-- Run a specific level bot deterministically at 60Hz:
-  ```js
-  await window.__bots.run('bhag_darwaza', 'winBot')
-  ```
-- Toggle the tile coordinate & entity state overlay anytime during gameplay with **`F3`**.
-
----
-
-## 📁 Project Architecture
-
-```text
-KALESH-TheGame/
-├── index.html                  # Semantic Paper-Ink shell, SEO/OG tags, HUD, menus, modals
-├── manifest.webmanifest        # PWA install metadata (standalone, icons, en-IN)
-├── site.config.json            # Single-source domain/OG URL config for production deploy
-├── css/
-│   ├── fonts.css               # Local @font-face declarations (Space Grotesk + JetBrains Mono)
-│   └── style.css               # Paper-Ink Neobrutalist styling & responsive mobile/desktop decks
-├── js/
-│   ├── main.js                 # Entry point, fixed-timestep rAF loop & tab-visibility handling
-│   ├── config.js               # 960x540 world, 60Hz physics/timing constants, 44 SOUND_KEYS
-│   ├── input.js                # Keyboard, multi-touch pointers & pointer-to-canvas coordinate map
-│   ├── audio.js                # 3-channel audio engine (sfx/meme/theme) + Web Audio fallback
-│   ├── physics.js              # Deterministic kinematics, coyote time, jump buffer, moving platforms
-│   ├── player.js               # Procedural inked hero, Rage Meter expressions & death shatter VFX
-│   ├── renderer.js             # HiDPI DPR-capped renderer, camera spotlight zoom & Shame Replay
-│   ├── storage.js              # kalesh_save_v1 & kalesh_settings_v1 persistence helpers
-│   ├── ui.js                   # Main Menu, 3-page Level Select, Settings, Receipt PNG & share/roasts
-│   ├── vendor/                 # Self-hosted canvas-confetti bundle
-│   ├── utils/
-│   │   ├── tiles.js            # 30 x 16.875 tile-to-pixel conversion helpers
-│   │   ├── timers.js           # Deterministic frame-counted TimerRegistry
-│   │   └── bots.js             # 46 automated deterministic QA regression bots
-│   └── levels/                 # levelManager.js + 15 modular level scripts (LVL 01–15)
-├── assets/
-│   ├── fonts/                  # Local woff2 fonts (Space Grotesk 700–900, JetBrains Mono 600–800)
-│   ├── images/                 # App icons (32, 180, 192, 512, maskable-512) & 1200x630 og-kalesh.png
-│   └── sounds/                 # 44 zero-cut -14 LUFS normalized MP3s
-├── docs/
-│   └── ENGINE_NOTES.md         # Engineering notes & level architecture details
-├── DEV_RULES.md                # Contributor contract & strict physics/coordinate rules
-└── scripts/                    # Audio normalization & OG artwork generation utilities
+```bash
+node --check js/main.js js/audio.js js/ui.js js/physics.js js/levels/levelManager.js js/utils/bots.js
 ```
+
+### 3. Run Deterministic Playwright Bot Suite in Browser / Headless Chromium
+
+Inside browser DevTools console:
+
+```js
+// Inspect registered levels & bots (106 total)
+window.__bots.list()
+
+// Run any single bot deterministically
+await window.__bots.run('chai_break', 'winBot')
+
+// Trigger live interactive 60Hz AI Bot Demo
+await window.__engine.startAiDemo({ slug: 'free_trial' })
+
+// View per-level local funnel telemetry & drop-off %
+window.__kaleshStats()
+```
+
+Optional dev-only Playwright CLI utilities live in [`scripts/`](scripts/) (requires Playwright + FFmpeg installed if rendering 9:16 gameplay Reels via `node scripts/generate_reels.mjs --preset=all`).
 
 ---
 
 ## 🌐 Deployment
 
-All runtime URLs inside [`index.html`](index.html), [`css/fonts.css`](css/fonts.css), and [`manifest.webmanifest`](manifest.webmanifest) are relative (`./`), so the exact same directory deploys cleanly on:
-
-- **GitHub Pages** (root domain or `/<repo>/` subpath)
-- **Cloudflare Pages** (set build output directly to `.` with no build step)
-- **itch.io** HTML5 zip upload
-
-> Production metadata (`canonical`, OpenGraph `og-kalesh.png`, Twitter cards, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`, and `site.config.json`) points live to **`https://kalesh-thegame.pages.dev`**.
+All paths are relative (`assets/...`, `css/...`, `js/...`), requiring zero build step on **Cloudflare Pages** (`.`), **GitHub Pages**, or **itch.io**.
