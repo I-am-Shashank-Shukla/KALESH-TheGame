@@ -12,6 +12,7 @@ node_modules/
 dist/
 exports/
 .tmp_reel_work/
+.tmp_trailer_work/
 release/*.zip
 troll_sound*.zip
 __pycache__/
