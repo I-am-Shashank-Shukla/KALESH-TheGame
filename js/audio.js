@@ -286,7 +286,7 @@ export class AudioManager {
 
   _bindGlobalUnlockListeners() {
     if (typeof document === 'undefined') return;
-    const events = ['pointerdown', 'touchstart', 'keydown'];
+    const events = ['pointerdown', 'touchstart', 'keydown', 'click'];
     const onGesture = () => {
       this.unlock();
       if (this.ctx?.state === 'running' && this._silentPrimed) {
@@ -1068,7 +1068,8 @@ export class AudioManager {
 
     fetch(url)
       .then((res) => {
-        if (!res.ok) {
+        const ct = (res.headers?.get('content-type') || '').toLowerCase();
+        if (!res.ok || ct.includes('text/html')) {
           this.cache.set(key, 'missing');
           return null;
         }
@@ -1100,7 +1101,12 @@ export class AudioManager {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
       if (this.muted || this._channelTokens[channel] !== pending.token) continue;
-      const maxWaitMs = channel === AUDIO_CHANNELS.THEME ? 5000 : 1200;
+      const maxWaitMs =
+        channel === AUDIO_CHANNELS.THEME
+          ? 5000
+          : channel === AUDIO_CHANNELS.MEME
+            ? 2800
+            : 1200;
       if (performance.now() - pending.queuedAt <= maxWaitMs) {
         this._playBuffer(buffer, key, channel, {
           loop: pending.loop,
@@ -1119,7 +1125,7 @@ export class AudioManager {
           remaining.push(pending);
           continue;
         }
-        if (!this.muted && now - pending.queuedAt <= 1200) {
+        if (!this.muted && now - pending.queuedAt <= 1800) {
           this._playBuffer(buffer, key, pending.channel, {
             loop: pending.loop,
             volume: pending.volume,
