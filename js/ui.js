@@ -26,34 +26,20 @@ const SEASON2_TEASERS = Object.freeze([
   'Battery 1% Panic',
   'Prompt Injection Door',
   'Deepfake Exit',
-  'Pay-Per-Pixel',
-  'Shadowban Pit',
-  'Latency Tax',
-  'AI Final Audit',
 ]);
 
 const SEASON3_TEASERS = Object.freeze([
-  'Blindfold Speedrun',
-  'Reverse Physics Lab',
-  'Ego Tax Collector',
-  'Zero Mercy Corridor',
-  'Panic Stare Hall',
-  'Keypad Shuffle',
-  'Schrödinger Floor',
-  'Unfair Advantage',
-  'Keyboard Roulette',
-  'Pixel-Perfect Trauma',
-  'Invisible Labyrinth',
-  'Stopwatch Execution',
-  'Frame-1 Checkmate',
-  'Final Breakdown',
-  'Chaos Supreme',
+  'Copycat Detector',
+  'Rogue Cursor',
+  'Fortune Parrot',
+  'Play The Troll',
+  'Your Report Card',
 ]);
 
 function getSeason3LockedRoast(idx) {
   return idx % 2 === 0
-    ? i18n.pick('So eager to suffer already?', 'Itna jaldi marne ka shauk hai?')
-    : i18n.pick('Season 3 needs at least two more brain cells.', 'Season 3 ke liye abhi dimaag kam padega.');
+    ? i18n.pick('Clear the previous Chapter 3 stage first!', 'Pehle pichhla Chapter 3 level paar kar!')
+    : i18n.pick('OVERMIND.AI is still calibrating this trap.', 'BAAP.AI abhi is trap ko aur khatarnaak bana raha hai.');
 }
 
 export function isMobilePortraitViewport() {
@@ -138,6 +124,8 @@ export class UIManager {
     this.tabButtons = [...document.querySelectorAll('.level-tab-btn')];
     this.levelPages = [...document.querySelectorAll('.level-page')];
     this.tabPage1MetaEl = document.getElementById('tab-page-1-meta');
+    this.tabPage2MetaEl = document.getElementById('tab-page-2-meta');
+    this.tabPage3MetaEl = document.getElementById('tab-page-3-meta');
     this.season1StatusPill = document.getElementById('season1-status-pill');
     this.btnNotifyS2 = document.getElementById('btn-notify-s2');
 
@@ -188,6 +176,9 @@ export class UIManager {
     this.s1BannerTitleEl = document.getElementById('s1-banner-title');
     this.s2BannerTitleEl = document.getElementById('s2-banner-title');
     this.s2BannerSubEl = document.getElementById('s2-banner-sub');
+    this.s3BannerTitleEl = document.getElementById('s3-banner-title');
+    this.s3BannerSubEl = document.getElementById('s3-banner-sub');
+    this.s3BannerBadgeEl = document.getElementById('s3-banner-badge');
     this.s3SlantedStampEl = document.getElementById('s3-slanted-stamp');
     this.faqAboutEl = document.getElementById('faq-about');
 
@@ -694,32 +685,7 @@ export class UIManager {
     this._teaserBuilt = true;
 
     this._renderPage2Grid();
-
-    if (this.levelListS3El) {
-      this.levelListS3El.innerHTML = '';
-      SEASON3_TEASERS.forEach((name, idx) => {
-        const num = 31 + idx;
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'ink-btn level-item teaser-card teaser-card--boss';
-        card.innerHTML = `
-          <div class="level-item-top">
-            <span class="level-code-tag">LVL ${num}</span>
-            <span>🔒</span>
-          </div>
-          <span class="level-item-name">${name}</span>
-          <div class="level-item-meta"><span>IQ FINAL BOSS</span><span>🧠💀</span></div>
-        `;
-        card.addEventListener('click', () => {
-          this.audio.unlock();
-          this.audio.play('evil_laugh');
-          const msg = getSeason3LockedRoast(this._s3RoastClicks);
-          this._s3RoastClicks += 1;
-          this.showToast(msg, 2800);
-        });
-        this.levelListS3El.appendChild(card);
-      });
-    }
+    this._renderPage3Grid();
   }
 
   _triggerEasyModeTroll() {
@@ -822,11 +788,18 @@ export class UIManager {
     if (this.s2BannerSubEl) {
       this.s2BannerSubEl.textContent = i18n.t('drawer_s2_sub');
     }
+    if (this.s3BannerTitleEl) {
+      this.s3BannerTitleEl.textContent = i18n.t('drawer_s3_title');
+    }
+    if (this.s3BannerSubEl) {
+      this.s3BannerSubEl.textContent = i18n.t('drawer_s3_sub');
+    }
     if (this.s3SlantedStampEl) {
       this.s3SlantedStampEl.textContent = i18n.t('drawer_s3_stamp');
     }
     if (this.faqAboutEl) {
-      this.faqAboutEl.innerHTML = i18n.t('menu_faq_about');
+      const count = this._levelsCache?.length || BUILT_LEVEL_COUNT;
+      this.faqAboutEl.innerHTML = i18n.t('menu_faq_about', { count });
     }
     if (this.resetAiLabelEl) {
       this.resetAiLabelEl.textContent = i18n.t('settings_reset_ai_label');
@@ -904,6 +877,19 @@ export class UIManager {
     if (this.tabPage1MetaEl) {
       this.tabPage1MetaEl.textContent = `${summary.s1ClearedCount ?? summary.clearedCount} / ${summary.s1TotalPlayable || 15}`;
     }
+    if (this.tabPage3MetaEl) {
+      const s3End = Math.max(31, 26 + (summary.s3TotalPlayable || 0));
+      this.tabPage3MetaEl.textContent = `27–${s3End}`;
+    }
+    if (this.s3BannerBadgeEl) {
+      const s3Count = summary.s3TotalPlayable || Math.max(0, (this._levelsCache?.length || BUILT_LEVEL_COUNT) - 26);
+      const lastNum = 26 + Math.max(1, s3Count);
+      this.s3BannerBadgeEl.textContent = i18n.t('drawer_s3_badge', { last: lastNum });
+    }
+    if (this.faqAboutEl) {
+      const count = summary.totalPlayable || BUILT_LEVEL_COUNT;
+      this.faqAboutEl.innerHTML = i18n.t('menu_faq_about', { count });
+    }
     if (this.season1StatusPill) {
       this.season1StatusPill.textContent = summary.season1Cleared ? '100% CLEARED ✓' : 'PLAYABLE NOW';
     }
@@ -954,7 +940,7 @@ export class UIManager {
     );
     const summary = summarizeProgress(levels, activeIdx);
     const curLvl = levels[activeIdx] || summary.continueLevel || null;
-    const chapterLabel = activeIdx >= 15 ? 'CHAPTER 2' : 'CHAPTER 1';
+    const chapterLabel = activeIdx >= 26 ? 'CHAPTER 3' : activeIdx >= 15 ? 'CHAPTER 2' : 'CHAPTER 1';
 
     return shareCard.shareReport(
       {
@@ -1325,6 +1311,43 @@ export class UIManager {
     });
   }
 
+  _renderPage3Grid(summary = null) {
+    if (!this.levelListS3El) return;
+    const resolvedSummary = summary || summarizeProgress(this._levelsCache, this._activeIndexCache);
+    this.levelListS3El.innerHTML = '';
+
+    const ch3SlotCount = Math.max(SEASON3_TEASERS.length, Math.max(0, (this._levelsCache?.length || 0) - 26));
+    for (let offset = 0; offset < ch3SlotCount; offset++) {
+      const idx = 26 + offset;
+      const liveLvl = this._levelsCache?.[idx];
+      if (liveLvl) {
+        this.levelListS3El.appendChild(this._createPlayableLevelButton(liveLvl, idx, resolvedSummary));
+        continue;
+      }
+      const num = 27 + offset;
+      const teaserName = SEASON3_TEASERS[offset] || `Chapter 3 Stage ${num}`;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'ink-btn level-item teaser-card teaser-card--boss';
+      card.innerHTML = `
+        <div class="level-item-top">
+          <span class="level-code-tag">LVL ${num}</span>
+          <span>🔒</span>
+        </div>
+        <span class="level-item-name">${teaserName}</span>
+        <div class="level-item-meta"><span>PHASE 3</span><span>🧠</span></div>
+      `;
+      card.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('evil_laugh');
+        const msg = getSeason3LockedRoast(this._s3RoastClicks);
+        this._s3RoastClicks += 1;
+        this.showToast(msg, 2800);
+      });
+      this.levelListS3El.appendChild(card);
+    }
+  }
+
   populateLevels(levels, activeIndex) {
     this._levelsCache = levels || [];
     this._activeIndexCache = activeIndex ?? 0;
@@ -1339,6 +1362,7 @@ export class UIManager {
     }
 
     this._renderPage2Grid(summary);
+    this._renderPage3Grid(summary);
     this.syncCareerUi();
   }
 

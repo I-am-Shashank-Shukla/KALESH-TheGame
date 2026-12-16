@@ -39,6 +39,11 @@ import levelRangBadaltaDuniya from './levels/level_rang_badalta_duniya.js';
 import levelBreakingKalesh from './levels/level_breaking_kalesh.js';
 import levelAawazAaGayi from './levels/level_aawaz_aa_gayi.js';
 import levelChaiBreak from './levels/level_chai_break.js';
+import levelChoriChecker from './levels/level_chori_checker.js';
+import levelPadosiMouse from './levels/level_padosi_mouse.js';
+import levelTotaJyotish from './levels/level_tota_jyotish.js';
+import levelAbTuTroll from './levels/level_ab_tu_troll.js';
+import levelReportCard from './levels/level_report_card.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -410,6 +415,11 @@ function bootstrap() {
     levelBreakingKalesh,
     levelAawazAaGayi,
     levelChaiBreak,
+    levelChoriChecker,
+    levelPadosiMouse,
+    levelTotaJyotish,
+    levelAbTuTroll,
+    levelReportCard,
   ]);
   levelManager.load(0);
   syncPortraitGate();

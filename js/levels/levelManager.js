@@ -60,6 +60,11 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   breaking_kalesh: 23,
   aawaz_aa_gayi: 24,
   chai_break: 25,
+  chori_checker: 26,
+  padosi_mouse: 27,
+  tota_jyotish: 28,
+  ab_tu_troll: 29,
+  report_card: 30,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -89,6 +94,11 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [23, 'breaking_kalesh'],
   [24, 'aawaz_aa_gayi'],
   [25, 'chai_break'],
+  [26, 'chori_checker'],
+  [27, 'padosi_mouse'],
+  [28, 'tota_jyotish'],
+  [29, 'ab_tu_troll'],
+  [30, 'report_card'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([

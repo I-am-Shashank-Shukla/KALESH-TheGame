@@ -543,7 +543,12 @@ export function createProfiler(saveRef = null) {
 
   const lvAlive = () => Boolean(live && (live.xSamples.length || live.events.length));
   const getLastAttemptTrace = (levelId) => {
-    if (!levelId && injected?.lastTrace) return injected.lastTrace;
+    if (
+      injected?.lastTrace &&
+      (!levelId || !injected.lastTrace.levelId || injected.lastTrace.levelId === String(levelId))
+    ) {
+      return injected.lastTrace;
+    }
     const id = levelId ? String(levelId) : data.lastLevelId;
     if (id && data.lastTraceByLevel[id]) return data.lastTraceByLevel[id];
     if (lvAlive() && (!levelId || live.levelId === String(levelId))) {

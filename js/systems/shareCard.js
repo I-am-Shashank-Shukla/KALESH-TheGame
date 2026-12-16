@@ -182,7 +182,7 @@ export class ShareCardGenerator {
     levelName = 'ROBOT',
     chapterLabel = 'CHAPTER 1',
     clearedCount = 5,
-    totalLevels = 26,
+    totalLevels = (typeof window !== 'undefined' && window.__engine?.levelManager?.levels?.length) || 31,
     totalDeaths = 12,
     rankTitle = 'THODA DIMAAG HAI',
   } = {}) {

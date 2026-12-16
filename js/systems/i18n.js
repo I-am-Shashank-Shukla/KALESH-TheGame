@@ -44,9 +44,9 @@ const UI_STRINGS = Object.freeze({
     hinglish: 'About KALESH / Controls / FAQ',
   },
   menu_faq_about: {
-    en: '<strong>About:</strong> KALESH is a 26-stage Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
+    en: '<strong>About:</strong> KALESH is a {count}-stage Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
     hinglish:
-      '<strong>About:</strong> KALESH is a 26-stage Indian Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
+      '<strong>About:</strong> KALESH is a {count}-stage Indian Paper-Ink rage-bait puzzle platformer where every rule, UI button, and narrator promise is suspicious.',
   },
   menu_faq_controls: {
     en: '<strong>Controls:</strong> Move with <code>A/D</code> or <code>←/→</code> (or Left/Right touch buttons), hold <code>W / ↑ / SPACE / JUMP</code> for higher arcs, <code>R</code> to restart, <code>M</code> to mute, and <code>H</code> for clues after 3 deaths.',
@@ -68,6 +68,12 @@ const UI_STRINGS = Object.freeze({
     hinglish: 'Adaptive traps that read your playstyle + random live chaos events every attempt.',
   },
   drawer_s2_badge: { en: 'LVL 16–26 LIVE', hinglish: 'LVL 16–26 LIVE' },
+  drawer_s3_title: { en: 'CHAPTER 3: OVERMIND.AI', hinglish: 'CHAPTER 3: BAAP.AI' },
+  drawer_s3_sub: {
+    en: 'Reads your habits, predicts your jumps, and traps your comfort zone.',
+    hinglish: 'Aadatein padh ke tumhari agli chaal pehle hi trap karta hai.',
+  },
+  drawer_s3_badge: { en: 'LVL 27–{last} LIVE', hinglish: 'LVL 27–{last} LIVE' },
   drawer_s3_stamp: { en: 'COMING SOON — BRING A SPARE KEYBOARD', hinglish: 'COMING SOON — EXTRA PHONE LEKE AANA' },
   drawer_cleared: { en: 'CLEARED', hinglish: 'CLEARED' },
   drawer_locked: { en: 'STAGE LOCKED', hinglish: 'STAGE LOCKED' },
@@ -386,6 +392,106 @@ const LEVEL_LOCALE = Object.freeze({
     clueText: {
       en: '1) Pause or sprint before the hot tea pours. 2) Wait 1.5s when TEA EXPRESS stops for its break — do NOT jump off! 3) Hop over the flashy fake VIP Door into the real green Normal Exit.',
       hinglish: '1) Chai girne se pehle ruk jaa ya tez nikal jaa. 2) Platform beech mein "Chai Break" lega — koodna mat, bas 2 second ruk jaa woh khud aage le jaayega! 3) Bada VIP Exit nakli hai, uske upar se kood ke aage wale chhote Green Door mein jaa!',
+    },
+  }),
+  chori_checker: Object.freeze({
+    name: { en: 'COPYCAT DETECTOR', hinglish: 'Copy Mat Kar, Beta' },
+    clearTitle: { en: 'LVL 27 CLEARED — 100% ORIGINAL!', hinglish: 'LVL 27 CLEARED — ZERO PLAGIARISM!' },
+    narratorIntro: {
+      en: 'Relax, I already know your next move.',
+      hinglish: 'Beta, mujhe sab pata hai.',
+    },
+    narratorShame: {
+      en: 'Turnitin flagged your jumps as 100% copy-paste.',
+      hinglish: 'Copy-paste karke bhi pakda gaya, ustad.',
+    },
+    narratorZeroDeath: {
+      en: 'Zero plagiarism on the first draft! Rare genius.',
+      hinglish: 'Pehli baar mein original nikla! Kamaal hai.',
+    },
+    clueText: {
+      en: 'Take the opposite path in at least 2 of the 4 pits.',
+      hinglish: 'Pichhli baar jo raasta liya, uska ulta le. Kam se kam 2 jagah.',
+    },
+  }),
+  padosi_mouse: Object.freeze({
+    name: { en: 'ROGUE CURSOR', hinglish: 'Padosi Uncle Ka Mouse' },
+    clearTitle: { en: 'LVL 28 CLEARED — CURSOR OUTPLAYED!', hinglish: 'LVL 28 CLEARED — UNCLE KA MOUSE FAIL!' },
+    narratorIntro: {
+      en: 'Relax, I already know your next move.',
+      hinglish: 'Beta, mujhe sab pata hai.',
+    },
+    narratorShame: {
+      en: 'Uncle predicted every single landing before your shoes left the ledge.',
+      hinglish: 'Uncle ne teri har landing pehle hi bhaanp li thi.',
+    },
+    narratorZeroDeath: {
+      en: 'Juked the cursor cleanly with zero deaths!',
+      hinglish: 'Uncle ka mouse ghumata reh gaya, tu nikal gaya!',
+    },
+    clueText: {
+      en: 'Watch the cursor. Land on the opposite side of the island and keep moving.',
+      hinglish: 'Cursor ko dekh. Jahan wo jaaye, wahan mat utar.',
+    },
+  }),
+  tota_jyotish: Object.freeze({
+    name: { en: 'FORTUNE PARROT', hinglish: 'Tota Jyotish Ki Bhavishyavani' },
+    clearTitle: { en: 'LVL 29 CLEARED — FATE REWRITTEN!', hinglish: 'LVL 29 CLEARED — KISMAT BADAL DI!' },
+    narratorIntro: {
+      en: 'Relax, I already know your next move.',
+      hinglish: 'Beta, mujhe sab pata hai.',
+    },
+    narratorShame: {
+      en: 'The Fortune Parrot read your horoscope before you even jumped.',
+      hinglish: 'Tote ne teri kismat pehle hi padh li thi, beta.',
+    },
+    narratorZeroDeath: {
+      en: 'Even the Fortune Parrot ran out of cards for you!',
+      hinglish: 'Tota Jyotish bhi teri chaal dekh ke confuse ho gaya!',
+    },
+    clueText: {
+      en: 'The parrot predicts your current move. Mix up Run, Stop, and Reverse.',
+      hinglish: 'Jo tu abhi kar raha hai, wahi tota bata dega. Ruk ya palat — par ek hi chaal mat chal.',
+    },
+  }),
+  ab_tu_troll: Object.freeze({
+    name: { en: 'PLAY THE TROLL', hinglish: 'Ab Tu Troll Kar' },
+    clearTitle: { en: 'LVL 30 CLEARED — ARCHITECT CERTIFIED!', hinglish: 'LVL 30 CLEARED — ASLI TROLL MASTER!' },
+    narratorIntro: {
+      en: 'Relax, I already know your next move.',
+      hinglish: 'Beta, mujhe sab pata hai.',
+    },
+    narratorShame: {
+      en: 'Turns out dropping traps on a smart clone is harder than it looks.',
+      hinglish: 'Trap girana aasaan lagta tha na? Ab khud try karke dekha!',
+    },
+    narratorZeroDeath: {
+      en: 'First-try squash! You think like the Architect.',
+      hinglish: 'Pehli baar mein hi cooker maar diya! Tujhse bachna mushkil hai.',
+    },
+    clueText: {
+      en: 'Move the ceiling cursor with Left/Right ahead of the FUTURE CLONE marker, then press Jump to drop the cooker (0.7s fall).',
+      hinglish: 'Left/Right se upar cooker cursor hilaa, FUTURE CLONE nishaan ke aage le jaa, aur Jump dabaa ke cooker gira (0.7s mein girega)!',
+    },
+  }),
+  report_card: Object.freeze({
+    name: { en: 'YOUR REPORT CARD', hinglish: 'Tera Report Card, Beta' },
+    clearTitle: { en: 'LVL 31 CLEARED — GRADUATED WITH HONORS!', hinglish: 'LVL 31 CLEARED — CHAPTER 3 PASS HO GAYA!' },
+    narratorIntro: {
+      en: 'Relax, I already know your next move.',
+      hinglish: 'Beta, mujhe sab pata hai.',
+    },
+    narratorShame: {
+      en: 'Turned your own gameplay stats into deadly architecture.',
+      hinglish: 'Teri hi galtiyon ka chart banake tujhe gira diya.',
+    },
+    narratorZeroDeath: {
+      en: 'A+ Honor Roll across your own bad habits! Chapter 3 Complete.',
+      hinglish: 'Apne hi Report Card pe top kar gaya! Asli Chapter 3 Champion!',
+    },
+    clueText: {
+      en: 'Jump over the red spike on the tallest bar. On B3, wait briefly for RE-GRADING to finish morphing B4 and B5 before jumping to the skinny B4 pillar.',
+      hinglish: 'Sabse lambe bar ke laal spike ke upar se kood! B3 pe thoda ruk ke RE-GRADING khatam hone de, phir patle B4 pillar pe kood!',
     },
   }),
 });
