@@ -320,7 +320,7 @@ export class AudioManager {
 
   _bindGlobalUnlockListeners() {
     if (typeof document === 'undefined') return;
-    const events = ['pointerdown', 'touchstart', 'keydown'];
+    const events = ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'];
     const onGesture = () => {
       this.unlock();
       if (this.ctx?.state === 'running' && this._silentPrimed) {
@@ -340,7 +340,7 @@ export class AudioManager {
   }
 
   _primeSilentBuffer() {
-    if (!this.ctx || this._silentPrimed) return;
+    if (!this.ctx || this._silentPrimed || this.ctx.state !== 'running') return;
     try {
       const sampleRate = this.ctx.sampleRate || 22050;
       const silentBuf = this.ctx.createBuffer(1, 1, sampleRate);
@@ -377,9 +377,12 @@ export class AudioManager {
         .then(() => {
           this._primeSilentBuffer();
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[AUDIO] AudioContext resume rejected:', err);
+        });
+    } else {
+      this._primeSilentBuffer();
     }
-    this._primeSilentBuffer();
     this.unlocked = true;
 
     if (!this._preloaded) {
@@ -390,11 +393,50 @@ export class AudioManager {
 
   preloadAll() {
     if (!this.ctx) return;
-    for (const key of Object.keys(ACTIVE_SOUND_PATHS)) {
-      if (SYNTH_ONLY_KEYS.has(key)) continue;
-      if (!this.cache.has(key)) {
-        this._probeAndDecode(key);
+    const priorityOrder = [
+      'chalo',
+      'bonk',
+      'click',
+      'jump',
+      'faaah',
+      'ghop_ghop',
+      'wrong',
+      'yaad_aya',
+      'cartoon_tiptoe',
+      'abhi_maza',
+      'chicken_scream',
+      'evil_laugh',
+      'vine_boom',
+      'bone_crack',
+      'aayein',
+      'emotional_damage',
+      'sad_violin',
+      'curb_credits',
+      'win_gta',
+      'alag_level',
+    ];
+    const allKeys = Object.keys(ACTIVE_SOUND_PATHS).filter(
+      (key) => !SYNTH_ONLY_KEYS.has(key) && !this.cache.has(key)
+    );
+    const prioritySet = new Set(priorityOrder);
+    const queue = [
+      ...priorityOrder.filter((k) => allKeys.includes(k)),
+      ...allKeys.filter((k) => !prioritySet.has(k)),
+    ];
+
+    const maxConcurrent = 6;
+    let cursor = 0;
+    const pump = () => {
+      while (cursor < queue.length) {
+        const key = queue[cursor++];
+        if (this.cache.has(key)) continue;
+        return this._probeAndDecode(key).finally(pump);
       }
+      return Promise.resolve();
+    };
+    const workerCount = Math.min(maxConcurrent, queue.length);
+    for (let i = 0; i < workerCount; i++) {
+      void pump();
     }
   }
 
@@ -1097,13 +1139,21 @@ export class AudioManager {
     const url = ACTIVE_SOUND_PATHS[key];
     if (!url || !REGISTERED_KEY_SET.has(key) || SYNTH_ONLY_KEYS.has(key) || !this.ctx) {
       if (SYNTH_ONLY_KEYS.has(key)) this._fallbackPendingKey(key);
-      return;
+      return Promise.resolve(null);
+    }
+    if (this.cache.has(key)) {
+      return Promise.resolve(this.cache.get(key));
     }
     this.cache.set(key, 'probing');
 
-    fetch(url)
+    const safeUrl = encodeURI(url);
+    return fetch(safeUrl)
       .then((res) => {
-        if (!res.ok) {
+        const ct = (res.headers?.get('content-type') || '').toLowerCase();
+        if (!res.ok || ct.includes('text/html')) {
+          console.warn(
+            `[AUDIO] Failed to fetch "${key}" (${safeUrl}): HTTP ${res.status} (${ct || 'unknown content-type'})`
+          );
           this.cache.set(key, 'missing');
           return null;
         }
@@ -1117,16 +1167,20 @@ export class AudioManager {
         if (decoded) {
           this.cache.set(key, decoded);
           this._flushPendingKey(key, decoded);
-        } else {
-          if (this.cache.get(key) === 'probing') {
-            this.cache.set(key, 'missing');
-          }
-          this._fallbackPendingKey(key);
+          return decoded;
         }
+        if (this.cache.get(key) === 'probing') {
+          this.cache.set(key, 'missing');
+          console.warn(`[AUDIO] Empty decode result for "${key}" (${safeUrl}); falling back to synth.`);
+        }
+        this._fallbackPendingKey(key);
+        return null;
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn(`[AUDIO] Failed to fetch/decode "${key}" (${safeUrl}):`, err);
         this.cache.set(key, 'missing');
         this._fallbackPendingKey(key);
+        return null;
       });
   }
 
@@ -1135,14 +1189,25 @@ export class AudioManager {
       if (pending.key !== key) continue;
       this._pendingChannelPlay.delete(channel);
       if (this.muted || this._channelTokens[channel] !== pending.token) continue;
-      const maxWaitMs = channel === AUDIO_CHANNELS.THEME ? 5000 : 1200;
-      if (performance.now() - pending.queuedAt <= maxWaitMs) {
+      const maxWaitMs =
+        channel === AUDIO_CHANNELS.THEME
+          ? 5000
+          : channel === AUDIO_CHANNELS.MEME
+            ? 4500
+            : 2500;
+      const waitMs = performance.now() - pending.queuedAt;
+      if (waitMs <= maxWaitMs) {
         this._playBuffer(buffer, key, channel, {
           loop: pending.loop,
           volume: pending.volume,
           playbackId: pending.playbackId,
           callbacks: pending.callbacks,
         });
+      } else {
+        console.warn(
+          `[AUDIO] Timed out waiting ${Math.round(waitMs)}ms to decode "${key}" on channel "${channel}".`
+        );
+        this._playSynth(key, channel, pending.volume, pending.playbackId, pending.callbacks);
       }
     }
 
@@ -1154,13 +1219,15 @@ export class AudioManager {
           remaining.push(pending);
           continue;
         }
-        if (!this.muted && now - pending.queuedAt <= 1200) {
+        if (!this.muted && now - pending.queuedAt <= 2500) {
           this._playBuffer(buffer, key, pending.channel, {
             loop: pending.loop,
             volume: pending.volume,
             playbackId: pending.playbackId,
             callbacks: pending.callbacks,
           });
+        } else if (!this.muted) {
+          this._playSynth(key, pending.channel, pending.volume, pending.playbackId, pending.callbacks);
         }
       }
       this._pendingSfxPlays = remaining;
@@ -1224,6 +1291,10 @@ export class AudioManager {
   }
 
   _playBuffer(buffer, key, channel, { loop = false, volume = 1, playbackId, callbacks = [] } = {}) {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
     const bus = this.channelGains[channel] || this.channelGains[AUDIO_CHANNELS.SFX];
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;

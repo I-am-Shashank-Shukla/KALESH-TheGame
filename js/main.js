@@ -59,6 +59,16 @@ function applyQuerySafeAreaOverrides() {
 
 function bootstrap() {
   applyQuerySafeAreaOverrides();
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistrations) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          void reg.unregister();
+        }
+      })
+      .catch(() => {});
+  }
   const canvas = document.getElementById('game-canvas');
   const touchButtons = {
     left: document.getElementById('btn-left'),
