@@ -258,6 +258,7 @@ export class BotHarness {
 
     const botCtx = {
       snapshot,
+      profiler: this.levelManager.profiler,
       press: async (keys, frames = 1) => {
         const actions = normalizeActions(keys);
         const total = Math.max(0, Math.round(frames));
@@ -400,6 +401,12 @@ export class BotHarness {
         slug: this.levelManager.level?.slug || '',
         isChapter2: this.levelManager.activeIndex >= 15,
         finalizePrevious: false,
+      });
+      this.levelManager.profiler?.__inject?.(null);
+      this.levelManager.profiler?.syncFromStorage?.();
+      this.levelManager.profiler?.beginAttempt?.({
+        levelId: this.levelManager.level?.slug || '',
+        attempt: this.levelManager.attempt,
       });
       this.levelManager.ui.syncCareerUi?.();
       this._running = false;

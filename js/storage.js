@@ -3,6 +3,7 @@ import { platformAdapter } from './systems/platformAdapter.js';
 import {
   createDefaultPlaystyleData,
   sanitizePlaystyleData,
+  sanitizeProfilerData,
 } from './systems/playstyleProfiler.js';
 
 const STORAGE_KEY = 'kalesh_save_v1';
@@ -121,10 +122,15 @@ export function loadSaveData() {
     merged.cluesBySlug =
       merged.cluesBySlug && typeof merged.cluesBySlug === 'object' ? merged.cluesBySlug : {};
     merged.playstyle_v1 = sanitizePlaystyleData(merged.playstyle_v1);
+    if (merged.profiler != null) {
+      merged.profiler = sanitizeProfilerData(merged.profiler);
+    } else {
+      delete merged.profiler;
+    }
     memoryFallback = merged;
     return merged;
   } catch {
-    return {
+    const out = {
       ...createDefaultSave(),
       ...memoryFallback,
       cleared: { ...memoryFallback.cleared },
@@ -132,6 +138,12 @@ export function loadSaveData() {
       cluesBySlug: { ...memoryFallback.cluesBySlug },
       playstyle_v1: sanitizePlaystyleData(memoryFallback.playstyle_v1),
     };
+    if (memoryFallback.profiler != null) {
+      out.profiler = sanitizeProfilerData(memoryFallback.profiler);
+    } else {
+      delete out.profiler;
+    }
+    return out;
   }
 }
 
@@ -145,6 +157,12 @@ export function persistSaveData(nextSave) {
     cluesBySlug: { ...(nextSave?.cluesBySlug || {}) },
     playstyle_v1: sanitizePlaystyleData(nextSave?.playstyle_v1 ?? memoryFallback.playstyle_v1),
   };
+  const nextProf = nextSave && 'profiler' in nextSave ? nextSave.profiler : memoryFallback.profiler;
+  if (nextProf != null) {
+    sanitized.profiler = sanitizeProfilerData(nextProf);
+  } else {
+    delete sanitized.profiler;
+  }
   delete sanitized.unlockAll;
   memoryFallback = sanitized;
   try {

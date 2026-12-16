@@ -139,6 +139,16 @@ const UI_STRINGS = Object.freeze({
   ticker_4: { en: 'Not responsible for smashed screens.', hinglish: 'Phone todne ki zimmedari hamari nahi.' },
   demo_stopped_toast: { en: 'AI DEMO STOPPED · YOUR TURN 👆', hinglish: 'AI DEMO STOPPED · YOUR TURN 👆' },
   demo_cleared_toast: { en: '🤖 AI BOT CLEARED! YOUR TURN NOW 👆', hinglish: '🤖 AI BOT CLEARED! YOUR TURN NOW 👆' },
+  settings_reset_ai_label: { en: 'AI HABIT PROFILE', hinglish: 'AI HABIT PROFILE' },
+  settings_reset_ai_sub: {
+    en: 'Clears tracked playstyle traits & level memory',
+    hinglish: 'Aadat traits aur level memory clear karta hai',
+  },
+  btn_reset_ai_profile: { en: 'Reset AI Profile', hinglish: 'AI Profile Reset Kar' },
+  toast_ai_profile_reset: {
+    en: 'AI Profile reset! Back to Aam Aadmi.',
+    hinglish: 'AI Profile reset! Phir se Aam Aadmi.',
+  },
 });
 
 const LEVEL_LOCALE = Object.freeze({

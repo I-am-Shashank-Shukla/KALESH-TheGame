@@ -134,12 +134,36 @@ export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   fake_ping_bait: 'whatsapp_ping',
 });
 
+// Chapter 3 zero-KB procedural Web Audio synths (active in BOTH 'direct' & 'portal' builds)
+export const CHAPTER3_SYNTH_KEYS = Object.freeze([
+  'stamp_thud',
+  'mouse_click',
+  'parrot_squawk',
+  'card_slap',
+  'cooker_whistle',
+  'dhol_roll_hit',
+  'marks_ding',
+  'ai_ping',
+]);
+
+export const CHAPTER3_SYNTH_DURATIONS = Object.freeze({
+  stamp_thud: 0.24,
+  mouse_click: 0.06,
+  parrot_squawk: 0.34,
+  card_slap: 0.14,
+  cooker_whistle: 0.62,
+  dhol_roll_hit: 0.56,
+  marks_ding: 0.48,
+  ai_ping: 0.38,
+});
+
 // Pure procedural Web Audio keys:
-// - Direct mode: only engine synth effects without MP3 files (fake_win, footstep) — zero synth overrides on memes.
+// - Direct mode: only engine/Chapter 3 synth effects without MP3 files — zero synth overrides on memes.
 // - Portal mode: meme keys not overridden in assets/sounds/portal/ fall back cleanly to procedural Web Audio stings.
 const SYNTH_ONLY_KEYS = new Set([
   'fake_win',
   'footstep',
+  ...CHAPTER3_SYNTH_KEYS,
   ...(BUILD_MODE === 'direct'
     ? []
     : MEME_SOUND_KEYS.filter((k) => !Object.hasOwn(PORTAL_SOUND_PATHS, k))),
@@ -217,6 +241,16 @@ const SOUND_CHANNEL_MAP = new Map([
   ['kanchana_jumpscare', AUDIO_CHANNELS.MEME],
   ['meri_jung_sad', AUDIO_CHANNELS.MEME],
   ['sarcastic_claps', AUDIO_CHANNELS.MEME],
+
+  // Chapter 3 zero-KB procedural Web Audio synths
+  ['stamp_thud', AUDIO_CHANNELS.SFX],
+  ['mouse_click', AUDIO_CHANNELS.SFX],
+  ['parrot_squawk', AUDIO_CHANNELS.SFX],
+  ['card_slap', AUDIO_CHANNELS.SFX],
+  ['cooker_whistle', AUDIO_CHANNELS.SFX],
+  ['dhol_roll_hit', AUDIO_CHANNELS.SFX],
+  ['marks_ding', AUDIO_CHANNELS.SFX],
+  ['ai_ping', AUDIO_CHANNELS.SFX],
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -472,6 +506,7 @@ export class AudioManager {
     return (
       AUDIO_DURATION_ESTIMATES[resolved] ??
       PACK3_DURATION_ESTIMATES[resolved] ??
+      CHAPTER3_SYNTH_DURATIONS[resolved] ??
       0.6
     );
   }
@@ -1261,6 +1296,21 @@ export class AudioManager {
     };
   }
 
+  _createDeterministicNoiseBuffer(durationS, decayExp = 10, seed = 12345) {
+    const sampleRate = this.ctx.sampleRate || 44100;
+    const len = Math.max(1, Math.floor(sampleRate * durationS));
+    const buf = this.ctx.createBuffer(1, len, sampleRate);
+    const data = buf.getChannelData(0);
+    let state = (seed >>> 0) || 1;
+    for (let i = 0; i < len; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const white = (state / 2147483648) - 1;
+      const u = i / len;
+      data[i] = decayExp > 0 ? white * Math.exp(-u * decayExp) : white;
+    }
+    return buf;
+  }
+
   _playSynth(key, channel = AUDIO_CHANNELS.SFX, volume = 1, playbackId = this._nextPlaybackId++, callbacks = []) {
     const ctx = this.ctx;
     const t = ctx.currentTime;
@@ -1657,6 +1707,328 @@ export class AudioManager {
           this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.49, rec);
           osc.start(start);
           osc.stop(start + 0.17);
+        });
+        break;
+      }
+
+      case 'stamp_thud': {
+        // Heavy rubber-stamp thump + crisp paper slap
+        const noise = ctx.createBufferSource();
+        noise.buffer = this._createDeterministicNoiseBuffer(0.085, 18, 9101);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1900, t);
+        bp.Q.value = 1.6;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.55, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(bus);
+        this._registerSynthNode(noise, key, channel, playbackId, false, 0.24, rec);
+        noise.start(t);
+
+        const thump = ctx.createOscillator();
+        const tGain = ctx.createGain();
+        thump.type = 'triangle';
+        thump.frequency.setValueAtTime(165, t);
+        thump.frequency.exponentialRampToValueAtTime(42, t + 0.19);
+        tGain.gain.setValueAtTime(0.001, t);
+        tGain.gain.linearRampToValueAtTime(0.62, t + 0.004);
+        tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        thump.connect(tGain);
+        tGain.connect(bus);
+        this._registerSynthNode(thump, key, channel, playbackId, true, 0.24, rec);
+        thump.start(t);
+        thump.stop(t + 0.23);
+        break;
+      }
+
+      case 'mouse_click': {
+        // Sharp dual-transient mechanical click
+        const transients = [
+          { offset: 0, bpFreq: 3200, oscStart: 1850, oscEnd: 680, nAmp: 0.42, oAmp: 0.14 },
+          { offset: 0.022, bpFreq: 2400, oscStart: 1420, oscEnd: 510, nAmp: 0.36, oAmp: 0.12 },
+        ];
+        transients.forEach((tr, idx) => {
+          const st = t + tr.offset;
+          const noise = ctx.createBufferSource();
+          noise.buffer = this._createDeterministicNoiseBuffer(0.016, 22, 3001 + idx * 97);
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(tr.bpFreq, st);
+          bp.Q.value = 2.0;
+          const nGain = ctx.createGain();
+          nGain.gain.setValueAtTime(tr.nAmp, st);
+          nGain.gain.exponentialRampToValueAtTime(0.001, st + 0.015);
+          noise.connect(bp);
+          bp.connect(nGain);
+          nGain.connect(bus);
+          this._registerSynthNode(noise, key, channel, playbackId, idx === transients.length - 1, 0.06, rec);
+          noise.start(st);
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(tr.oscStart, st);
+          osc.frequency.exponentialRampToValueAtTime(tr.oscEnd, st + 0.014);
+          gain.gain.setValueAtTime(tr.oAmp, st);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + 0.015);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, false, 0.06, rec);
+          osc.start(st);
+          osc.stop(st + 0.017);
+        });
+        break;
+      }
+
+      case 'parrot_squawk': {
+        // Comedic pitch-swept nasal FM squawk
+        const carrier = ctx.createOscillator();
+        const mod = ctx.createOscillator();
+        const modGain = ctx.createGain();
+        const formant = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        carrier.type = 'sawtooth';
+        carrier.frequency.setValueAtTime(760, t);
+        carrier.frequency.exponentialRampToValueAtTime(1420, t + 0.07);
+        carrier.frequency.exponentialRampToValueAtTime(1240, t + 0.16);
+        carrier.frequency.exponentialRampToValueAtTime(620, t + 0.32);
+
+        mod.type = 'sine';
+        mod.frequency.setValueAtTime(190, t);
+        mod.frequency.linearRampToValueAtTime(290, t + 0.16);
+        modGain.gain.setValueAtTime(340, t);
+        modGain.gain.exponentialRampToValueAtTime(110, t + 0.32);
+
+        formant.type = 'bandpass';
+        formant.frequency.setValueAtTime(1550, t);
+        formant.Q.value = 3.2;
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.28, t + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.33);
+
+        mod.connect(modGain);
+        modGain.connect(carrier.frequency);
+        carrier.connect(formant);
+        formant.connect(gain);
+        gain.connect(bus);
+
+        this._registerSynthNode(mod, key, channel, playbackId, false, 0.34, rec);
+        this._registerSynthNode(carrier, key, channel, playbackId, true, 0.34, rec);
+        mod.start(t);
+        carrier.start(t);
+        mod.stop(t + 0.34);
+        carrier.stop(t + 0.34);
+        break;
+      }
+
+      case 'card_slap': {
+        // Snappy filtered-noise card snap
+        const body = ctx.createOscillator();
+        const bGain = ctx.createGain();
+        body.type = 'triangle';
+        body.frequency.setValueAtTime(290, t);
+        body.frequency.exponentialRampToValueAtTime(105, t + 0.055);
+        bGain.gain.setValueAtTime(0.22, t);
+        bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        body.connect(bGain);
+        bGain.connect(bus);
+        this._registerSynthNode(body, key, channel, playbackId, false, 0.14, rec);
+        body.start(t);
+        body.stop(t + 0.065);
+
+        const noise = ctx.createBufferSource();
+        noise.buffer = this._createDeterministicNoiseBuffer(0.125, 16, 4421);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2600, t);
+        bp.frequency.exponentialRampToValueAtTime(950, t + 0.11);
+        bp.Q.value = 1.8;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.001, t);
+        nGain.gain.linearRampToValueAtTime(0.6, t + 0.003);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(bus);
+        this._registerSynthNode(noise, key, channel, playbackId, true, 0.14, rec);
+        noise.start(t);
+        break;
+      }
+
+      case 'cooker_whistle': {
+        // High-pitched pressurized steam whistle
+        const steam = ctx.createBufferSource();
+        steam.buffer = this._createDeterministicNoiseBuffer(0.60, 2.2, 7717);
+        const sBp = ctx.createBiquadFilter();
+        sBp.type = 'bandpass';
+        sBp.frequency.setValueAtTime(3100, t);
+        sBp.Q.value = 4.2;
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.001, t);
+        sGain.gain.linearRampToValueAtTime(0.24, t + 0.04);
+        sGain.gain.setValueAtTime(0.19, t + 0.40);
+        sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.60);
+        steam.connect(sBp);
+        sBp.connect(sGain);
+        sGain.connect(bus);
+        this._registerSynthNode(steam, key, channel, playbackId, false, 0.62, rec);
+        steam.start(t);
+
+        const whistle = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const wGain = ctx.createGain();
+        const oGain = ctx.createGain();
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+
+        whistle.type = 'sine';
+        whistle.frequency.setValueAtTime(2380, t);
+        whistle.frequency.exponentialRampToValueAtTime(2520, t + 0.12);
+        whistle.frequency.exponentialRampToValueAtTime(2260, t + 0.58);
+
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(4760, t);
+        overtone.frequency.exponentialRampToValueAtTime(5040, t + 0.12);
+        overtone.frequency.exponentialRampToValueAtTime(4520, t + 0.58);
+
+        wGain.gain.setValueAtTime(0.001, t);
+        wGain.gain.linearRampToValueAtTime(0.22, t + 0.035);
+        wGain.gain.setValueAtTime(0.20, t + 0.38);
+        wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.60);
+
+        oGain.gain.setValueAtTime(0.001, t);
+        oGain.gain.linearRampToValueAtTime(0.06, t + 0.04);
+        oGain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(24, t);
+        lfoGain.gain.setValueAtTime(0.04, t);
+        lfo.connect(lfoGain);
+        lfoGain.connect(wGain.gain);
+
+        whistle.connect(wGain);
+        overtone.connect(oGain);
+        wGain.connect(bus);
+        oGain.connect(bus);
+
+        this._registerSynthNode(lfo, key, channel, playbackId, false, 0.62, rec);
+        this._registerSynthNode(overtone, key, channel, playbackId, false, 0.62, rec);
+        this._registerSynthNode(whistle, key, channel, playbackId, true, 0.62, rec);
+        lfo.start(t);
+        overtone.start(t);
+        whistle.start(t);
+        lfo.stop(t + 0.61);
+        overtone.stop(t + 0.61);
+        whistle.stop(t + 0.61);
+        break;
+      }
+
+      case 'dhol_roll_hit': {
+        // Fast low-tom roll into deep punch impact
+        const rollOffsets = [0, 0.075, 0.145];
+        rollOffsets.forEach((off, idx) => {
+          const st = t + off;
+          const tom = ctx.createOscillator();
+          const tGain = ctx.createGain();
+          tom.type = 'triangle';
+          tom.frequency.setValueAtTime(165 + idx * 14, st);
+          tom.frequency.exponentialRampToValueAtTime(78, st + 0.065);
+          tGain.gain.setValueAtTime(0.28 + idx * 0.06, st);
+          tGain.gain.exponentialRampToValueAtTime(0.001, st + 0.07);
+          tom.connect(tGain);
+          tGain.connect(bus);
+          this._registerSynthNode(tom, key, channel, playbackId, false, 0.56, rec);
+          tom.start(st);
+          tom.stop(st + 0.072);
+        });
+
+        const hitT = t + 0.22;
+        const skin = ctx.createBufferSource();
+        skin.buffer = this._createDeterministicNoiseBuffer(0.09, 14, 5509);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1200, hitT);
+        bp.Q.value = 1.4;
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.35, hitT);
+        sGain.gain.exponentialRampToValueAtTime(0.001, hitT + 0.085);
+        skin.connect(bp);
+        bp.connect(sGain);
+        sGain.connect(bus);
+        this._registerSynthNode(skin, key, channel, playbackId, false, 0.56, rec);
+        skin.start(hitT);
+
+        const punch = ctx.createOscillator();
+        const pGain = ctx.createGain();
+        punch.type = 'sine';
+        punch.frequency.setValueAtTime(190, hitT);
+        punch.frequency.exponentialRampToValueAtTime(44, hitT + 0.26);
+        pGain.gain.setValueAtTime(0.001, hitT);
+        pGain.gain.linearRampToValueAtTime(0.62, hitT + 0.006);
+        pGain.gain.exponentialRampToValueAtTime(0.001, hitT + 0.32);
+        punch.connect(pGain);
+        pGain.connect(bus);
+        this._registerSynthNode(punch, key, channel, playbackId, true, 0.56, rec);
+        punch.start(hitT);
+        punch.stop(hitT + 0.33);
+        break;
+      }
+
+      case 'marks_ding': {
+        // Bright school-bell / grade-update chime
+        const steps = [
+          { offset: 0, dur: 0.28, partials: [[1046.5, 0.22], [2093.0, 0.1], [3136.0, 0.04]] },
+          { offset: 0.09, dur: 0.38, partials: [[1318.51, 0.24], [2637.02, 0.11]] },
+        ];
+        steps.forEach((step, sIdx) => {
+          const st = t + step.offset;
+          step.partials.forEach(([freq, amp], pIdx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, st);
+            gain.gain.setValueAtTime(0.001, st);
+            gain.gain.linearRampToValueAtTime(amp, st + 0.005);
+            gain.gain.exponentialRampToValueAtTime(0.001, st + step.dur);
+            osc.connect(gain);
+            gain.connect(bus);
+            const isLast = sIdx === steps.length - 1 && pIdx === 0;
+            this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.48, rec);
+            osc.start(st);
+            osc.stop(st + step.dur + 0.01);
+          });
+        });
+        break;
+      }
+
+      case 'ai_ping': {
+        // Pompous 2-note sci-fi chime for OVERMIND.AI / BAAP.AI narrator banners
+        const notes = [
+          { offset: 0, freq: 783.99, dur: 0.22 },
+          { offset: 0.11, freq: 1174.66, dur: 0.26 },
+        ];
+        notes.forEach((note, nIdx) => {
+          const st = t + note.offset;
+          [0, 4].forEach((detuneHz, lIdx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = lIdx === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(note.freq + detuneHz, st);
+            gain.gain.setValueAtTime(0.001, st);
+            gain.gain.linearRampToValueAtTime(lIdx === 0 ? 0.22 : 0.09, st + 0.008);
+            gain.gain.exponentialRampToValueAtTime(0.001, st + note.dur);
+            osc.connect(gain);
+            gain.connect(bus);
+            const isLast = nIdx === notes.length - 1 && lIdx === 0;
+            this._registerSynthNode(osc, key, channel, playbackId, isLast, 0.38, rec);
+            osc.start(st);
+            osc.stop(st + note.dur + 0.01);
+          });
         });
         break;
       }

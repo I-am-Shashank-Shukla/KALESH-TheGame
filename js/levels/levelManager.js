@@ -27,7 +27,7 @@ import {
 import { chaosDirector } from '../systems/chaosDirector.js';
 import { i18n } from '../systems/i18n.js';
 import { platformAdapter } from '../systems/platformAdapter.js';
-import { playstyleProfiler } from '../systems/playstyleProfiler.js';
+import { playstyleProfiler, profiler } from '../systems/playstyleProfiler.js';
 import { telemetry } from '../systems/telemetry.js';
 import { themeDirector } from '../systems/themeDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
@@ -208,6 +208,9 @@ export class LevelManager {
 
     this.playstyleProfiler = playstyleProfiler;
     this.playstyleProfiler.init({ loadSaveData, persistSaveData });
+    this.profiler = profiler;
+    this.profiler.bindSave({ loadSaveData, persistSaveData });
+    this._attemptFrame = 0;
     this.chaosDirector = chaosDirector;
     this.themeDirector = themeDirector;
     onSaveReset(() => {
@@ -216,6 +219,12 @@ export class LevelManager {
         slug: this.level?.slug || '',
         isChapter2: this.activeIndex >= 15,
         finalizePrevious: false,
+      });
+      this._attemptFrame = 0;
+      this.profiler.syncFromStorage();
+      this.profiler.beginAttempt({
+        levelId: this.level?.slug || '',
+        attempt: this.attempt,
       });
     });
 
@@ -413,6 +422,12 @@ export class LevelManager {
       isChapter2: this.activeIndex >= 15,
       finalizePrevious: false,
     });
+    this._attemptFrame = 0;
+    this.profiler.syncFromStorage();
+    this.profiler.beginAttempt({
+      levelId: this.level.slug,
+      attempt: this.attempt,
+    });
 
     if (typeof this.level.init === 'function') {
       this.level.init(this.ctxAdapter);
@@ -426,7 +441,11 @@ export class LevelManager {
 
   reset(fullReset = false) {
     if (fullReset) {
-      this.load(this.activeIndex);
+      this.profiler.onUiClick('restart');
+    if (this.state === GAME_STATE.PLAYING) {
+      this.profiler.endAttempt('restart');
+    }
+    this.load(this.activeIndex);
       return;
     }
 
@@ -471,6 +490,11 @@ export class LevelManager {
       slug: this.level?.slug || '',
       isChapter2: this.activeIndex >= 15,
       finalizePrevious: wasManualRestart,
+    });
+    this._attemptFrame = 0;
+    this.profiler.beginAttempt({
+      levelId: this.level?.slug || '',
+      attempt: this.attempt,
     });
 
     if (typeof this.level.onRespawn === 'function') {
@@ -565,6 +589,10 @@ export class LevelManager {
       return;
     }
 
+    this.profiler.onUiClick('restart');
+    if (this.state === GAME_STATE.PLAYING) {
+      this.profiler.endAttempt('restart');
+    }
     this.load(this.activeIndex);
   }
 
@@ -732,6 +760,31 @@ export class LevelManager {
     this.chaosDirector.update(dt, this.ctxAdapter);
     updatePlatforms(this.level.platforms, dt, this.elapsed);
 
+    const frameIdx = this._attemptFrame;
+    this.profiler.onFrame(frameIdx, {
+      keys: {
+        left: Boolean(this.input.left),
+        right: Boolean(this.input.right),
+        jump: Boolean(this.input.jumpHeld),
+        jumpJustPressed: Boolean(this.input.jumpJustPressed),
+        jumpJustReleased: Boolean(this.input.jumpJustReleased),
+      },
+      hero: this.player,
+      grounded: Boolean(this.player.grounded),
+      vx: this.player.vx,
+      vy: this.player.vy,
+      xNorm: Math.max(0, Math.min(1, (this.player.x + this.player.w * 0.5) / LOGICAL_WIDTH)),
+    });
+    if (this.input.jumpJustPressed) {
+      this.profiler.onJumpPress(frameIdx, {
+        grounded: Boolean(this.player.grounded || this.player.coyoteTimer > 0),
+        useful: this._isJumpUsefulNearPlayer(),
+      });
+    }
+    if (this.input.jumpJustReleased) {
+      this.profiler.onJumpRelease(frameIdx);
+    }
+
     if (typeof this.level.update === 'function') {
       this.level.update(this.ctxAdapter, dt);
     }
@@ -741,6 +794,7 @@ export class LevelManager {
 
     this._updateIdleDisrespect(dt);
 
+    const wasGroundedBeforeStep = Boolean(this.player.grounded);
     const { fellOut } = stepPlayerPhysics(
       this.player,
       this.input,
@@ -754,10 +808,24 @@ export class LevelManager {
         this.player.onLand(impactVy);
       }
     );
+    if (this.state === GAME_STATE.PLAYING && !wasGroundedBeforeStep && this.player.grounded) {
+      const plat = this.player.standingPlatform;
+      const centerX = this.player.x + this.player.w * 0.5;
+      const offsetU =
+        plat && plat.w > 0
+          ? Math.max(0, Math.min(1, (centerX - plat.x) / plat.w))
+          : 0.5;
+      this.profiler.onLanding(frameIdx, {
+        x: centerX,
+        platformId: plat?.id ?? null,
+        offsetU,
+      });
+    }
 
     this.playstyleProfiler.tick(this.player, this.input, dt, {
       platforms: this.level?.platforms || [],
     });
+    this._attemptFrame += 1;
 
     if (this.level.entities?.length) {
       evaluateEntityHooks(this.player, this.level.entities, this.api);
@@ -841,6 +909,12 @@ export class LevelManager {
       telemetry.recordDeath(this.level?.slug, reason);
     }
     this.playstyleProfiler.recordDeath((this.player.x + this.player.w * 0.5) / 32, reason);
+    this.profiler.onDeath(reason, {
+      x: this.player.x + this.player.w * 0.5,
+      y: this.player.y + this.player.h * 0.5,
+      f: this._attemptFrame,
+    });
+    this.profiler.endAttempt('death');
     this.chaosDirector.disarm();
     this.lastDeath = {
       roast,
@@ -987,6 +1061,59 @@ export class LevelManager {
 
   setDemoMode(active) {
     this.demoMode = Boolean(active);
+    this.profiler?.setPersistEnabled?.(!this.demoMode);
+  }
+
+  _isJumpUsefulNearPlayer() {
+    const margin = 2.5 * 32;
+    const p = this.player;
+    const leftX = p.x - margin;
+    const rightX = p.x + p.w + margin;
+    const feetY = p.y + p.h;
+    const topY = p.y;
+    const spanX = (box) => box && box.x + box.w >= leftX && box.x <= rightX;
+
+    for (const h of this.level?.hazards || []) {
+      if (!h || h.disabled) continue;
+      if (spanX(h) && h.y + h.h >= topY - 120 && h.y <= feetY + 48) return true;
+    }
+
+    const platforms = this.level?.platforms || [];
+    for (const pl of platforms) {
+      if (!pl || pl.broken || pl === p.standingPlatform) continue;
+      if (spanX(pl) && pl.y < feetY - 8 && pl.y >= feetY - 150) return true;
+    }
+
+    for (const ent of this.level?.entities || []) {
+      if (!ent || ent.disabled) continue;
+      if (spanX(ent) && ent.y + ent.h >= topY - 120 && ent.y <= feetY + 48) return true;
+    }
+
+    const ex = this.level?.exit;
+    if (ex && !ex.disabled && !ex.hidden && spanX(ex) && ex.y + ex.h < feetY - 8) {
+      return true;
+    }
+
+    const sp = p.standingPlatform;
+    if (sp) {
+      const hasAbut = (xStart, xEnd) =>
+        platforms.some(
+          (o) =>
+            o &&
+            !o.broken &&
+            o !== sp &&
+            Math.abs(o.y - sp.y) <= 12 &&
+            o.x <= xEnd &&
+            o.x + o.w >= xStart
+        );
+      if (sp.x + sp.w < LOGICAL_WIDTH - 4 && sp.x + sp.w <= rightX && !hasAbut(sp.x + sp.w, sp.x + sp.w + 10)) {
+        return true;
+      }
+      if (sp.x > 4 && sp.x >= leftX && !hasAbut(sp.x - 10, sp.x)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   triggerWin({ fake = false } = {}) {
@@ -998,6 +1125,8 @@ export class LevelManager {
 
     this.timers.clear();
     this.chaosDirector.disarm();
+    this.profiler.onExit(this._attemptFrame);
+    this.profiler.endAttempt('win');
     if (!this.demoMode) {
       this.playstyleProfiler.recordWin();
     }
@@ -1148,7 +1277,11 @@ export class LevelManager {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();
           this.ui.removeTrap('campaign-complete');
-          this.load(this.activeIndex);
+          this.profiler.onUiClick('restart');
+    if (this.state === GAME_STATE.PLAYING) {
+      this.profiler.endAttempt('restart');
+    }
+    this.load(this.activeIndex);
         },
       });
       if (handled === true) return;
@@ -1168,7 +1301,11 @@ export class LevelManager {
         onReplay: () => {
           this.audio.fadeOut?.('theme', 120);
           this.ui.hideSkipButton?.();
-          this.load(this.activeIndex);
+          this.profiler.onUiClick('restart');
+    if (this.state === GAME_STATE.PLAYING) {
+      this.profiler.endAttempt('restart');
+    }
+    this.load(this.activeIndex);
         },
         onReplayKalesh: () => {
           this.audio.fadeOut?.('theme', 120);
@@ -1212,7 +1349,11 @@ export class LevelManager {
       onReplay: () => {
         this.audio.fadeOut?.('theme', 120);
         this.ui.hideSkipButton?.();
-        this.load(this.activeIndex);
+        this.profiler.onUiClick('restart');
+    if (this.state === GAME_STATE.PLAYING) {
+      this.profiler.endAttempt('restart');
+    }
+    this.load(this.activeIndex);
       },
       onNext: () => {
         this._advanceToLevel(this.activeIndex + 1);
@@ -1341,6 +1482,7 @@ export class LevelManager {
     }
 
     this.audio.unlock();
+    this.profiler.onUiClick('clue');
     const soundKey = clueCfg.sound || 'yaad_aya';
     this.audio.play(soundKey, { channel: 'meme' });
 
@@ -1471,6 +1613,7 @@ export class LevelManager {
       tiles,
       timers: this.timers,
       playstyle: this.playstyleProfiler,
+      profiler: this.profiler,
       chaos: this.chaosDirector,
       chaosDirector: this.chaosDirector,
       theme: this.themeDirector,
@@ -1572,6 +1715,7 @@ export class LevelManager {
       timers: this.timers,
       tiles,
       playstyle: this.playstyleProfiler,
+      profiler: this.profiler,
       chaos: this.chaosDirector,
       chaosDirector: this.chaosDirector,
       theme: this.themeDirector,

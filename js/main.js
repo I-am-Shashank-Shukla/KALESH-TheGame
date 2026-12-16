@@ -258,6 +258,10 @@ function bootstrap() {
         return;
       }
       const wasPlaying = levelManager.state === GAME_STATE.PLAYING;
+      levelManager.profiler?.onUiClick?.('restart');
+      if (wasPlaying) {
+        levelManager.profiler?.endAttempt?.('restart');
+      }
       levelManager.load(levelManager.activeIndex);
       if (wasPlaying) {
         const roast = roastDirector.onManualRestart();
@@ -279,11 +283,26 @@ function bootstrap() {
     onStopAiDemo: () => stopAiBotDemo(),
     onToggleMute: () => {
       userToggledMute = true;
+      levelManager.profiler?.onUiClick?.('sound');
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
       if (!muted) audio.play('click');
     },
+    onUiClick: (kind) => {
+      levelManager.profiler?.onUiClick?.(kind);
+    },
+    onResetAiProfile: () => {
+      levelManager.profiler?.reset?.();
+      levelManager.playstyleProfiler?.resetAttempt?.({
+        slug: levelManager.level?.slug || '',
+        isChapter2: levelManager.activeIndex >= 15,
+        finalizePrevious: false,
+        clearAllStats: true,
+      });
+      levelManager.playstyleProfiler?.persist?.();
+    },
     onGoHome: () => {
+      levelManager.profiler?.onUiClick?.('menu');
       stopAiBotDemo({ silent: true, skipReload: true });
       if (introCutscene.active) {
         introCutscene.active = false;
@@ -423,6 +442,7 @@ function bootstrap() {
     }
     if (input.muteJustPressed) {
       userToggledMute = true;
+      levelManager.profiler?.onUiClick?.('sound');
       const muted = audio.toggleMute();
       ui.setMutedState(muted);
     }
@@ -488,6 +508,7 @@ function bootstrap() {
     stopAiDemo: () => stopAiBotDemo(),
     isAiDemoRunning: () => demoRunning,
     playstyleProfiler: levelManager.playstyleProfiler,
+    profiler: levelManager.profiler,
     chaosDirector: levelManager.chaosDirector,
     isPortraitPaused: () => portraitPaused,
     tryForceLandscape,

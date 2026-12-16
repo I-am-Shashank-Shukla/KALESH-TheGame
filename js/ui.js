@@ -82,6 +82,8 @@ export class UIManager {
     onEasyModeTap = null,
     onMenuAiQa = null,
     onStopAiDemo = null,
+    onResetAiProfile = null,
+    onUiClick = null,
   }) {
     this.audio = audio;
     this.input = input;
@@ -97,6 +99,8 @@ export class UIManager {
     this.onEasyModeTap = onEasyModeTap;
     this.onMenuAiQa = onMenuAiQa;
     this.onStopAiDemo = onStopAiDemo;
+    this.onResetAiProfile = onResetAiProfile;
+    this.onUiClick = onUiClick;
     this._realDeaths = 0;
     this._deathGlitchLabel = null;
 
@@ -192,6 +196,9 @@ export class UIManager {
     this.ctrlModeBtns = [...document.querySelectorAll('[data-control-mode]')];
     this.btnLeftHanded = document.getElementById('btn-left-handed');
     this.btnReducedMotion = document.getElementById('btn-reduced-motion');
+    this.resetAiLabelEl = document.getElementById('reset-ai-label');
+    this.resetAiSubEl = document.getElementById('reset-ai-sub');
+    this.btnResetAiProfile = document.getElementById('btn-reset-ai-profile');
 
     this.receiptModal = document.getElementById('receipt-modal');
     this.btnCloseReceipt = document.getElementById('btn-close-receipt');
@@ -277,6 +284,7 @@ export class UIManager {
     this.btnLevelSelect.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.play('click');
+      this.onUiClick?.('menu');
       this.setRoastPopoverOpen(false);
       const isOpen = !this.levelDrawer.classList.contains('hidden');
       this.setDrawerOpen(!isOpen);
@@ -386,6 +394,7 @@ export class UIManager {
       e?.stopPropagation?.();
       this.audio.unlock();
       this.audio.play('click');
+      this.onUiClick?.('pause');
       this.setRoastPopoverOpen(false);
       this.setSettingsOpen(true);
     };
@@ -435,6 +444,14 @@ export class UIManager {
           reducedMotion: !this.settings.reducedMotion,
         });
         this.applySettings();
+      });
+    }
+    if (this.btnResetAiProfile) {
+      this.btnResetAiProfile.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.onResetAiProfile?.();
+        this.showToast(i18n.t('toast_ai_profile_reset'), 2400);
       });
     }
 
@@ -810,6 +827,15 @@ export class UIManager {
     }
     if (this.faqAboutEl) {
       this.faqAboutEl.innerHTML = i18n.t('menu_faq_about');
+    }
+    if (this.resetAiLabelEl) {
+      this.resetAiLabelEl.textContent = i18n.t('settings_reset_ai_label');
+    }
+    if (this.resetAiSubEl) {
+      this.resetAiSubEl.textContent = i18n.t('settings_reset_ai_sub');
+    }
+    if (this.btnResetAiProfile) {
+      this.btnResetAiProfile.textContent = i18n.t('btn_reset_ai_profile');
     }
     this.syncCareerUi();
     if (this._levelsCache?.length > 0) {
