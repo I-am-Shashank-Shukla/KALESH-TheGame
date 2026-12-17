@@ -465,7 +465,7 @@ export default {
   name: 'PLAY THE TROLL',
   title: 'LVL 30 — PLAY THE TROLL',
   clearTitle: 'LVL 30 CLEARED — ARCHITECT CERTIFIED!',
-  chapter: 3,
+  chapter: 2,
   hideThemeOsd: true,
   narratorIntro: 'Relax, I already know your next move.',
   narratorShame: 'Turns out dropping traps on a smart clone is harder than it looks.',

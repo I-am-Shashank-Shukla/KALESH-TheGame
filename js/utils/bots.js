@@ -3520,6 +3520,17 @@ export function registerDefaultBots(harness) {
           totalDeaths: 4,
         });
         assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, 'Portal BP card render failed');
+
+        // Verify strict 3-Chapter architecture (CH1: 1-15, CH2: 16-30, CH3: 31-36 live + 37-45 locked; no CH4 tab)
+        const progress = storageApi.summarizeProgress(harness.levelManager.levels, 30);
+        assert(progress.s1TotalPlayable === 15, `Expected 15 CH1 levels, got ${progress.s1TotalPlayable}`);
+        assert(progress.s2TotalPlayable === 15, `Expected 15 CH2 levels, got ${progress.s2TotalPlayable}`);
+        assert(progress.s3TotalPlayable === 6, `Expected 6 live CH3 levels (LVL 31-36), got ${progress.s3TotalPlayable}`);
+        assert(document.getElementById('tab-page-1') !== null, 'Missing CH1 tab');
+        assert(document.getElementById('tab-page-2') !== null, 'Missing CH2 tab');
+        assert(document.getElementById('tab-page-3') !== null, 'Missing CH3 tab');
+        assert(document.getElementById('tab-page-4') === null, 'CH4 tab must not exist in 3-Chapter layout');
+        assert(document.getElementById('level-page-4') === null, 'CH4 page must not exist in 3-Chapter layout');
       } finally {
         liveAdapter.handleAdFinished();
         realAudio.muted = prevMuted;

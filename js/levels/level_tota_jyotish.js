@@ -282,7 +282,7 @@ export default {
   name: 'FORTUNE PARROT',
   title: 'LVL 29 — FORTUNE PARROT',
   clearTitle: 'LVL 29 CLEARED — FATE REWRITTEN!',
-  chapter: 3,
+  chapter: 2,
   hideThemeOsd: true,
   narratorIntro: 'Relax, I already know your next move.',
   narratorShame: 'The Fortune Parrot read your horoscope before you even jumped.',

@@ -362,7 +362,7 @@ export default {
   name: 'ROGUE CURSOR',
   title: 'LVL 28 — ROGUE CURSOR',
   clearTitle: 'LVL 28 CLEARED — CURSOR OUTPLAYED!',
-  chapter: 3,
+  chapter: 2,
   hideThemeOsd: true,
   narratorIntro: 'Relax, I already know your next move.',
   narratorShame: 'Uncle predicted every single landing before your shoes left the ledge.',

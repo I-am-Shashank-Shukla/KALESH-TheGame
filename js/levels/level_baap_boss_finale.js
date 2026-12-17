@@ -201,7 +201,7 @@ export default {
   theme: 'boss',
   narratorIntro: 'Final Exam begins now. All your habits belong to me.',
   narratorShame: 'Promised extra credit, hit Pause, and walked straight into a BSOD trap.',
-  narratorZeroDeath: 'Defeated OVERMIND.AI with zero deaths! Season 4 Grand Champion!',
+  narratorZeroDeath: 'Defeated OVERMIND.AI with zero deaths! Chapter 3 Boss Conquered!',
   clue: {
     afterDeaths: 3,
     buttonLabel: 'CLUE? 🤡',

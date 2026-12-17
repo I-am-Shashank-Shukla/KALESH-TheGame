@@ -307,7 +307,7 @@ export default {
   hideThemeOsd: true,
   narratorIntro: 'Relax, I already know your next move.',
   narratorShame: 'Turned your own gameplay stats into deadly architecture.',
-  narratorZeroDeath: 'A+ Honor Roll across your own bad habits! Chapter 3 Complete.',
+  narratorZeroDeath: 'A+ Honor Roll across your own bad habits! Bring on the gauntlet.',
   clue: {
     afterDeaths: 3,
     sound: 'yaad_aya',

@@ -404,7 +404,7 @@ a:focus-visible,
 }
 
 /* =========================================================
-   3-PAGE LEVEL SELECT ("3 SEASONS OF KALESH")
+   3-PAGE LEVEL SELECT ("3 CHAPTERS OF KALESH")
    ========================================================= */
 .level-drawer {
   position: fixed;
@@ -477,7 +477,7 @@ a:focus-visible,
 
 .level-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   flex-shrink: 0;
 }
@@ -538,12 +538,6 @@ a:focus-visible,
 .season-banner--boss {
   background: #272522;
   color: var(--card-white);
-}
-
-.season-banner--ch4 {
-  background: #FFF6E0;
-  color: var(--ink);
-  border-color: var(--ink);
 }
 
 .season-banner h3 {

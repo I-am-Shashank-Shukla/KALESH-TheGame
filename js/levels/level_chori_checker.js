@@ -501,7 +501,7 @@ export default {
   name: 'COPYCAT DETECTOR',
   title: 'LVL 27 — COPYCAT DETECTOR',
   clearTitle: 'LVL 27 CLEARED — 100% ORIGINAL!',
-  chapter: 3,
+  chapter: 2,
   hideThemeOsd: true,
   narratorIntro: 'Relax, I already know your next move.',
   narratorShame: 'Turnitin flagged your jumps as 100% copy-paste.',

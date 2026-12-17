@@ -58,29 +58,23 @@ const UI_STRINGS = Object.freeze({
     hinglish:
       '<strong>FAQ:</strong> Progress saves automatically in your browser (<code>kalesh_save_v1</code>). Switch between Auto/Outside/Overlay touch controls or Left-Handed layout anytime via <strong>⚙️ Settings</strong>.',
   },
-  drawer_eyebrow: { en: '4 SEASONS OF KALESH', hinglish: '4 SEASONS OF KALESH' },
+  drawer_eyebrow: { en: '3 CHAPTERS OF KALESH', hinglish: '3 CHAPTERS OF KALESH' },
   drawer_heading: { en: 'SELECT YOUR TRAUMA', hinglish: 'SELECT YOUR TRAUMA' },
   drawer_s1_title: { en: 'SEASON 1: TRUST NOBODY', hinglish: 'SEASON 1: BHAROSA MAT KAR' },
   drawer_s1_sub: { en: 'Simple sequential traps. Zero mercy.', hinglish: 'Simple sequential traps. Zero mercy.' },
-  drawer_s2_title: { en: 'SEASON 2: ENGINE BETRAYAL', hinglish: 'SEASON 2: AI TERA BAAP' },
+  drawer_s2_title: { en: 'CHAPTER 2: ENGINE BETRAYAL', hinglish: 'CHAPTER 2: AI TERA BAAP' },
   drawer_s2_sub: {
-    en: 'Adaptive traps that read your playstyle + chaos events every run.',
-    hinglish: 'Adaptive traps that read your playstyle + random live chaos events every attempt.',
+    en: 'Adaptive traps, chaos events, and habit-reading mind games.',
+    hinglish: 'Adaptive traps, live chaos events aur dimaag padhne wale levels.',
   },
-  drawer_s2_badge: { en: 'LVL 16–26 LIVE', hinglish: 'LVL 16–26 LIVE' },
+  drawer_s2_badge: { en: 'LVL 16–30 LIVE', hinglish: 'LVL 16–30 LIVE' },
   drawer_s3_title: { en: 'CHAPTER 3: OVERMIND.AI', hinglish: 'CHAPTER 3: BAAP.AI' },
   drawer_s3_sub: {
-    en: 'Reads your habits, predicts your jumps, and traps your comfort zone.',
-    hinglish: 'Aadatein padh ke tumhari agli chaal pehle hi trap karta hai.',
+    en: 'Personal report cards, 3-Act chaos gauntlets & the OVERMIND.AI boss.',
+    hinglish: 'Tera Report Card, 3-Act chaos gauntlets aur BAAP.AI ka aakhri boss fight.',
   },
-  drawer_s3_badge: { en: 'LVL 27–{last} LIVE', hinglish: 'LVL 27–{last} LIVE' },
+  drawer_s3_badge: { en: 'LVL 31–{last} LIVE', hinglish: 'LVL 31–{last} LIVE' },
   drawer_s3_stamp: { en: 'COMING SOON — BRING A SPARE KEYBOARD', hinglish: 'COMING SOON — EXTRA PHONE LEKE AANA' },
-  drawer_s4_title: { en: 'CHAPTER 4: STREAMER GAUNTLET', hinglish: 'CHAPTER 4: STREAMER GAUNTLET' },
-  drawer_s4_sub: {
-    en: '3-Act chaos gauntlets, live fake popups, and the final OVERMIND.AI boss.',
-    hinglish: '3-Act mega gauntlets, live fake popups, aur BAAP.AI ka aakhri boss fight.',
-  },
-  drawer_s4_badge: { en: 'LVL 32–{last} LIVE', hinglish: 'LVL 32–{last} LIVE' },
   drawer_cleared: { en: 'CLEARED', hinglish: 'CLEARED' },
   drawer_locked: { en: 'STAGE LOCKED', hinglish: 'STAGE LOCKED' },
   drawer_ready: { en: 'READY', hinglish: 'READY' },
@@ -123,8 +117,8 @@ const UI_STRINGS = Object.freeze({
     hinglish: 'Not a bug. Certified Skill Issue.',
   },
   toast_s2_unlocked: {
-    en: 'Chapter 2 is live now! Play LVL 16–26 🤖',
-    hinglish: 'Chapter 2 live hai! LVL 16–26 khel 🤖',
+    en: 'Chapter 2 is live now! Play LVL 16–30 🤖',
+    hinglish: 'Chapter 2 live hai! LVL 16–30 khel 🤖',
   },
   toast_s2_locked: {
     en: 'Clear all 15 Season 1 levels to unlock Season 2!',
@@ -482,7 +476,7 @@ const LEVEL_LOCALE = Object.freeze({
   }),
   report_card: Object.freeze({
     name: { en: 'YOUR REPORT CARD', hinglish: 'Tera Report Card, Beta' },
-    clearTitle: { en: 'LVL 31 CLEARED — GRADUATED WITH HONORS!', hinglish: 'LVL 31 CLEARED — CHAPTER 3 PASS HO GAYA!' },
+    clearTitle: { en: 'LVL 31 CLEARED — GRADUATED WITH HONORS!', hinglish: 'LVL 31 CLEARED — REPORT CARD PASS!' },
     narratorIntro: {
       en: 'Relax, I already know your next move.',
       hinglish: 'Beta, mujhe sab pata hai.',
@@ -492,8 +486,8 @@ const LEVEL_LOCALE = Object.freeze({
       hinglish: 'Teri hi galtiyon ka chart banake tujhe gira diya.',
     },
     narratorZeroDeath: {
-      en: 'A+ Honor Roll across your own bad habits! Chapter 3 Complete.',
-      hinglish: 'Apne hi Report Card pe top kar gaya! Asli Chapter 3 Champion!',
+      en: 'A+ Honor Roll across your own bad habits! Bring on the gauntlet.',
+      hinglish: 'Apne hi Report Card pe top kar gaya! Ab asli kalesh shuru.',
     },
     clueText: {
       en: 'Jump over the red spike on the tallest bar. On B3, wait briefly for RE-GRADING to finish morphing B4 and B5 before jumping to the skinny B4 pillar.',
@@ -592,7 +586,7 @@ const LEVEL_LOCALE = Object.freeze({
       hinglish: 'Boss ki baaton mein aake Pause dabaya aur BSOD mein phans gaya.',
     },
     narratorZeroDeath: {
-      en: 'Defeated OVERMIND.AI with zero deaths! Season 4 Grand Champion!',
+      en: 'Defeated OVERMIND.AI with zero deaths! Chapter 3 Boss Conquered!',
       hinglish: 'BAAP.AI ko bina ek baar mare hara diya! Asli KALESH Legend!',
     },
     clueText: {

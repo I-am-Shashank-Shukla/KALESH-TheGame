@@ -9,7 +9,7 @@
   <title>KALESH — Rage-Bait Puzzle Platformer</title>
   <meta
     name="description"
-    content="Play KALESH free in your browser — 36 handcrafted Paper-Ink rage-bait chambers across 4 chapters built to test your trust issues on desktop and mobile."
+    content="Play KALESH free in your browser — 36 handcrafted Paper-Ink rage-bait chambers across 3 chapters built to test your trust issues on desktop and mobile."
   />
   <meta name="theme-color" content="#F2EEE4" />
 
@@ -24,7 +24,7 @@
   <meta property="og:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     property="og:description"
-    content="36 handcrafted Paper-Ink puzzle traps across 4 chapters. Trust nobody, survive the betrayal, and share your BP Medical Report."
+    content="36 handcrafted Paper-Ink puzzle traps across 3 chapters. Trust nobody, survive the betrayal, and share your BP Medical Report."
   />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="en_IN" />
@@ -36,7 +36,7 @@
   <meta name="twitter:title" content="KALESH — Free Paper-Ink Rage-Bait Platformer" />
   <meta
     name="twitter:description"
-    content="36 handcrafted Paper-Ink puzzle traps across 4 chapters. Free to play in desktop and mobile browsers."
+    content="36 handcrafted Paper-Ink puzzle traps across 3 chapters. Free to play in desktop and mobile browsers."
   />
   <meta name="twitter:image" content="https://kalesh-thegame.pages.dev/assets/images/og-cover.png" />
 
@@ -59,7 +59,7 @@
   </script>
 
   <link rel="stylesheet" href="css/fonts.css?v=4" />
-  <link rel="stylesheet" href="css/style.css?v=8" />
+  <link rel="stylesheet" href="css/style.css?v=9" />
   <script src="js/vendor/confetti.browser.min.js" defer></script>
 </head>
 <body>
@@ -178,15 +178,15 @@
         📲 CHALLENGE A FRIEND
       </button>
       <button id="btn-popover-levels" class="ink-btn roast-popover-levels" type="button">
-        🗺 4 SEASONS LEVEL SELECT
+        🗺 3 CHAPTERS LEVEL SELECT
       </button>
     </div>
 
-    <!-- 4-Page Tabbed & Swipeable Level Select ("4 SEASONS OF KALESH") -->
-    <aside id="level-drawer" class="level-drawer hidden" role="dialog" aria-modal="true" aria-label="4 Seasons of KALESH Level Select">
+    <!-- 3-Page Tabbed & Swipeable Level Select ("3 CHAPTERS OF KALESH") -->
+    <aside id="level-drawer" class="level-drawer hidden" role="dialog" aria-modal="true" aria-label="3 Chapters of KALESH Level Select">
       <div class="drawer-header">
         <div class="drawer-title-group">
-          <span id="drawer-eyebrow" class="drawer-eyebrow">4 SEASONS OF KALESH</span>
+          <span id="drawer-eyebrow" class="drawer-eyebrow">3 CHAPTERS OF KALESH</span>
           <h2>SELECT YOUR TRAUMA</h2>
         </div>
         <div class="drawer-header-actions">
@@ -202,7 +202,7 @@
         </div>
       </div>
 
-      <div class="level-tabs" role="tablist" aria-label="Seasons">
+      <div class="level-tabs" role="tablist" aria-label="Chapters">
         <button
           id="tab-page-1"
           class="ink-btn level-tab-btn is-active"
@@ -223,7 +223,7 @@
           data-page="2"
         >
           <span>CH 2</span>
-          <small class="tab-meta">16–26</small>
+          <small id="tab-page-2-meta" class="tab-meta">16–30</small>
         </button>
         <button
           id="tab-page-3"
@@ -234,23 +234,12 @@
           data-page="3"
         >
           <span>CH 3</span>
-          <small id="tab-page-3-meta" class="tab-meta">27–31</small>
-        </button>
-        <button
-          id="tab-page-4"
-          class="ink-btn level-tab-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-page="4"
-        >
-          <span>CH 4</span>
-          <small id="tab-page-4-meta" class="tab-meta">32–36</small>
+          <small id="tab-page-3-meta" class="tab-meta">31–45</small>
         </button>
       </div>
 
       <div id="level-pages-viewport" class="level-pages-viewport">
-        <!-- PAGE 1: SEASON 1 -->
+        <!-- PAGE 1: CHAPTER 1 (LVL 01-15) -->
         <section id="level-page-1" class="level-page" data-page="1">
           <div class="season-banner season-banner--live">
             <div>
@@ -262,14 +251,14 @@
           <div id="level-list" class="level-list"></div>
         </section>
 
-        <!-- PAGE 2: SEASON 2 (CH.2 EARLY ACCESS) -->
+        <!-- PAGE 2: CHAPTER 2 (LVL 16-30) -->
         <section id="level-page-2" class="level-page hidden" data-page="2">
           <div class="season-banner season-banner--soon">
             <div>
-              <h3 id="s2-banner-title">SEASON 2: ENGINE BETRAYAL</h3>
-              <p id="s2-banner-sub">Adaptive traps that read your playstyle + chaos events every attempt.</p>
+              <h3 id="s2-banner-title">CHAPTER 2: ENGINE BETRAYAL</h3>
+              <p id="s2-banner-sub">Adaptive traps, chaos events, and habit-reading mind games.</p>
             </div>
-            <span id="s2-banner-badge" class="season-pill season-pill--vermilion">LVL 16–26 LIVE</span>
+            <span id="s2-banner-badge" class="season-pill season-pill--vermilion">LVL 16–30 LIVE</span>
           </div>
           <div class="season-stage-wrap">
             <div id="level-list-s2" class="level-list"></div>
@@ -281,34 +270,20 @@
           </div>
         </section>
 
-        <!-- PAGE 3: CHAPTER 3 (OVERMIND.AI / BAAP.AI) -->
+        <!-- PAGE 3: CHAPTER 3 (LVL 31-45: 31-36 LIVE, 37-45 LOCKED) -->
         <section id="level-page-3" class="level-page hidden" data-page="3">
           <div class="season-banner season-banner--boss">
             <div>
               <h3 id="s3-banner-title">CHAPTER 3: OVERMIND.AI</h3>
-              <p id="s3-banner-sub">Reads your habits, predicts your jumps, and traps your comfort zone.</p>
+              <p id="s3-banner-sub">Personal report cards, 3-Act chaos gauntlets &amp; the OVERMIND.AI boss.</p>
             </div>
-            <span id="s3-banner-badge" class="season-pill season-pill--vermilion">LVL 27–31 LIVE</span>
+            <span id="s3-banner-badge" class="season-pill season-pill--vermilion">LVL 31–36 LIVE</span>
           </div>
           <div class="season-stage-wrap">
             <div id="s3-slanted-stamp" class="slanted-stamp slanted-stamp--dark hidden">
               COMING SOON — BRING A SPARE KEYBOARD
             </div>
             <div id="level-list-s3" class="level-list"></div>
-          </div>
-        </section>
-
-        <!-- PAGE 4: CHAPTER 4 (STREAMER GAUNTLETS + FINAL BOSS) -->
-        <section id="level-page-4" class="level-page hidden" data-page="4">
-          <div class="season-banner season-banner--ch4">
-            <div>
-              <h3 id="s4-banner-title">CHAPTER 4: STREAMER GAUNTLET</h3>
-              <p id="s4-banner-sub">3-Act chaos gauntlets, live fake popups, and the final OVERMIND.AI boss.</p>
-            </div>
-            <span id="s4-banner-badge" class="season-pill season-pill--vermilion">LVL 32–36 LIVE</span>
-          </div>
-          <div class="season-stage-wrap">
-            <div id="level-list-s4" class="level-list"></div>
           </div>
         </section>
       </div>
@@ -666,6 +641,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js?v=10"></script>
+  <script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>
