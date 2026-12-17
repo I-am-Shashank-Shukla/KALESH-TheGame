@@ -277,9 +277,12 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
   const ch2Levels = levels.slice(15, 26);
   const s2TotalPlayable = ch2Levels.length;
   const s2ClearedCount = ch2Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
-  const ch3Levels = levels.slice(26);
+  const ch3Levels = levels.slice(26, 31);
   const s3TotalPlayable = ch3Levels.length;
   const s3ClearedCount = ch3Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
+  const ch4Levels = levels.slice(31);
+  const s4TotalPlayable = ch4Levels.length;
+  const s4ClearedCount = ch4Levels.filter((l) => Boolean(save.cleared[l.slug])).length;
 
   const hardestLvl = levels.find((l) => l.slug === hardestSlug) || levels[activeIndex] || levels[1] || levels[0];
   const currentLvl = levels[activeIndex] || levels[0];
@@ -301,6 +304,8 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     s2ClearedCount,
     s3TotalPlayable,
     s3ClearedCount,
+    s4TotalPlayable,
+    s4ClearedCount,
     season1Cleared: s1TotalPlayable > 0 && s1ClearedCount >= s1TotalPlayable,
     careerDeaths: save.careerDeaths,
     cluesUsed: save.cluesUsed || 0,

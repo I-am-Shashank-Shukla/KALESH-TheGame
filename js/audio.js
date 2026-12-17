@@ -157,13 +157,34 @@ export const CHAPTER3_SYNTH_DURATIONS = Object.freeze({
   ai_ping: 0.38,
 });
 
+export const CHAPTER4_SYNTH_KEYS = Object.freeze([
+  'breaker_pop',
+  'modem_lag',
+  'phone_ring',
+  'siren_ticker',
+  'projector_whir',
+  'crt_glitch',
+  'bsod_crash',
+]);
+
+export const CHAPTER4_SYNTH_DURATIONS = Object.freeze({
+  breaker_pop: 0.44,
+  modem_lag: 0.34,
+  phone_ring: 0.56,
+  siren_ticker: 0.42,
+  projector_whir: 0.52,
+  crt_glitch: 0.36,
+  bsod_crash: 0.72,
+});
+
 // Pure procedural Web Audio keys:
-// - Direct mode: only engine/Chapter 3 synth effects without MP3 files — zero synth overrides on memes.
+// - Direct mode: only engine/Chapter 3/Chapter 4 synth effects without MP3 files — zero synth overrides on memes.
 // - Portal mode: meme keys not overridden in assets/sounds/portal/ fall back cleanly to procedural Web Audio stings.
 const SYNTH_ONLY_KEYS = new Set([
   'fake_win',
   'footstep',
   ...CHAPTER3_SYNTH_KEYS,
+  ...CHAPTER4_SYNTH_KEYS,
   ...(BUILD_MODE === 'direct'
     ? []
     : MEME_SOUND_KEYS.filter((k) => !Object.hasOwn(PORTAL_SOUND_PATHS, k))),
@@ -251,6 +272,15 @@ const SOUND_CHANNEL_MAP = new Map([
   ['dhol_roll_hit', AUDIO_CHANNELS.SFX],
   ['marks_ding', AUDIO_CHANNELS.SFX],
   ['ai_ping', AUDIO_CHANNELS.SFX],
+
+  // Chapter 4 zero-KB procedural Web Audio synths
+  ['breaker_pop', AUDIO_CHANNELS.SFX],
+  ['modem_lag', AUDIO_CHANNELS.SFX],
+  ['phone_ring', AUDIO_CHANNELS.SFX],
+  ['siren_ticker', AUDIO_CHANNELS.SFX],
+  ['projector_whir', AUDIO_CHANNELS.SFX],
+  ['crt_glitch', AUDIO_CHANNELS.SFX],
+  ['bsod_crash', AUDIO_CHANNELS.SFX],
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -549,6 +579,7 @@ export class AudioManager {
       AUDIO_DURATION_ESTIMATES[resolved] ??
       PACK3_DURATION_ESTIMATES[resolved] ??
       CHAPTER3_SYNTH_DURATIONS[resolved] ??
+      CHAPTER4_SYNTH_DURATIONS[resolved] ??
       0.6
     );
   }
@@ -2100,6 +2131,183 @@ export class AudioManager {
             osc.start(st);
             osc.stop(st + note.dur + 0.01);
           });
+        });
+        break;
+      }
+
+      case 'breaker_pop': {
+        // Power-cut electrical snap + mains hum brownout drop
+        const spark = ctx.createBufferSource();
+        spark.buffer = this._createDeterministicNoiseBuffer(0.09, 20, 4101);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2400, t);
+        bp.Q.value = 1.9;
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.6, t);
+        sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        spark.connect(bp);
+        bp.connect(sGain);
+        sGain.connect(bus);
+        this._registerSynthNode(spark, key, channel, playbackId, false, 0.44, rec);
+        spark.start(t);
+
+        const hum = ctx.createOscillator();
+        const hGain = ctx.createGain();
+        hum.type = 'sawtooth';
+        hum.frequency.setValueAtTime(120, t + 0.02);
+        hum.frequency.exponentialRampToValueAtTime(26, t + 0.41);
+        hGain.gain.setValueAtTime(0.001, t);
+        hGain.gain.linearRampToValueAtTime(0.28, t + 0.03);
+        hGain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        hum.connect(hGain);
+        hGain.connect(bus);
+        this._registerSynthNode(hum, key, channel, playbackId, true, 0.44, rec);
+        hum.start(t + 0.02);
+        hum.stop(t + 0.43);
+        break;
+      }
+
+      case 'modem_lag': {
+        // 1-bar stutter lag triple beep
+        const blips = [
+          { off: 0, freq: 1480, dur: 0.065 },
+          { off: 0.09, freq: 1120, dur: 0.065 },
+          { off: 0.19, freq: 640, dur: 0.12 },
+        ];
+        blips.forEach((b, idx) => {
+          const st = t + b.off;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(b.freq, st);
+          gain.gain.setValueAtTime(0.18, st);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + b.dur);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === blips.length - 1, 0.34, rec);
+          osc.start(st);
+          osc.stop(st + b.dur + 0.01);
+        });
+        break;
+      }
+
+      case 'phone_ring': {
+        // Comedic 2-tone mobile ringtone trill
+        const notes = [1318.5, 1661.2, 1318.5, 1661.2];
+        notes.forEach((freq, idx) => {
+          const st = t + idx * 0.11;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, st);
+          gain.gain.setValueAtTime(0.001, st);
+          gain.gain.linearRampToValueAtTime(0.26, st + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + 0.10);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === notes.length - 1, 0.56, rec);
+          osc.start(st);
+          osc.stop(st + 0.105);
+        });
+        break;
+      }
+
+      case 'siren_ticker': {
+        // News BREAKING alert chime
+        const steps = [
+          { off: 0, freq: 880, dur: 0.14 },
+          { off: 0.12, freq: 1174.66, dur: 0.26 },
+        ];
+        steps.forEach((s, idx) => {
+          const st = t + s.off;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(s.freq, st);
+          gain.gain.setValueAtTime(0.001, st);
+          gain.gain.linearRampToValueAtTime(0.24, st + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + s.dur);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === steps.length - 1, 0.42, rec);
+          osc.start(st);
+          osc.stop(st + s.dur + 0.01);
+        });
+        break;
+      }
+
+      case 'projector_whir': {
+        // Cinema reel sprocket clicks + motor whir
+        for (let i = 0; i < 6; i++) {
+          const st = t + i * 0.072;
+          const tick = ctx.createBufferSource();
+          tick.buffer = this._createDeterministicNoiseBuffer(0.018, 18, 6100 + i * 31);
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(2200, st);
+          bp.Q.value = 2.4;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.32, st);
+          g.gain.exponentialRampToValueAtTime(0.001, st + 0.016);
+          tick.connect(bp);
+          bp.connect(g);
+          g.connect(bus);
+          this._registerSynthNode(tick, key, channel, playbackId, i === 5, 0.52, rec);
+          tick.start(st);
+        }
+        const motor = ctx.createOscillator();
+        const mGain = ctx.createGain();
+        motor.type = 'triangle';
+        motor.frequency.setValueAtTime(140, t);
+        motor.frequency.linearRampToValueAtTime(195, t + 0.45);
+        mGain.gain.setValueAtTime(0.09, t);
+        mGain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        motor.connect(mGain);
+        mGain.connect(bus);
+        this._registerSynthNode(motor, key, channel, playbackId, false, 0.52, rec);
+        motor.start(t);
+        motor.stop(t + 0.49);
+        break;
+      }
+
+      case 'crt_glitch': {
+        // Boss static burst + sawtooth glitch sweep
+        const burst = ctx.createBufferSource();
+        burst.buffer = this._createDeterministicNoiseBuffer(0.32, 8, 8821);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(3400, t);
+        bp.frequency.exponentialRampToValueAtTime(750, t + 0.30);
+        bp.Q.value = 1.5;
+        const bGain = ctx.createGain();
+        bGain.gain.setValueAtTime(0.45, t);
+        bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.33);
+        burst.connect(bp);
+        bp.connect(bGain);
+        bGain.connect(bus);
+        this._registerSynthNode(burst, key, channel, playbackId, true, 0.36, rec);
+        burst.start(t);
+        break;
+      }
+
+      case 'bsod_crash': {
+        // Dramatic low dissonant error chord + power-down drop
+        const chord = [110.0, 116.54, 155.56, 207.65];
+        chord.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = idx % 2 === 0 ? 'sawtooth' : 'square';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.58, t + 0.68);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.69);
+          osc.connect(gain);
+          gain.connect(bus);
+          this._registerSynthNode(osc, key, channel, playbackId, idx === 0, 0.72, rec);
+          osc.start(t);
+          osc.stop(t + 0.7);
         });
         break;
       }

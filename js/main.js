@@ -44,6 +44,11 @@ import levelPadosiMouse from './levels/level_padosi_mouse.js';
 import levelTotaJyotish from './levels/level_tota_jyotish.js';
 import levelAbTuTroll from './levels/level_ab_tu_troll.js';
 import levelReportCard from './levels/level_report_card.js';
+import levelSarkariServer from './levels/level_sarkari_server.js';
+import levelLogKyaKahenge from './levels/level_log_kya_kahenge.js';
+import levelFlashSaleScam from './levels/level_flash_sale_scam.js';
+import levelDirectorCut from './levels/level_director_cut.js';
+import levelBaapBossFinale from './levels/level_baap_boss_finale.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -420,6 +425,11 @@ function bootstrap() {
     levelTotaJyotish,
     levelAbTuTroll,
     levelReportCard,
+    levelSarkariServer,
+    levelLogKyaKahenge,
+    levelFlashSaleScam,
+    levelDirectorCut,
+    levelBaapBossFinale,
   ]);
   levelManager.load(0);
   syncPortraitGate();

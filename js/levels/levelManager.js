@@ -65,6 +65,11 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   tota_jyotish: 28,
   ab_tu_troll: 29,
   report_card: 30,
+  sarkari_server: 31,
+  log_kya_kahenge: 32,
+  flash_sale_scam: 33,
+  director_cut: 34,
+  baap_boss_finale: 35,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -99,6 +104,11 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [28, 'tota_jyotish'],
   [29, 'ab_tu_troll'],
   [30, 'report_card'],
+  [31, 'sarkari_server'],
+  [32, 'log_kya_kahenge'],
+  [33, 'flash_sale_scam'],
+  [34, 'director_cut'],
+  [35, 'baap_boss_finale'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -252,10 +262,14 @@ export class LevelManager {
           !this.ui?.isTitleScreenVisible?.() &&
           !this.ui?.isDrawerOpen?.() &&
           !this.ui?.isPortraitLocked?.() &&
-          !this.ui?.isSettingsOpen?.() &&
-          typeof this.level?.onPointerDown === 'function'
+          !this.ui?.isSettingsOpen?.()
         ) {
-          this.level.onPointerDown(this.ctxAdapter, coords, e);
+          if (this.chaosDirector?.handlePointerDown?.(coords, this.ctxAdapter)) {
+            return;
+          }
+          if (typeof this.level?.onPointerDown === 'function') {
+            this.level.onPointerDown(this.ctxAdapter, coords, e);
+          }
         }
       });
     }
@@ -391,6 +405,7 @@ export class LevelManager {
     this.player.reset(this.level.spawn.x, this.level.spawn.y);
 
     this.input.setInputDelay(0);
+    this.input.setInputDelayFrames?.(0);
     this.input.setJumpLocked(false);
     this.audio.stopLongMemeStings?.();
     this.audio.stopMeme();
@@ -424,7 +439,7 @@ export class LevelManager {
       this.renderer.resetCameraInstant();
     }
 
-    this.chaosDirector.disarm();
+    this.chaosDirector.disarm(this.ctxAdapter);
     this.themeDirector.reset();
     this.playstyleProfiler.syncFromStorage();
     this.playstyleProfiler.resetAttempt({
@@ -481,6 +496,7 @@ export class LevelManager {
     this._fakeSkipDeclinedThisAttempt = false;
 
     this.input.setInputDelay(0);
+    this.input.setInputDelayFrames?.(0);
     this.input.setJumpLocked(false);
     this.audio.stopLongMemeStings?.();
     this.ui.clearTraps();
@@ -494,7 +510,7 @@ export class LevelManager {
     }
 
     const wasManualRestart = this.state === GAME_STATE.PLAYING && this.elapsed > 0;
-    this.chaosDirector.disarm();
+    this.chaosDirector.disarm(this.ctxAdapter);
     this.themeDirector.reset();
     this.playstyleProfiler.resetAttempt({
       slug: this.level?.slug || '',
@@ -512,6 +528,9 @@ export class LevelManager {
     }
     if (typeof this.level.onReset === 'function') {
       this.level.onReset(this.api);
+    }
+    if (this.chaosDirector.armed) {
+      this.chaosDirector.notifyRespawn(this.ctxAdapter);
     }
     this._syncClueUi();
   }
@@ -925,7 +944,7 @@ export class LevelManager {
       f: this._attemptFrame,
     });
     this.profiler.endAttempt('death');
-    this.chaosDirector.disarm();
+    this.chaosDirector.disarm(this.ctxAdapter);
     this.lastDeath = {
       roast,
       soundKey,
@@ -1134,7 +1153,7 @@ export class LevelManager {
     if (this.state !== GAME_STATE.PLAYING) return;
 
     this.timers.clear();
-    this.chaosDirector.disarm();
+    this.chaosDirector.disarm(this.ctxAdapter);
     this.profiler.onExit(this._attemptFrame);
     this.profiler.endAttempt('win');
     if (!this.demoMode) {

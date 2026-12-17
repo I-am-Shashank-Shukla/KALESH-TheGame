@@ -16,6 +16,7 @@ export class InputManager {
     this.touchButtons = touchButtons;
 
     this.inputDelayMs = 0;
+    this.inputDelayFrames = 0;
 
     // Raw hardware sources
     this._heldKeys = new Set();
@@ -29,6 +30,7 @@ export class InputManager {
 
     this._rawState = { left: false, right: false, jump: false };
     this._delayedQueue = [];
+    this._frameDelayQueue = [];
 
     // Committed state read by physics
     this.left = false;
@@ -77,6 +79,14 @@ export class InputManager {
     }
   }
 
+  setInputDelayFrames(frames = 0) {
+    const clamped = Math.max(0, Math.min(7, Math.round(Number(frames) || 0)));
+    this.inputDelayFrames = clamped;
+    if (clamped === 0) {
+      this._frameDelayQueue.length = 0;
+    }
+  }
+
   setJumpLocked(locked) {
     this.jumpLocked = Boolean(locked);
     if (this.jumpLocked) {
@@ -94,6 +104,7 @@ export class InputManager {
     this._touchPointers.jump.clear();
     this._dpadPointers.clear();
     this._delayedQueue.length = 0;
+    this._frameDelayQueue.length = 0;
 
     for (const btn of Object.values(this.touchButtons)) {
       if (btn) btn.classList.remove('is-pressed');
@@ -114,6 +125,19 @@ export class InputManager {
   }
 
   update(now = performance.now()) {
+    if (this.inputDelayFrames > 0) {
+      this._frameDelayQueue.push({
+        left: this._rawState.left,
+        right: this._rawState.right,
+        jump: this._rawState.jump,
+      });
+      if (this._frameDelayQueue.length > this.inputDelayFrames) {
+        const delayed = this._frameDelayQueue.shift();
+        this._applyCommittedState(delayed);
+      }
+      return;
+    }
+
     if (this.inputDelayMs <= 0) {
       this._applyCommittedState(this._rawState);
       return;
@@ -260,6 +284,10 @@ export class InputManager {
     }
 
     this._rawState = { left: nextLeft, right: nextRight, jump: nextJump };
+
+    if (this.inputDelayFrames > 0) {
+      return;
+    }
 
     if (this.inputDelayMs > 0) {
       this._delayedQueue.push({

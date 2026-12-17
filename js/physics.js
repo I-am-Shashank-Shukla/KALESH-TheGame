@@ -97,7 +97,9 @@ export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) 
   }
 
   // Horizontal acceleration & friction
-  const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const mods = player.modifiers;
+  const rawMoveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const moveDir = mods?.controlsReversed ? -rawMoveDir : rawMoveDir;
   const accel = player.grounded
     ? PHYSICS.MOVE_ACCEL_GROUND
     : PHYSICS.MOVE_ACCEL_AIR;
@@ -149,9 +151,13 @@ export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) 
   }
 
   // Gravity
+  const gravScale =
+    mods && Number.isFinite(mods.gravityScale)
+      ? Math.max(0.5, Math.min(2.0, mods.gravityScale))
+      : 1;
   player.vy = Math.min(
     PHYSICS.MAX_FALL_SPEED,
-    player.vy + PHYSICS.GRAVITY * dt
+    player.vy + PHYSICS.GRAVITY * gravScale * dt
   );
 
   // Axis-separated AABB resolution: X then Y

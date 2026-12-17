@@ -52,6 +52,12 @@ export class Player {
     this.idleDisrespect = false;
     this.idleAnimTime = 0;
 
+    this.modifiers = {
+      controlsReversed: false,
+      gravityScale: 1,
+      inputDelayF: 0,
+    };
+
     this._runDustTimer = 0;
     this._steamTimer = 0;
   }
