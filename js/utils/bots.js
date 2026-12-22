@@ -2957,11 +2957,11 @@ export function registerDefaultBots(harness) {
     assert(lvls[28]?.slug === 'tota_jyotish' && lvls[28]?.code === 'LVL 29', `Expected LVL 29 tota_jyotish at slot 28, got ${lvls[28]?.slug}`);
     assert(lvls[29]?.slug === 'ab_tu_troll' && lvls[29]?.code === 'LVL 30', `Expected LVL 30 ab_tu_troll at slot 29, got ${lvls[29]?.slug}`);
     assert(lvls[30]?.slug === 'report_card' && lvls[30]?.code === 'LVL 31', `Expected LVL 31 report_card at slot 30, got ${lvls[30]?.slug}`);
-    assert(lvls[31]?.slug === 'sarkari_server' && lvls[31]?.code === 'LVL 32', `Expected LVL 32 sarkari_server at slot 31, got ${lvls[31]?.slug}`);
-    assert(lvls[32]?.slug === 'log_kya_kahenge' && lvls[32]?.code === 'LVL 33', `Expected LVL 33 log_kya_kahenge at slot 32, got ${lvls[32]?.slug}`);
-    assert(lvls[33]?.slug === 'flash_sale_scam' && lvls[33]?.code === 'LVL 34', `Expected LVL 34 flash_sale_scam at slot 33, got ${lvls[33]?.slug}`);
-    assert(lvls[34]?.slug === 'director_cut' && lvls[34]?.code === 'LVL 35', `Expected LVL 35 director_cut at slot 34, got ${lvls[34]?.slug}`);
-    assert(lvls[35]?.slug === 'baap_boss_finale' && lvls[35]?.code === 'LVL 36', `Expected LVL 36 baap_boss_finale at slot 35, got ${lvls[35]?.slug}`);
+    assert(lvls[31]?.slug === 'phantom_save' && lvls[31]?.code === 'LVL 32', `Expected LVL 32 phantom_save at slot 31, got ${lvls[31]?.slug}`);
+    assert(lvls[32]?.slug === 'tomb_ladder' && lvls[32]?.code === 'LVL 33', `Expected LVL 33 tomb_ladder at slot 32, got ${lvls[32]?.slug}`);
+    assert(lvls[33]?.slug === 'eye_exam' && lvls[33]?.code === 'LVL 34', `Expected LVL 34 eye_exam at slot 33, got ${lvls[33]?.slug}`);
+    assert(lvls[34]?.slug === 'bahar_nikal' && lvls[34]?.code === 'LVL 35', `Expected LVL 35 bahar_nikal at slot 34, got ${lvls[34]?.slug}`);
+    assert(lvls[35]?.slug === 'nakal_kaagaz' && lvls[35]?.code === 'LVL 36', `Expected LVL 36 nakal_kaagaz at slot 35, got ${lvls[35]?.slug}`);
 
     const td = new ThemeDirector();
     td.setEra(THEME_ERAS.MSPAINT);
@@ -3856,323 +3856,336 @@ export function registerDefaultBots(harness) {
     return bot.assertOutcome('die:report_pillar', 8);
   });
 
-  // ── LVL 32 ("sarkari_server") Bots ─────────────────────────────────────────
-  const sarkariPassAct1 = async (bot) => {
-    const infoAct = () => harness.levelManager.level.getDebugInfo(harness.levelManager.ctxAdapter)[0] || '';
-    const inAct1 = (s) => s.state === GAME_STATE.PLAYING && infoAct().includes('Act=1');
-    await holdUntil(bot, ['right'], (s) => !inAct1(s) || s.hero.x >= 6.2 * 32, 140);
-    if (!inAct1(bot.snapshot())) return;
-    await bot.press(['right', 'jump'], 4);
-    await holdUntil(bot, ['right'], (s) => !inAct1(s) || (s.hero.grounded && s.hero.x >= 10.9 * 32), 140);
-    if (!inAct1(bot.snapshot())) return;
-    await bot.press(['right', 'jump'], 4);
-    await holdUntil(bot, ['right'], (s) => !inAct1(s) || (s.hero.grounded && s.hero.x >= 14.5 * 32), 140);
-    if (!inAct1(bot.snapshot())) return;
-    await bot.press(['right', 'jump'], 14);
-    await holdUntil(bot, ['right'], (s) => !inAct1(s) || (s.hero.grounded && s.hero.x >= 19.3 * 32), 120);
-    if (!inAct1(bot.snapshot())) return;
-    await bot.press(['right', 'jump'], 10);
-    await holdUntil(bot, ['right'], (s) => !inAct1(s) || (s.hero.grounded && s.hero.x >= 23.9 * 32), 120);
-    if (!inAct1(bot.snapshot())) return;
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => !inAct1(s), 140);
+  // ── LVL 32 ("phantom_save") Bots ───────────────────────────────────────────
+  const phantomHopTo = async (bot, takeoffTile, jumpFrames, landMinTile) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= takeoffTile * 32, 120);
+    if (bot.snapshot().state !== GAME_STATE.PLAYING) return;
+    await bot.press(['right', 'jump'], jumpFrames);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= landMinTile * 32), 90);
   };
 
-  harness.register('sarkari_server', 'winBot', async (bot) => {
-    const cd = harness.levelManager.chaosDirector;
-    const lm = harness.levelManager;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-
-    // Act 1
-    await sarkariPassAct1(bot);
-
-    // Act 2: reach fake checkpoint, wait for PAY button in top HUD, click it, cross to Counter 2
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 15.2 * 32, 160);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || cd.getActionButtonRect()?.actionId === 'pay_bill', 240);
-    const btn = cd.getActionButtonRect();
-    if (btn) cd.handlePointerDown({ x: btn.x + 12, y: btn.y + 12 }, lm.ctxAdapter);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=3'), 180);
-
-    // Act 3: hop onto step1 -> steam lift -> wait 3 whistles -> trigger LUNCH BREAK -> ride sign down -> Back Door Exit
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 4.4 * 32, 100);
-    await bot.press(['right', 'jump'], 15);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 8.7 * 32), 100);
-    await bot.press(['right', 'jump'], 11);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 11.4 * 32), 100);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (infoAct().includes('Whistles=3') && s.hero.y <= 252), 240);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 14.5 * 32, 80);
-    await bot.press(['right', 'jump'], 5);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Sign=falling'), 160);
-    // Drop slightly right/onto falling LUNCH BREAK sign (x=21.4..25.2t) and ride down to exit pad
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 22.8 * 32, 60);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y >= 385), 240);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 140);
-    return bot.assertOutcome('win', 22);
-  });
-
-  harness.register('sarkari_server', 'billZapBot', async (bot) => {
-    const infoAct = () => harness.levelManager.level.getDebugInfo(harness.levelManager.ctxAdapter)[0] || '';
-    await sarkariPassAct1(bot);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || !infoAct().includes('Act=2') || s.hero.x >= 20.0 * 32, 180);
-    return bot.assertOutcome('die:bijli_bill', 10);
-  });
-
-  // ── LVL 33 ("log_kya_kahenge") Bots ────────────────────────────────────────
-  const padosiPassAct1 = async (bot) => {
-    const lm = harness.levelManager;
-    const isRed = () => lm.level.draw && harness.levelManager.player && ((lm.elapsed % 3.5) >= 1.35);
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 7.5 * 32, 120);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || ((lm.elapsed % 3.5) < 1.1), 260);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 17.5 * 32), 140);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || ((lm.elapsed % 3.5) < 1.1), 260);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=2'), 160);
-    void isRed;
+  const phantomReachAct3 = async (bot) => {
+    // Start (0..4.5t) -> P1 (5.8..8.4t) -> P2 (9.8..12.4t) -> FLAG_PAD (13.8..18.4t) -> BENCH_PAD (19.6..24.4t)
+    await phantomHopTo(bot, 3.8, 12, 5.8);
+    await phantomHopTo(bot, 7.6, 11, 9.8);
+    await phantomHopTo(bot, 11.6, 11, 13.8);
+    await phantomHopTo(bot, 17.6, 8, 19.6);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 23.3 * 32, 100);
   };
 
-  harness.register('log_kya_kahenge', 'winBot', async (bot) => {
+  harness.register('phantom_save', 'winBot', async (bot) => {
+    await phantomReachAct3(bot);
+    // Bench (23.3t) -> C1 (25.6..29.2t, y=2.5t)
+    await phantomHopTo(bot, 23.8, 14, 25.8);
+    // C1 -> C2 left safe shoulder (21.2..22.2t, y=3.9t), stopping air-drift early so we don't overshoot
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 26.0 * 32, 60);
+    await bot.press(['left', 'jump'], 18);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 22.1 * 32, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
+    // C2 -> C3 (16.8..20.0t, y=5.3t)
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 21.6 * 32, 40);
+    await bot.press(['left', 'jump'], 16);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 18.8 * 32, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
+    // C3 -> C4 (12.4..15.6t, y=6.5t)
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 17.2 * 32, 40);
+    await bot.press(['left', 'jump'], 16);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 14.5 * 32, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
+    // C4 -> C5 (16.8..20.0t, y=7.5t) -> C6 (21.2..24.4t) -> C7 (25.6..29.6t) -> Exit (27.9t)
+    await phantomHopTo(bot, 14.9, 15, 16.9);
+    await phantomHopTo(bot, 19.3, 14, 21.3);
+    await phantomHopTo(bot, 23.7, 13, 25.7);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 100);
+    return bot.assertOutcome('win', 15);
+  });
+
+  harness.register('phantom_save', 'saveLostBot', async (bot) => {
     const lm = harness.levelManager;
-    const cd = lm.chaosDirector;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-    const waitDroneHigh = async () => {
-      await bot.until(
-        (s) => s.state !== GAME_STATE.PLAYING || ((lm.level.hazards?.[0]?.y ?? 999) <= 331),
-        240
-      );
-    };
-
-    // Act 1
-    await padosiPassAct1(bot);
-
-    // Act 2: hop fd1 (4.6t), pit1 (8.2..9.8t), hop fd2 (14.0t), run under drone (18.2t), hop pit2 (19.8..21.4t), hop fd3 (24.8t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 2.2 * 32, 100);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 7.3 * 32), 120);
-    await bot.press(['right', 'jump'], 2);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 10.6 * 32), 120);
-    await bot.press(['right', 'jump'], 10);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 16.0 * 32), 120);
-    await waitDroneHigh();
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 19.0 * 32), 120);
-    await bot.press(['right', 'jump'], 2);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 22.0 * 32), 120);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=3'), 140);
-
-    // Act 3: trigger Mom call -> DECLINE -> wait 3.1s for reversed controls to finish -> hop crumbling balconies
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 3.0 * 32, 90);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || cd.getActionButtonRect()?.actionId === 'decline_call', 240);
-    const btn = cd.getActionButtonRect();
-    if (btn) cd.handlePointerDown({ x: btn.x + 12, y: btn.y + 12 }, lm.ctxAdapter);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || !lm.player.modifiers.controlsReversed, 210);
-
-    for (const jumpX of [6.8, 10.2, 13.8, 17.4, 21.0, 24.6]) {
-      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= jumpX * 32), 100);
-      if (bot.snapshot().state !== GAME_STATE.PLAYING) break;
-      await bot.press(['right', 'jump'], 10);
+    await phantomReachAct3(bot);
+    // Burn true save completely down to ash, then drop into pit spikes
+    await bot.until(() => lm.level.getLevelState()?.flagBurned === true, 820);
+    await bot.press(['right'], 40);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 120);
+    const out = await bot.assertOutcome('die:save_lost', 6);
+    await bot.until((s) => s.state === GAME_STATE.PLAYING, 30);
+    const afterState = lm.level.getLevelState();
+    if (afterState?.act !== 1 || lm.player.x > 160) {
+      throw new Error(`Expected save_lost to wipe checkpoint back to Act I, got act=${afterState?.act} x=${lm.player.x}`);
     }
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 140);
-    return bot.assertOutcome('win', 25);
+    return out;
   });
 
-  harness.register('log_kya_kahenge', 'chappalReportBot', async (bot) => {
-    const lm = harness.levelManager;
-    for (let r = 0; r < 3; r++) {
-      await bot.until((s) => s.state !== GAME_STATE.PLAYING || ((lm.elapsed % 3.5) >= 2.2), 260);
-      await bot.press(['jump'], 6);
+  // ── LVL 33 ("tomb_ladder") Bots ────────────────────────────────────────────
+  const tombClimbTo = async (bot, targetCount) => {
+    const built = () => harness.levelManager.level.getLevelState()?.tombstones || [];
+    // Slots at xT = 4.6..6.3 (1.8t), 8.2..9.9 (3.6t), 11.8..13.5 (5.4t); TALL_WALL at 15.2t (7.2t)
+    if (targetCount >= 1) {
+      if (!built().includes(0)) {
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 4.8 * 32, 120);
+        return;
+      }
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 2.2 * 32, 100);
+      await bot.press(['right', 'jump'], 13);
       await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
     }
-    return bot.assertOutcome('die:chappal_report', 12);
-  });
-
-  harness.register('log_kya_kahenge', 'fakeGossipDoorBot', async (bot) => {
-    await padosiPassAct1(bot);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.2 * 32, 120);
-    return bot.assertOutcome('die:fake_gossip_door', 10);
-  });
-
-  // ── LVL 34 ("flash_sale_scam") Bots ────────────────────────────────────────
-  harness.register('flash_sale_scam', 'winBot', async (bot) => {
-    const lm = harness.levelManager;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-
-    // Act 1: 0.5x gravity jump onto EMI PAID (13.4..17.6t) -> hop onto Checkout (20.4t) -> Act 2
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.5 * 32, 100);
-    await bot.press(['right', 'jump'], 22);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 13.8 * 32), 180);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 16.5 * 32, 80);
-    await bot.press(['right', 'jump'], 13);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=2'), 160);
-
-    // Act 2: walk flat (skip charger above!) stopping safely 1.8t ahead of each saw before running under
-    for (let i = 0; i < 3; i++) {
-      const sawTargetX = [7.4, 13.2, 19.0][i] * 32;
-      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= sawTargetX, 160);
-      await bot.until((s) => s.state !== GAME_STATE.PLAYING || ((lm.level.hazards?.[i]?.y ?? 999) <= 337), 240);
+    if (targetCount >= 2) {
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.6 * 32, 80);
+      if (!built().includes(1)) {
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 7.8 * 32, 90);
+        await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 90);
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 8.8 * 32, 60);
+        return;
+      }
+      await bot.press(['right', 'jump'], 14);
+      await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
     }
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=3'), 160);
+    if (targetCount >= 3) {
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 9.2 * 32, 80);
+      if (!built().includes(2)) {
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 10.6 * 32, 80);
+        await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 90);
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 12.2 * 32, 60);
+        return;
+      }
+      await bot.press(['right', 'jump'], 14);
+      await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 80);
+    }
+    if (targetCount >= 4) {
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 12.7 * 32, 80);
+      await bot.press(['right', 'jump'], 15);
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 15.2 * 32), 100);
+    }
+  };
 
-    // Act 3: grab Golden Trophy -> run back to 5.4t -> wait for credits stairs -> climb cleanly to 27.6t Exit
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 11.4 * 32, 160);
-    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 5.2 * 32, 120);
-    await bot.press([], 65);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.6 * 32, 60);
-    await bot.press(['right', 'jump'], 15); // -> Block 1 (y=1.9t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 10.2 * 32), 100);
-    await bot.press(['right', 'jump'], 15); // -> Block 2 (y=3.7t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 15.2 * 32), 100);
-    await bot.press(['right', 'jump'], 15); // -> Block 3 (y=5.5t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 20.2 * 32), 100);
-    await bot.press(['right', 'jump'], 14); // -> Block 4 (y=7.1t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 27.8 * 32, 140);
-    return bot.assertOutcome('win', 25);
+  const tombBuildAll3AndClimb = async (bot) => {
+    const lm = harness.levelManager;
+    for (let slot = 0; slot < 3; slot++) {
+      await tombClimbTo(bot, slot);
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+      await bot.until((s) => s.state === GAME_STATE.PLAYING, 30);
+      if ((lm.level.getLevelState()?.tombstones?.length || 0) !== slot + 1) {
+        throw new Error(`Expected ${slot + 1} tombstones after slot ${slot} death`);
+      }
+    }
+    await tombClimbTo(bot, 4);
+  };
+
+  harness.register('tomb_ladder', 'winBot', async (bot) => {
+    await tombBuildAll3AndClimb(bot);
+    // Run swiftly across Bench without resting -> hop 3 corridor spikes (22.0t, 24.4t, 26.8t) -> Exit
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 20.4 * 32, 120);
+    for (const [idx, jumpX] of [20.9, 23.2, 25.6].entries()) {
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= jumpX * 32), 90);
+      if (idx === 0) {
+        await bot.press(['right', 'jump'], 7);
+        await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 60);
+      } else if (idx === 1) {
+        await bot.press(['right', 'jump'], 9);
+        await bot.until((s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 60);
+      } else {
+        await bot.press(['right', 'jump'], 10);
+        await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.4 * 32, 100);
+      }
+    }
+    return bot.assertOutcome('win', 15);
   });
 
-  harness.register('flash_sale_scam', 'gravityFailBot', async (bot) => {
-    // Jump way too early from cliff edge -> falls short into canyon spikes
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 2.2 * 32, 90);
-    await bot.press(['right', 'jump'], 8);
+  harness.register('tomb_ladder', 'cleanupFailBot', async (bot) => {
+    const lm = harness.levelManager;
+    await tombBuildAll3AndClimb(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 18.2 * 32, 90);
+    await bot.wait(310);
+    const out = await bot.assertOutcome('die:cleanup_erase', 6);
+    if ((lm.level.getLevelState()?.tombstones?.length || 0) !== 2) {
+      throw new Error('Expected cleanup_erase to remove highest tombstone');
+    }
+    return out;
+  });
+
+  harness.register('tomb_ladder', 'corridorFailBot', async (bot) => {
+    const lm = harness.levelManager;
+    await tombBuildAll3AndClimb(bot);
     await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
-    return bot.assertOutcome('die:gravity_sale_ended', 8);
+    const out = await bot.assertOutcome('die:corridor_spike', 6);
+    if ((lm.level.getLevelState()?.tombstones?.length || 0) !== 2) {
+      throw new Error('Expected corridor_spike to remove highest tombstone');
+    }
+    return out;
   });
 
-  harness.register('flash_sale_scam', 'chargerFailBot', async (bot) => {
+  // ── LVL 34 ("eye_exam") Bots ───────────────────────────────────────────────
+  harness.register('eye_exam', 'winBot', async (bot) => {
     const lm = harness.levelManager;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.5 * 32, 100);
-    await bot.press(['right', 'jump'], 22);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 13.8 * 32), 180);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 16.5 * 32, 80);
-    await bot.press(['right', 'jump'], 13);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=2'), 160);
-    // Jump up to grab Charger trap at x=5.5t -> then run straight into accelerated 160% saw
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 4.4 * 32, 90);
-    await bot.press(['right', 'jump'], 13);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 220);
-    return bot.assertOutcome('die:charger_scam', 12);
+    // Hop G1 (3.0t)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 3.8 * 32, 90);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 7.8 * 32), 100);
+    // Toggle RULER.EXE in Act II (lies 6.4t) and hop G2 (3.2t)
+    lm.level.onPointerDown(lm.ctxAdapter, { x: 820, y: 76 });
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 11.4 * 32, 100);
+    await bot.press(['right', 'jump'], 15);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 15.8 * 32), 100);
+    // Verify RULER.EXE flips to TRUTH in Act III, hop G3 (3.3t) -> Exit
+    if (!lm.level.getLevelState()?.reading?.truth) {
+      throw new Error('Expected RULER.EXE to report true measurement in Act III');
+    }
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 19.6 * 32, 100);
+    await bot.press(['right', 'jump'], 16);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 28.0 * 32, 120);
+    return bot.assertOutcome('win', 12);
   });
 
-  // ── LVL 35 ("director_cut") Bots ───────────────────────────────────────────
-  const directorPassAct1 = async (bot) => {
-    const infoAct = () => harness.levelManager.level.getDebugInfo(harness.levelManager.ctxAdapter)[0] || '';
-    // Short 4-frame tap-hops over 1.6t pits cleanly stay below y=314..342 letterbox spikes!
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 7.5 * 32, 120);
-    await bot.press(['right', 'jump'], 4);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 16.6 * 32), 140);
-    await bot.press(['right', 'jump'], 4);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=2'), 160);
+  harness.register('eye_exam', 'voidWallBot', async (bot) => {
+    await bot.wait(620);
+    return bot.assertOutcome('die:void_wall', 10);
+  });
+
+  harness.register('eye_exam', 'detourFailBot', async (bot) => {
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 3.8 * 32, 90);
+    await bot.press(['right', 'jump'], 14);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 7.8 * 32), 100);
+    // Walk right off S1 into spiked "SAFE DETOUR" trough
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 120);
+    return bot.assertOutcome('die:detour_spikes', 6);
+  });
+
+  // ── LVL 35 ("bahar_nikal") Bots ────────────────────────────────────────────
+  const marginEscapeOutside = async (bot) => {
+    const lm = harness.levelManager;
+    // Step 1 (112..204, y=364)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 134, 60);
+    await bot.press(['jump'], 17);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y <= 360), 90);
+    // Step 2 (244..336, y=284): wait until landed, then step left-center before leftward jump
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 180, 60);
+    await bot.press(['right', 'jump'], 17);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 254, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y <= 290), 90);
+    // Step 3 (140..242, y=204): walk left to ~262 before jumping left with full 18f hold
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 262, 60);
+    await bot.press(['left', 'jump'], 18);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 200, 60);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y <= 212), 90);
+    // Break Seam (228..300) and climb onto exterior top margin ROOF_M1 (300..520, y=124)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 224, 70);
+    await bot.press(['right', 'jump'], 19);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 312, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y <= 110), 100);
+    if (!lm.level.getLevelState()?.seamBroken) {
+      throw new Error('Expected weakened border seam to break');
+    }
   };
 
-  harness.register('director_cut', 'winBot', async (bot) => {
+  harness.register('bahar_nikal', 'winBot', async (bot) => {
     const lm = harness.levelManager;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
+    await marginEscapeOutside(bot);
+    // Hop exterior registration gap (520..578) onto ROOF_M2 (578..778)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 492, 90);
+    await bot.press(['right', 'jump'], 12);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 590), 90);
+    // Wait safely LEFT of Seal (x <= 750) while crop marks slice open the ceiling seal!
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 725, 60);
+    await bot.until(() => lm.level.getLevelState()?.sealCut === true, 240);
+    // Step right across cut opening & drop straight onto Exit Door (800, 380)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 798, 80);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING, 120);
+    return bot.assertOutcome('win', 12);
+  });
 
-    // Act 1
-    await directorPassAct1(bot);
+  harness.register('bahar_nikal', 'cropSlicedBot', async (bot) => {
+    await marginEscapeOutside(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 492, 90);
+    await bot.press(['right', 'jump'], 12);
+    // Run straight into far-right dead-end margin corner and wait inside closing crop cut
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 895, 160);
+    await bot.wait(120);
+    return bot.assertOutcome('die:crop_sliced', 8);
+  });
 
-    // Act 2: hop onto Platform A (10.0..15.4t), wait until Swap=clean, then hop to Platform B & Scene 3 Gate
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 7.4 * 32, 100);
+  harness.register('bahar_nikal', 'marginFallBot', async (bot) => {
+    const lm = harness.levelManager;
+    await marginEscapeOutside(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 492, 90);
+    await bot.press(['right', 'jump'], 12);
+    // Let crop cycles finish while waiting safely at x <= 740, then jump OVER open seal (778..864) onto MARGIN_TAB_R and fall off edge!
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 725, 90);
+    await bot.until(() => lm.level.getLevelState()?.sealCut === true, 240);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 752, 60);
     await bot.press(['right', 'jump'], 14);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 11.4 * 32), 120);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Swap=clean'), 240);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 14.2 * 32, 80);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 20.6 * 32), 120);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=3'), 140);
-
-    // Act 3: ride moving clappers (8.8..13.0t & 14.5..18.7t) onto stage (20.1t), trigger RETAKE at 22.0t, wait until Retake=true, then exit
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 6.4 * 32, 100);
-    await bot.press(['right', 'jump'], 15);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 11.8 * 32), 120);
-    await bot.press(['right', 'jump'], 15);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 17.6 * 32), 120);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 20.8 * 32), 120);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Retake=true'), 240);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 27.8 * 32, 120);
-    return bot.assertOutcome('win', 22);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 918, 140);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING, 160);
+    return bot.assertOutcome('die:margin_fall', 8);
   });
 
-  harness.register('director_cut', 'letterboxFailBot', async (bot) => {
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 6.5 * 32, 120);
-    await bot.press(['right', 'jump'], 18); // Full hold bonks 2.39:1 ceiling spikes!
-    return bot.assertOutcome('die:letterbox_bonk', 8);
-  });
-
-  harness.register('director_cut', 'retakeFailBot', async (bot) => {
+  // ── LVL 36 ("nakal_kaagaz") Bots ───────────────────────────────────────────
+  const carbonPassStrip = async (bot, jumpAtList = []) => {
     const lm = harness.levelManager;
-    const infoAct = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-    await directorPassAct1(bot);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 7.4 * 32, 100);
-    await bot.press(['right', 'jump'], 14);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 11.4 * 32), 120);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Swap=clean'), 240);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 14.2 * 32, 80);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 20.6 * 32), 120);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || infoAct().includes('Act=3'), 140);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 6.4 * 32, 100);
-    await bot.press(['right', 'jump'], 15);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 11.8 * 32), 120);
-    await bot.press(['right', 'jump'], 15);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 17.6 * 32), 120);
-    await bot.press(['right', 'jump'], 12);
-    // Keep holding right blindly into the active RETAKE ghost hazard!
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 26.2 * 32, 140);
-    return bot.assertOutcome('die:retake_ghost', 10);
-  });
-
-  // ── LVL 36 ("baap_boss_finale") Bots ───────────────────────────────────────
-  const bossPassPhase1To3 = async (bot, targetPhase = 3) => {
-    const lm = harness.levelManager;
-    const cd = lm.chaosDirector;
-    const info = () => lm.level.getDebugInfo(lm.ctxAdapter)[0] || '';
-
-    // Phase 1: stomp both SUBMIT BUG REPORT pads (6.0..10.6t & 19.0..23.6t at y=2.1t)
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 5.0 * 32, 100);
-    await bot.press(['right', 'jump'], 16);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y < 390 && s.hero.x >= 7.5 * 32), 100);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 18.0 * 32), 180);
-    await bot.press(['right', 'jump'], 16);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || info().includes('Phase=2'), 120);
-    if (targetPhase === 2) return;
-
-    // Phase 2: step 0 -> wait on safe left until Medley=1 -> jump high button -> wait PAY -> click PAY -> Phase 3
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 9.0 * 32, 100);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || info().includes('Medley=1'), 200);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 13.5 * 32, 80);
-    await bot.press(['jump'], 22);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || info().includes('Medley=2'), 160);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || cd.getActionButtonRect()?.actionId === 'pay_bill', 240);
-    const btn = cd.getActionButtonRect();
-    if (btn) cd.handlePointerDown({ x: btn.x + 12, y: btn.y + 12 }, lm.ctxAdapter);
-    await bot.until((s) => s.state !== GAME_STATE.PLAYING || info().includes('Phase=3'), 90);
+    const sorted = [...jumpAtList].sort((a, b) => a - b);
+    for (const jx of sorted) {
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= jx, 160);
+      if (bot.snapshot().state !== GAME_STATE.PLAYING) return;
+      await bot.press(['right', 'jump'], 12);
+      await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.grounded, 90);
+    }
+    // Finish right runway and drop onto Lower Right Safe Anchor
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || lm.level.getLevelState()?.lowerReached === true, 240);
   };
 
-  harness.register('baap_boss_finale', 'winBot', async (bot) => {
-    await bossPassPhase1To3(bot, 3);
-    // Phase 3: climb BSOD Escape Stairs (step1 8.0t, step2 13.2t, step3 18.6t, rightEnd 24.0t) ignoring decoy PAUSE!
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 6.4 * 32, 90);
-    await bot.press(['right', 'jump'], 14);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 10.6 * 32), 100);
-    await bot.press(['right', 'jump'], 14);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 16.0 * 32), 100);
+  const carbonClimbAct3Riser = async (bot) => {
+    // Walk Act III Left Runway (32..272) -> drop onto Mid-Step (272..440, y=248) -> hop straight onto cell 17..19 (x ~ 448..480)
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 412, 140);
+    await bot.press(['jump'], 11);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 446, 40);
+    await bot.until((s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.y <= 170 && s.hero.x >= 440), 90);
+  };
+
+  harness.register('nakal_kaagaz', 'winBot', async (bot) => {
+    const lm = harness.levelManager;
+    // Act I: clean walk across Strip A -> traverse Strip B back to Act 2 gate
+    await carbonPassStrip(bot, []);
+    await holdUntil(bot, ['left'], (s) => lm.level.getLevelState()?.act === 2, 240);
+
+    // Act II: clean walk over harmless speedbumps -> traverse Strip B back to Act 3 gate
+    await carbonPassStrip(bot, []);
+    await holdUntil(bot, ['left'], (s) => lm.level.getLevelState()?.act === 3, 240);
+
+    // Act III: cross Mid-Step + Riser without missing any cell -> intentional ONE jump over BLADE LANE (536..608, cells 21..23)
+    await carbonClimbAct3Riser(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 488, 60);
     await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 21.6 * 32), 100);
-    await bot.press(['right', 'jump'], 12);
-    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x >= 27.8 * 32, 140);
-    return bot.assertOutcome('win', 25);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x >= 638), 90);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || lm.level.getLevelState()?.lowerReached === true, 160);
+
+    // Wait for vertical blade to drop harmlessly through the gap we left -> hop gap on way left -> Exit
+    await bot.until(() => lm.level.getLevelState()?.bladeState === 'fallen_safe', 120);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || s.hero.x <= 688, 140);
+    await bot.press(['left', 'jump'], 16);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING || (s.hero.grounded && s.hero.x <= 496), 90);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 220);
+    return bot.assertOutcome('win', 18);
   });
 
-  harness.register('baap_boss_finale', 'pauseBaitFailBot', async (bot) => {
+  harness.register('nakal_kaagaz', 'selfMadeHoleBot', async (bot) => {
     const lm = harness.levelManager;
-    await bossPassPhase1To3(bot, 3);
-    // Tap the top-55% decoy PAUSE GAME button
-    lm.level.onPointerDown(lm.ctxAdapter, { x: 460, y: 164 });
-    return bot.assertOutcome('die:pause_bait', 6);
+    await carbonPassStrip(bot, []);
+    await holdUntil(bot, ['left'], (s) => lm.level.getLevelState()?.act === 2, 240);
+    // Instinctively jump over Act II speedbump #1 -> drops onto Strip B -> falls through own hole!
+    await carbonPassStrip(bot, [242]);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 220);
+    return bot.assertOutcome('die:self_made_hole', 10);
+  });
+
+  harness.register('nakal_kaagaz', 'carbonBladeBot', async (bot) => {
+    const lm = harness.levelManager;
+    await carbonPassStrip(bot, []);
+    await holdUntil(bot, ['left'], (s) => lm.level.getLevelState()?.act === 2, 240);
+    await carbonPassStrip(bot, []);
+    await holdUntil(bot, ['left'], (s) => lm.level.getLevelState()?.act === 3, 240);
+    // Act III: cross mid-step + riser & walk straight across BLADE LANE without jumping (seals blade's path!)
+    await carbonClimbAct3Riser(bot);
+    await holdUntil(bot, ['right'], (s) => s.state !== GAME_STATE.PLAYING || lm.level.getLevelState()?.lowerReached === true, 220);
+    await holdUntil(bot, ['left'], (s) => s.state !== GAME_STATE.PLAYING, 180);
+    return bot.assertOutcome('die:carbon_blade', 10);
   });
 }

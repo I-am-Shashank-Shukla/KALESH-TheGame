@@ -514,104 +514,104 @@ const LEVEL_LOCALE = Object.freeze({
       hinglish: 'Sabse lambe bar ke laal spike ke upar se kood! B3 pe thoda ruk ke RE-GRADING khatam hone de, phir patle B4 pillar pe kood!',
     },
   }),
-  sarkari_server: Object.freeze({
-    name: { en: '404: PATIENCE NOT FOUND', hinglish: 'Lunch Ke Baad Aana' },
-    clearTitle: { en: 'LVL 32 CLEARED — FILE APPROVED!', hinglish: 'LVL 32 CLEARED — FILE PASS HO GAYI!' },
+  phantom_save: Object.freeze({
+    name: { en: 'SAVED. (PROBABLY.)', hinglish: 'Save Ho Gaya. (Shayad.)' },
+    clearTitle: { en: 'LVL 32 CLEARED — SAVED FOR REAL!', hinglish: 'LVL 32 CLEARED — SAVE PAKKA!' },
     narratorIntro: {
-      en: 'Counter 1 is closed. Please queue cleanly.',
-      hinglish: 'Counter 1 band hai. Line mein lag jaa, beta.',
+      en: 'It saves your progress forever.',
+      hinglish: 'Hamesha ke liye save ho gaya.',
     },
     narratorShame: {
-      en: 'Queued through lag, server timeouts, and a 2-5 PM lunch break just to get trolled.',
-      hinglish: 'Itni der line mein khada reh ke bhi lunch break pe atka raha.',
+      en: 'The bar stayed at 50%. The cloth did not.',
+      hinglish: 'Bar 50% pe atka raha, par jhanda jal ke rakh ho gaya.',
     },
     narratorZeroDeath: {
-      en: 'Zero deaths at the government office?! Impossible bribe suspected.',
-      hinglish: 'Sarkari daftar mein bina mare kaam nikalwa liya? Setting hai kya?',
+      en: 'Climbed out before your own checkpoint turned to ash.',
+      hinglish: 'Checkpoint rakh hone se pehle nikal liya. Chalu nikla!',
     },
     clueText: {
-      en: 'Act 1: Jump laggy swaps cleanly to Counter 2. Act 2: Ignore the fake sliding green checkpoint and tap PAY on the electricity bill HUD before crossing. Act 3: Ride the 3-whistle steam lift, then ride the falling LUNCH BREAK sign into the back door.',
-      hinglish: 'Act 1: Counter 2 tak kood ke jaa. Act 2: Nakli sliding checkpoint chhod aur upar PAY button dabaa ke bijli bill bhar. Act 3: 3-seeti steam lift se upar jaa, phir girte LUNCH BREAK board pe chadh ke pichhle darwaze se nikal!',
+      en: 'Touch the emerald flag, pass the cozy bench, then climb Act III fast without idling or moving left more than needed — watch the actual burning flag instead of the frozen 50% bar!',
+      hinglish: 'Emerald flag chhoo ke bench se upar chadh aur bina ruke tezi se Act III paar kar — jhoothe 50% bar ko nahi, asali jalte jhande ko dekh!',
     },
   }),
-  log_kya_kahenge: Object.freeze({
-    name: { en: 'NEIGHBORHOOD WATCH', hinglish: 'Sharma Ji Ka CCTV' },
-    clearTitle: { en: 'LVL 33 CLEARED — GOSSIP SURVIVED!', hinglish: 'LVL 33 CLEARED — MOHALLE SE BACH NIKLA!' },
+  tomb_ladder: Object.freeze({
+    name: { en: 'DO NOT DIE. (PLEASE DIE.)', hinglish: 'Marna Mana Hai. (Mar Ja.)' },
+    clearTitle: { en: 'LVL 33 CLEARED — BUILT YOUR OWN STAIRS!', hinglish: 'LVL 33 CLEARED — KHUD KI SEEDHI!' },
     narratorIntro: {
-      en: 'Smile! Four neighbors are already filming your jumps.',
-      hinglish: 'Muskuraiye! Chaar padosi khidki se dekh rahe hain.',
+      en: 'DEATHS 🔒 — Good luck jumping a 7-tile wall.',
+      hinglish: 'MAUT BAND 🔒 — 7 tile ki deewar kood ke dikha.',
     },
     narratorShame: {
-      en: 'Three neighborhood reports and a flying slipper ended your reputation.',
-      hinglish: 'Teen gossip reports ke baad seedha flying chappal aayi.',
+      en: 'Wrong place to die. Highest tombstone erased.',
+      hinglish: 'Galat jagah mara, bhai. Sabse upari qabr gayab!',
     },
     narratorZeroDeath: {
-      en: 'Not a single neighbor caught you slipping. Legendary stealth.',
-      hinglish: 'Sharma ji ko kuch kehne ka mauka hi nahi diya!',
+      en: 'Used deaths as architecture and never rested for free.',
+      hinglish: 'Maut ki seedhi banayi aur bench ke dhokhe se bhi bach gaya.',
     },
     clueText: {
-      en: 'Act 1: Freeze when the window eye turns RED (3 jumps while watched = slipper). Act 2: Follow glowing red hazard outlines during the power cut; skip the whispering fake exit. Act 3: Tap DECLINE on Mom\'s incoming call, pause cleanly for 3s inverted controls on safe ground, then cross the crumbling balcony.',
-      hinglish: 'Act 1: Jab khidki ki aankh LAAL ho toh ruk jaa (3 baar kooda toh chappal!). Act 2: Power cut mein laal glow dekh ke chal, nakli door chhod. Act 3: Mummy ka call DECLINE dabaa, safe jagah ruk ke ulte controls khatam hone de, phir nikal!',
+      en: 'Step onto the 3 dotted RIP slots in order (1 -> 2 -> 3) to build solid tombstone stairs up the wall. Do NOT rest on the top bench (>= 4s) and avoid dying in the Act III spike corridor!',
+      hinglish: 'Teeno dotted RIP slots pe ek-ek karke mar taaki qabron ki seedhi bane. Upar bench pe 4s se zyada mat baithna aur aakhri corridor mein mat marna!',
     },
   }),
-  flash_sale_scam: Object.freeze({
-    name: { en: 'TERMS & CONDITIONS APPLY', hinglish: 'Sabse Bada Mega Sale' },
-    clearTitle: { en: 'LVL 34 CLEARED — NO-COST EMI PAID!', hinglish: 'LVL 34 CLEARED — SALE SCAM PASS!' },
+  eye_exam: Object.freeze({
+    name: { en: 'EYE EXAM', hinglish: 'Aankhon Ka Dhokha' },
+    clearTitle: { en: 'LVL 34 CLEARED — 20/20 VISION!', hinglish: 'LVL 34 CLEARED — TEZ NAZAR!' },
     narratorIntro: {
-      en: '50% OFF Gravity! Hurry before terms apply.',
-      hinglish: 'Gravity pe 50% OFF! Jaldi le le, offer khatam hone wala hai.',
+      en: 'Impossible. 7 tiles wide.',
+      hinglish: 'Namumkin. 7 tile chauda gaddha hai.',
     },
     narratorShame: {
-      en: 'Bought the 1% battery charger and fell for the fake trophy credits.',
-      hinglish: 'Sasta offer aur fake trophy ke chakkar mein phir gir gaya.',
+      en: 'Optical illusions beat your eyes before gravity did.',
+      hinglish: 'Nakli lakiron ne tera bharosa tod diya.',
     },
     narratorZeroDeath: {
-      en: 'Read every single asterisk in the fine print and still cleared it cleanly!',
-      hinglish: 'Saare Terms & Conditions padh ke Mega Sale jeet gaya!',
+      en: 'Counted the true 1-tile graph grid and beat the Void Wall.',
+      hinglish: 'Asli grid squares gin ke Void Wall se pehle nikal gaya!',
     },
     clueText: {
-      en: 'Act 1: Cross in 50% low gravity; when 3-2-1 SALE ENDED hits, land squarely on the narrow EMI PAID ledge. Act 2: Skip the green CHARGER PICKUP (it speeds saws to 160%). Act 3: Grab the fake Golden Trophy, then climb up the falling credits blocks into the real exit above.',
-      hinglish: 'Act 1: Half-gravity mein aage kood aur 3-2-1 offer khatam hone par EMI PAID ledge pe utar. Act 2: Green CHARGER mat chhoo warna saws 160% tez ho jaayenge. Act 3: Fake Trophy leke girte credits blocks pe chadh aur upar wale real Exit mein ghus!',
+      en: 'Trust the true 1-tile graph paper grid (gaps are only 3.0-3.3 tiles!). Ignore the spiked SAFE DETOUR under Gap 2 and outrun the Void Wall before 9 seconds.',
+      hinglish: 'Asli 1-tile graph grid pe bharosa rakh (saare gaddhe sirf 3.0-3.3 tile ke hain). Neeche wala nakli detour chhod aur 9s se pehle bhaag!',
     },
   }),
-  director_cut: Object.freeze({
-    name: { en: "THE DIRECTOR'S CUT", hinglish: 'Cinema Ka Asli Kalesh' },
-    clearTitle: { en: 'LVL 35 CLEARED — FINAL CUT APPROVED!', hinglish: 'LVL 35 CLEARED — BLOCKBUSTER CLEAR!' },
+  bahar_nikal: Object.freeze({
+    name: { en: 'THE MARGIN', hinglish: 'Bahar Nikal' },
+    clearTitle: { en: 'LVL 35 CLEARED — OUT OF BOUNDS!', hinglish: 'LVL 35 CLEARED — FRAME TOD DIYA!' },
     narratorIntro: {
-      en: 'Silence on set! Mind the 2.39:1 ceiling blades.',
-      hinglish: 'Silence on set! Cinema bars ke spikes se sar bacha.',
+      en: 'Stay cleanly inside the inked frame.',
+      hinglish: 'Frame ke andar hi reh, hero.',
     },
     narratorShame: {
-      en: 'Cut on the first take. The studio wants another retake.',
-      hinglish: 'Director ne pehle hi take mein CUT bol diya.',
+      en: 'Sliced along the trim marks — or stepped off the edge.',
+      hinglish: 'Crop blade ne kaat diya ya margin se neeche gir gaya.',
     },
     narratorZeroDeath: {
-      en: 'One-take wonder! Even the angry director dropped the megaphone.',
-      hinglish: 'Ek hi take mein blockbuster! Director khud shocked hai.',
+      en: 'Tore the seam, walked outside the game, and baited the guillotine!',
+      hinglish: 'Border faad ke bahar gaya aur crop blade se seal katwa di!',
     },
     clueText: {
-      en: 'Act 1: Use tap-jumps (short hops) under the cinema letterbox ceiling spikes. Act 2: Wait out the 1.0s telegraph when SAFE and SPIKE signs swap at the clapperboard. Act 3: Ride the steam-vent clapperboards, then wait 3s for the final RETAKE ghost-path hazard to fade before stepping through the exit.',
-      hinglish: 'Act 1: Cinema bars ke niche chhote tap-jumps maar. Act 2: Clapperboard pe CUT aate hi SAFE/SPIKE swap ka 1s wait kar. Act 3: Steam lift cross karke RETAKE wale 3s ghost hazard ko hatne de, phir seedha Exit!',
+      en: 'Climb the interior ledges and jump through the flexing dashed top border seam. Walk the top exterior margin to the right edge (stay left of the RED SEAL!), wait for the 2nd crop cut to slice the seal open, then drop right to the Exit!',
+      hinglish: 'Andar ki seedhi se upar dashed border seam tod ke bahar nikal. Top margin pe right mein jaa (RED SEAL ke left ruk!), 2nd crop cut se seal katne de, phir seedha neeche Exit mein kood!',
     },
   }),
-  baap_boss_finale: Object.freeze({
-    name: { en: 'FINAL EXAM: OVERMIND', hinglish: 'Aakhri Pariksha: BAAP.AI' },
-    clearTitle: { en: 'LVL 36 CLEARED — OVERMIND DEFEATED!', hinglish: 'LVL 36 CLEARED — BAAP.AI FAIL HO GAYA!' },
+  nakal_kaagaz: Object.freeze({
+    name: { en: 'THE CARBON COPY', hinglish: 'Nakal Kaagaz' },
+    clearTitle: { en: 'LVL 36 CLEARED — CARBON MASTERED!', hinglish: 'LVL 36 CLEARED — CARBON PASS!' },
     narratorIntro: {
-      en: 'Final Exam begins now. All your habits belong to me.',
-      hinglish: 'Aakhri pariksha shuru. Teri har aadat ab mera hathiyar hai.',
+      en: 'Your footprints draw the floor beneath.',
+      hinglish: 'Seedha chal. Carbon sab chaap raha hai.',
     },
     narratorShame: {
-      en: 'Promised extra credit, hit Pause, and walked straight into a BSOD trap.',
-      hinglish: 'Boss ki baaton mein aake Pause dabaya aur BSOD mein phans gaya.',
+      en: 'Fell through a hole your own unnecessary jump left behind.',
+      hinglish: 'Apni hi faltu jump ke banaye gaddhe mein gir gaya.',
     },
     narratorZeroDeath: {
-      en: 'Defeated OVERMIND.AI with zero deaths! Chapter 3 Boss Conquered!',
-      hinglish: 'BAAP.AI ko bina ek baar mare hara diya! Asli KALESH Legend!',
+      en: 'Built every runway and left one deliberate gap for the saw!',
+      hinglish: 'Apna rasta khud chhaapa aur blade ko gaddhe mein gira diya!',
     },
     clueText: {
-      en: 'Phase 1: Dodge archetype attacks and jump on top of floating SUBMIT BUG REPORT buttons to crack the CRT boss. Phase 2: Survive the Load Shedding -> Half Gravity -> Electricity Bill (tap PAY!) medley. Phase 3: Escape the collapsing BSOD floor and do NOT trust the boss telling you to hit Pause before entering the unlocked exit.',
-      hinglish: 'Phase 1: Boss ke attacks se bach aur SUBMIT BUG REPORT buttons pe kood ke HP kam kar. Phase 2: Power cut, Half Gravity, aur Bijli Bill (PAY dabaa!) paar kar. Phase 3: BSOD floor collapse se bhaag aur boss ke Pause bolne par mat ruk — seedha real Exit mein jaa!',
+      en: 'In Acts 1 & 2, walk straight WITHOUT jumping over tiny bumps so the floor beneath stays solid. In Act 3, drop onto the middle bridge, hop ONCE over the red BLADE LANE so the saw falls harmlessly through your gap, then cross to Exit (tap RE-DRAW anytime if stuck!).',
+      hinglish: 'Act 1-2 mein chhote bumps pe mat kood warna neeche gaddha banega. Act 3 mein mid-step pe chal, sirf BLADE LANE pe EK jump maar taaki blade neeche gir jaaye, phir Exit paar kar!',
     },
   }),
 });

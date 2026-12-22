@@ -65,11 +65,11 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   tota_jyotish: 28,
   ab_tu_troll: 29,
   report_card: 30,
-  sarkari_server: 31,
-  log_kya_kahenge: 32,
-  flash_sale_scam: 33,
-  director_cut: 34,
-  baap_boss_finale: 35,
+  phantom_save: 31,
+  tomb_ladder: 32,
+  eye_exam: 33,
+  bahar_nikal: 34,
+  nakal_kaagaz: 35,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -104,11 +104,11 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [28, 'tota_jyotish'],
   [29, 'ab_tu_troll'],
   [30, 'report_card'],
-  [31, 'sarkari_server'],
-  [32, 'log_kya_kahenge'],
-  [33, 'flash_sale_scam'],
-  [34, 'director_cut'],
-  [35, 'baap_boss_finale'],
+  [31, 'phantom_save'],
+  [32, 'tomb_ladder'],
+  [33, 'eye_exam'],
+  [34, 'bahar_nikal'],
+  [35, 'nakal_kaagaz'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -1804,6 +1804,10 @@ export class LevelManager {
       isPlaying: (ch, key) => manager.audio.isPlaying(ch, key),
       getActiveRemaining: (ch, key) => manager.audio.getActiveRemaining(ch, key),
       unlock: () => manager.audio.unlock(),
+      playSynthSweep: (s, e, ms, t) => manager.audio.playSynthSweep?.(s, e, ms, t),
+      playSynthNoise: (cutoff, ms) => manager.audio.playSynthNoise?.(cutoff, ms),
+      playSynthBlip: (f, ms) => manager.audio.playSynthBlip?.(f, ms),
+      playSynthThud: (f, ms) => manager.audio.playSynthThud?.(f, ms),
     };
     const hudFacade = {
       setMode: (opts) => manager.ui.setHudMode(opts),

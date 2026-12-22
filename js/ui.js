@@ -33,11 +33,11 @@ const SEASON2_TEASERS = Object.freeze([
 
 const SEASON3_TEASERS = Object.freeze([
   'Your Report Card',
-  '404: Patience Not Found',
-  'Neighborhood Watch',
-  'Terms & Conditions Apply',
-  "The Director's Cut",
-  'Final Exam: Overmind',
+  'Saved. (Probably.)',
+  'Do Not Die. (Please Die.)',
+  'Eye Exam',
+  'The Margin',
+  'The Carbon Copy',
   'Schrödinger Floor',
   'Unfair Advantage',
   'Keyboard Roulette',
