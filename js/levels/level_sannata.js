@@ -1,5 +1,6 @@
 import { AUDIO_CHANNELS } from '../audio.js';
 import { COLORS, PHYSICS } from '../config.js';
+import { i18n } from '../systems/i18n.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, rectTiles, pxToTileX } = tiles;
@@ -73,6 +74,9 @@ function makeState() {
     sannataBar: 0,
     mummyThrown: false,
     footstepCooldown: 0,
+    edgePauseFrames: 0,
+    edgeCalloutFrames: 0,
+    edgeCalloutDone: false,
     chappal: null,
     widgets: {
       slider: null,
@@ -771,6 +775,21 @@ const levelSannata = {
     const movingH = Math.abs(ctx.hero.vx) > 5 || Boolean(ctx.input.left ^ ctx.input.right);
     state.noise = state.volume + (movingH ? 2 : 0);
 
+    // Non-blocking profiler callback: brief top-55% edge-hesitation callout near charpai edge
+    if (state.edgeCalloutFrames > 0) {
+      state.edgeCalloutFrames -= 1;
+    }
+    const pauseTileX = pxToTileX(ctx.hero.x + ctx.hero.w * 0.5);
+    if (!state.edgeCalloutDone && ctx.hero.grounded && !movingH && pauseTileX >= 4.2 && pauseTileX <= 9.6) {
+      state.edgePauseFrames += 1;
+      if (state.edgePauseFrames >= 16) {
+        state.edgeCalloutDone = true;
+        state.edgeCalloutFrames = 110;
+      }
+    } else if (movingH) {
+      state.edgePauseFrames = 0;
+    }
+
     // Deterministic scaled footstep taps so SFX gain modulation is directly audible
     if (ctx.hero.grounded && movingH) {
       if (state.footstepCooldown <= 0) {
@@ -949,6 +968,36 @@ const levelSannata = {
     }
     if (state.chappal) {
       drawFlyingChappal(g, state.chappal);
+    }
+  },
+
+  drawForeground(ctx, g) {
+    void ctx;
+    if (state.edgeCalloutFrames > 0) {
+      const x = 290;
+      const y = 102;
+      const w = 380;
+      const h = 28;
+      g.save();
+      g.fillStyle = COLORS.INK;
+      g.fillRect(x + 3, y + 3, w, h);
+      g.fillStyle = '#FFFDF8';
+      g.strokeStyle = COLORS.INK;
+      g.lineWidth = 2.5;
+      g.fillRect(x, y, w, h);
+      g.strokeRect(x, y, w, h);
+      g.fillStyle = COLORS.HAZARD_VERMILION;
+      g.fillRect(x + 5, y + 5, 6, h - 10);
+      g.fillStyle = COLORS.INK;
+      g.font = '800 10.5px "JetBrains Mono", monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(
+        i18n.pick('HESITATING AT THE EDGE?', 'KINARE PE SOCH RAHA HAI?'),
+        x + w * 0.5 + 3,
+        y + h * 0.5 + 0.5
+      );
+      g.restore();
     }
   },
 };

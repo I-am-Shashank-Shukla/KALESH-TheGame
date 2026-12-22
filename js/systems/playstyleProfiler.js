@@ -219,6 +219,17 @@ export function createProfiler(saveRef = null) {
   });
   let live = newLiveState();
 
+  const createInitialEncounter = (levelId = null) => ({
+    levelId: levelId ? String(levelId) : null,
+    snapshot: null,
+    similarFailures: 0,
+    activeCluster: null,
+    failureClusters: [],
+    mercyOptIn: false,
+    assisted: false,
+  });
+  let encounter = createInitialEncounter();
+
   const isStorageAdapter = () =>
     typeof ref?.loadSaveData === 'function' && typeof ref?.persistSaveData === 'function';
   const isCustomAdapter = () => typeof ref?.load === 'function' && typeof ref?.save === 'function';
@@ -278,9 +289,37 @@ export function createProfiler(saveRef = null) {
 
   syncFromStorage();
 
+  const freezeEncounterSnapshot = (levelId) => {
+    const m = getMetrics();
+    const tr = getTraits();
+    const arch = getArchetype();
+    encounter = {
+      levelId: String(levelId || 'unknown'),
+      snapshot: Object.freeze({
+        levelId: String(levelId || 'unknown'),
+        attempts: data.attempts,
+        archetype: Object.freeze({ ...arch }),
+        traits: Object.freeze({ ...tr }),
+        metrics: Object.freeze({ ...m }),
+      }),
+      similarFailures: 0,
+      activeCluster: null,
+      failureClusters: [],
+      mercyOptIn: false,
+      assisted: false,
+    };
+    return encounter.snapshot;
+  };
+
+  const beginEncounter = (levelId = 'unknown') => freezeEncounterSnapshot(levelId);
+
   const beginAttempt = ({ levelId = 'unknown', attempt = 1 } = {}) => {
     if (prevFrame !== null) uiTimelineFrame += 1;
-    live = newLiveState(levelId, attempt);
+    const cleanId = String(levelId || 'unknown');
+    if (encounter.levelId !== cleanId) {
+      freezeEncounterSnapshot(cleanId);
+    }
+    live = newLiveState(cleanId, attempt);
     live.active = true;
     prevFrame = null;
   };
@@ -378,10 +417,30 @@ export function createProfiler(saveRef = null) {
 
   const onDeath = (reason = 'death', { x = 0, y = 0, f } = {}) => {
     const cleanReason = String(reason || 'death').slice(0, 64);
+    const rx = round(num(x, 0), 2);
     if (!live.died) data.streakDeaths += 1;
     data.lastDeathReason = cleanReason;
-    data.lastDeathX = round(num(x, 0), 2);
+    data.lastDeathX = rx;
     live.died = true;
+
+    // Track deterministic same-cause failure clusters within +/- 48px for voluntary Mercy Arc
+    let cluster = encounter.failureClusters.find(
+      (c) => c.reason === cleanReason && Math.abs(c.x - rx) <= 48
+    );
+    if (!cluster) {
+      cluster = { reason: cleanReason, x: rx, y: Math.round(num(y, 0)), count: 0 };
+      encounter.failureClusters.push(cluster);
+      if (encounter.failureClusters.length > 16) encounter.failureClusters.shift();
+    }
+    cluster.count += 1;
+    cluster.x = round((cluster.x * (cluster.count - 1) + rx) / cluster.count, 1);
+    encounter.activeCluster = { ...cluster };
+    let maxSimilar = encounter.similarFailures;
+    for (const c of encounter.failureClusters) {
+      if (c.count > maxSimilar) maxSimilar = c.count;
+    }
+    encounter.similarFailures = maxSimilar;
+
     pushTag(`d:${cleanReason}`);
     pushEvent({
       t: 'd',
@@ -601,10 +660,30 @@ export function createProfiler(saveRef = null) {
     recentClickFrames = [];
     everMoved = false;
     live = newLiveState();
+    encounter = createInitialEncounter();
     saveNow();
   };
 
+  const getProfileSnapshot = () => encounter.snapshot;
+  const getSimilarFailures = () => encounter.similarFailures;
+  const getMercyState = () => ({
+    similarFailures: encounter.similarFailures,
+    activeCluster: encounter.activeCluster,
+    showCuePulse: encounter.similarFailures >= 3,
+    showTakeoffCue: encounter.similarFailures >= 5,
+    offerToggle: encounter.similarFailures >= 7 && !encounter.mercyOptIn,
+    mercyOptIn: encounter.mercyOptIn,
+    assisted: encounter.assisted,
+  });
+  const acceptMercy = () => {
+    encounter.mercyOptIn = true;
+    encounter.assisted = true;
+    return getMercyState();
+  };
+  const isAssisted = () => Boolean(encounter.assisted);
+
   return {
+    beginEncounter,
     beginAttempt,
     onFrame,
     onJumpPress,
@@ -618,6 +697,11 @@ export function createProfiler(saveRef = null) {
     getLive,
     getTraits,
     getArchetype,
+    getProfileSnapshot,
+    getSimilarFailures,
+    getMercyState,
+    acceptMercy,
+    isAssisted,
     getLastAttemptTrace,
     mem,
     similarity,

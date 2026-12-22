@@ -1016,6 +1016,23 @@ a:focus-visible,
   transform: rotate(-5deg);
 }
 
+.proof-head-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.proof-assisted-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  background: var(--amber);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  padding: 2px 6px;
+  letter-spacing: 0.04em;
+}
+
 .proof-level-tag {
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -1812,10 +1829,6 @@ a:focus-visible,
   min-height: 42px;
   height: auto;
   font-size: 1rem;
-}
-
-body.is-portal-restricted [data-outbound-link] {
-  display: none !important;
 }
 
 .menu-reset-btn.is-confirm {

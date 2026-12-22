@@ -8,18 +8,18 @@
 
 **Trust Nobody. Read Everything. Regret Jumping.**
 
-A 26-level **Indian Paper-Ink rage-bait puzzle platformer** built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `60Hz` deterministic simulation), **106** automated Playwright QA bots, live in-browser **Deterministic AI Bot Replay**, dual Portrait/Landscape mobile ergonomics, procedural Web Audio + normalized MP3 sound design, and **zero runtime dependencies**.
+A **36-stage Indian Paper-Ink rage-bait puzzle platformer** across **3 Chapters (`45` total slots)** built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `60Hz` deterministic simulation), **136+** automated Playwright QA bots, live in-browser **Deterministic AI Bot Replay**, dual Portrait/Landscape mobile ergonomics, procedural Web Audio + normalized MP3 sound design, and **zero runtime dependencies**.
 
 ### 👉 [**PLAY LIVE: https://kalesh-thegame.pages.dev/**](https://kalesh-thegame.pages.dev/)
 
 <p>
-  <img src="https://img.shields.io/badge/Levels-26%20Stages%20(Ch%201%20%2B%20Ch%202)-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="26 Levels" />
+  <img src="https://img.shields.io/badge/Levels-36%20Live%20Stages%20(3%20Chapters)-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="36 Levels" />
   <img src="https://img.shields.io/badge/Stack-Vanilla%20ES6%20%2B%20Canvas-10B981?style=for-the-badge&labelColor=1E1D1A" alt="Vanilla ES6 + Canvas" />
   <img src="https://img.shields.io/badge/Runtime%20Deps-0%20Packages-38BDF8?style=for-the-badge&labelColor=1E1D1A" alt="Zero Runtime Dependencies" />
-  <img src="https://img.shields.io/badge/QA%20Automation-106%20Deterministic%20Bots-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="106 Deterministic Bots" />
+  <img src="https://img.shields.io/badge/QA%20Automation-136%2B%20Deterministic%20Bots-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="136+ Deterministic Bots" />
 </p>
 
-[Key Metrics](#-key-metrics) • [Architecture & Systems](#-architecture--systems) • [Live AI Bot Demo](#-interactive-ai-bot-demo-mode) • [AI-Assisted Workflow](#-ai-assisted-engineering-workflow) • [Level Roster](#-level-roster-lvl-01--lvl-26) • [Run & Verify Locally](#-local-setup--qa-verification)
+[Key Metrics](#-key-metrics) • [Architecture & Systems](#-architecture--systems) • [Live AI Bot Demo](#-interactive-ai-bot-demo-mode) • [AI-Assisted Workflow](#-ai-assisted-engineering-workflow) • [Level Roster](#-level-roster-lvl-01--lvl-45) • [Run & Verify Locally](#-local-setup--qa-verification)
 
 </div>
 
@@ -31,10 +31,10 @@ A 26-level **Indian Paper-Ink rage-bait puzzle platformer** built with pure Vani
 | --- | --- | --- |
 | **Runtime Dependencies** | **0** | Pure Vanilla ES6 Modules + Browser Canvas / Web Audio APIs (no React, no Phaser, no bundler required) |
 | **Simulation Loop** | **`60Hz` Fixed Timestep (`1/60s`)** | Decoupled accumulator + capped `MAX_FRAME_DT = 0.05` & deterministic `TimerRegistry` |
-| **Content Scope** | **26 Levels** (`Ch 1: 01–15`, `Ch 2: 16–26`) | 25 handcrafted chambers + `LVL 21` Chapter 2 intermission preview stub across 3 visual eras |
-| **Automated QA Suite** | **106 Deterministic Bots & System Tests** | Every clear route (`winBot`), trap failure (`failBot`), audio check, and engine system verified in headless Chromium |
-| **Static Bundle Weight** | **~5.18 MB total (`~3.91 MB` assets)** | Compressed WebP comic panels + PNG icons (`647.3 KB`), self-hosted `.woff2` fonts (`104.6 KB`), 55 Mono MP3 cues (`~3.18 MB`), plus Web Audio synths |
-| **Copyright Compliance** | **100% Clean Audio & Visuals** | Procedural Web Audio comic stings + royalty-free MP3 SFX for portal distribution |
+| **Content Scope** | **36 Live Stages (`45` Slots in 3 Chapters)** | `Ch 1: 01–15`, `Ch 2: 16–30`, `Ch 3: 31–36` live + `37–45` upcoming |
+| **Automated QA Suite** | **136+ Deterministic Bots & System Tests** | Every clear route (`winBot`), trap failure (`failBot`), audio check, and engine system verified in headless Chromium |
+| **Static Bundle Weight** | **Pure Vanilla + Compressed Audio** | Compressed WebP comic panels + PNG icons, self-hosted `.woff2` fonts, normalized mono MP3 SFX & meme audio + Web Audio synths |
+| **Audio Architecture** | **Unified Meme MP3s + Procedural Synths** | Unconditional meme MP3s layered under frame-0 physical Web Audio feedback (`phys_*`, Chapter 3/4 synths) |
 
 ---
 
@@ -50,8 +50,7 @@ KALESH is structured cleanly as decoupled systems around a deterministic physics
 | **Multi-Era Theme Director** | [`js/systems/themeDirector.js`](js/systems/themeDirector.js) | Switches live between Paper-Ink, `ai` (Cyber-Scam Scan), `mspaint` (MS Paint Canvas), and `brokentv` (Broken Doordarshan CRT Static) using zero `ctx.filter` calls. |
 | **3-Channel Audio & Procedural Synth** | [`js/audio.js`](js/audio.js) | Independent `sfx`, `meme`, and `theme` buses, `SKIP ⏭` support, instant long-sting interruption on respawn, and Web Audio synthesized dramatic/jumpscare/sad-trombone stings (`0` external fetches). |
 | **Viral BP Share Card PNG** | [`js/systems/shareCard.js`](js/systems/shareCard.js) | Generates a `1080×1350` Paper-Ink diagnostic medical report offscreen PNG strictly on click (`navigator.share({ files })` on mobile + automatic PNG download fallback). |
-| **Portal SDK Adapter** | [`js/systems/platformAdapter.js`](js/systems/platformAdapter.js) | Zero-dependency auto-detector for `standalone`, `window.PokiSDK`, and `window.CrazyGames.SDK` (`gameplayStart/Stop`, `happyTime`, cooldown-gated interstitials, rewarded clues). |
-| **Analytics & Player Systems** | [`js/systems/telemetry.js`](js/systems/telemetry.js), [`roastDirector.js`](js/systems/roastDirector.js), [`feverMetaTrolls.js`](js/systems/feverMetaTrolls.js), [`playstyleProfiler.js`](js/systems/playstyleProfiler.js) | Local funnel stats (`kalesh_stats_v1` via `window.__kaleshStats()`), deterministic 4th-wall achievements, HUD gaslighting, escaping `EASY MODE` bait, and adaptive trap profiling. |
+| **Analytics & Player Systems** | [`js/systems/telemetry.js`](js/systems/telemetry.js), [`roastDirector.js`](js/systems/roastDirector.js), [`feverMetaTrolls.js`](js/systems/feverMetaTrolls.js), [`playstyleProfiler.js`](js/systems/playstyleProfiler.js) | Local funnel stats (`kalesh_stats_v1` via `window.__kaleshStats()`), deterministic 4th-wall achievements, HUD gaslighting, and adaptive trap profiling. |
 
 ---
 
@@ -74,16 +73,17 @@ AI tooling was integrated into this codebase as a **disciplined engineering forc
 - **Strict Engine Invariants Before Every Commit:**
   - **Determinism:** Zero `Math.random()`, `Date.now()`, or `setTimeout()` inside simulation loops or system modules tested by bots (`utils/timers.js` fixed-tick scheduling instead).
   - **60 FPS Budget:** Zero `ctx.filter`, zero CSS `filter:`, and zero per-frame offscreen canvas allocations inside `draw()`.
-  - **Relative Hosting Safety:** Relative `./` asset URLs (`assets/...`, no leading `/`) and zero HTTP 404 checks for effortless deploy on Cloudflare Pages, GitHub Pages, or itch.io.
+  - **Relative Hosting Safety:** Relative `./` asset URLs (`assets/...`, no leading `/`) and zero HTTP 404 checks for effortless deploy on Cloudflare Pages or GitHub Pages.
 
 ---
 
-## 🗺 Level Roster (`LVL 01` – `LVL 26`)
+## 🗺 Level Roster (`LVL 01` – `LVL 45`)
 
 | Chapter | Range | Highlights & Mechanics |
 | --- | --- | --- |
-| **Chapter 1: Paper-Ink Classics** | `LVL 01` – `LVL 15` | `sandbox`, `free_trial` (**Bharosa Mat Kar** — sliding landing floor + shy fleeing exit door), `gaddari` (BRO ferry betrayal), `sannata`, `robot` (live reCAPTCHA trap), `forward`, `rotate` (90° gravity turn), `pause` (`P` freezer), `fine_print`, `bass_badla`, `office_hours`, `rage_quit`, `say_cheese`, `sharma_ji`, and 3-phase boss **`bhag_darwaza`** (`45.0s` timer). |
-| **Chapter 2: Cyber-Scam → Paint → CRT** | `LVL 16` – `LVL 26` | `aadat_ka_aadhaar` (profiler traps + KYC laser), `jump_ka_emi`, `budget_khatam` (`Theme: ai`), `darwaza_bhadak_gaya`, `chashma_laga_le` (`Theme: mspaint` tools), `chhod_de_bhai` (intermission stub), `signal_gaya` (Mummy incoming call + Doordarshan CRT switch), `rang_badalta_duniya` (SMPTE colour-physics floors + fake 1% battery blackout), `breaking_kalesh` (news ticker + VOL+ overload), `aawaz_aa_gayi` (gaslighting narrator traps), and **`chai_break`** (all-ages Garam Chai + CHAI EXPRESS pause + fake VIP door). |
+| **Chapter 1: Trust Nobody** | `LVL 01` – `LVL 15` | `sandbox` (**First Betrayal** overhead stamp + profiler hook), `free_trial`, `gaddari`, `sannata`, `robot`, `forward`, `rotate`, `pause`, `fine_print`, `bass_badla`, `office_hours`, `rage_quit`, `say_cheese`, `sharma_ji`, and 3-phase boss **`bhag_darwaza`**. |
+| **Chapter 2: Engine Betrayal** | `LVL 16` – `LVL 30` | `aadat_ka_aadhaar`, `jump_ka_emi`, `budget_khatam`, `darwaza_bhadak_gaya`, `chashma_laga_le`, `chhod_de_bhai`, `signal_gaya`, `rang_badalta_duniya`, `breaking_kalesh`, `aawaz_aa_gayi`, `chai_break`, `chori_checker`, `padosi_mouse`, `tota_jyotish`, and `ab_tu_troll`. |
+| **Chapter 3: OVERMIND.AI** | `LVL 31` – `LVL 45` | `report_card`, `sarkari_server`, `log_kya_kahenge`, `flash_sale_scam`, `director_cut`, **`baap_boss_finale`** live (`LVL 31–36`), plus upcoming `LVL 37–45` chambers. |
 
 ---
 
@@ -129,4 +129,4 @@ Optional dev-only Playwright CLI utilities live in [`scripts/`](scripts/) (requi
 
 ## 🌐 Deployment
 
-All paths are relative (`assets/...`, `css/...`, `js/...`), requiring zero build step on **Cloudflare Pages** (`.`), **GitHub Pages**, or **itch.io**.
+All paths are relative (`assets/...`, `css/...`, `js/...`), requiring zero build step on **Cloudflare Pages** (`.`) or **GitHub Pages**.

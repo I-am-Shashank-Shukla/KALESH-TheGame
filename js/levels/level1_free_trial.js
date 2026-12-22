@@ -91,6 +91,9 @@ function buildAttemptState() {
     doorX_t: DOOR_INIT_X_T,
     spikePopped: false,
     spikeAnim: 0,
+    wasGrounded: true,
+    jump1Recorded: false,
+    echoGhost: null,
   };
 }
 
@@ -366,6 +369,17 @@ const level2BharosaMatKar = {
 
     const hero = ctx.hero;
     const heroX_t = pxToTileX(hero.x);
+    const groundedNow = Boolean(hero.grounded);
+    if (!state.jump1Recorded && !state.wasGrounded && groundedNow && heroX_t >= 2.2) {
+      state.jump1Recorded = true;
+      state.echoGhost = {
+        x: hero.x,
+        y: hero.y,
+        w: hero.w,
+        h: hero.h,
+      };
+    }
+    state.wasGrounded = groundedNow;
 
     // ─── BEAT 1: Sliding Landing Floor (hero.x >= 9.2t -> +1.4t rightward) ───
     if (!state.floorSlid && heroX_t >= SLIDE_TRIGGER_X_T) {
@@ -507,6 +521,23 @@ const level2BharosaMatKar = {
     // 3. Beat 2 Shy Exit Door + pop-up doormat spike
     drawShySpike(g);
     drawShyExitDoor(g);
+
+    // 4. Harmless Jump 1 profiler echo silhouette (no hitbox/physics effect)
+    if (state.echoGhost) {
+      const eg = state.echoGhost;
+      g.save();
+      g.strokeStyle = 'rgba(17, 17, 17, 0.36)';
+      g.lineWidth = 2;
+      g.setLineDash([4, 3]);
+      g.strokeRect(eg.x, eg.y, eg.w, eg.h);
+      g.setLineDash([]);
+      g.fillStyle = 'rgba(17, 17, 17, 0.5)';
+      g.font = '800 8px "JetBrains Mono", monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      g.fillText('ECHO', eg.x + eg.w * 0.5, eg.y - 3);
+      g.restore();
+    }
   },
 };
 

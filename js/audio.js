@@ -1,5 +1,4 @@
 import { AUDIO_DURATION_ESTIMATES, SOUND_KEYS } from './config.js';
-import { BUILD_MODE, PORTAL_SOUND_MANIFEST } from './config/buildMode.js';
 
 export const AUDIO_CHANNELS = Object.freeze({
   SFX: 'sfx',
@@ -7,7 +6,7 @@ export const AUDIO_CHANNELS = Object.freeze({
   THEME: 'theme',
 });
 
-// Shared copyright-safe royalty-free SFX kept in assets/sounds/ for BOTH direct & portal builds.
+// Shared royalty-free SFX in assets/sounds/.
 export const PACK3_SOUND_PATHS = Object.freeze({
   aadhaar_scan_beep: 'assets/sounds/aadhaar_scan_beep.mp3',
   title_slam_hit: 'assets/sounds/title_slam_hit.mp3',
@@ -32,49 +31,19 @@ export const MEME_SOUND_PATHS = Object.freeze(
   Object.fromEntries(MEME_SOUND_KEYS.map((k) => [k, `assets/sounds/meme/${k}.mp3`]))
 );
 
-export const PORTAL_SOUND_PATHS = Object.freeze(
-  Object.fromEntries(
-    (Array.isArray(PORTAL_SOUND_MANIFEST) ? PORTAL_SOUND_MANIFEST : []).map((k) => [
-      k,
-      `assets/sounds/portal/${k}.mp3`,
-    ])
-  )
-);
-
 /**
- * Resolve sound key -> relative audio URL for a given build mode.
- * Direct mode serves all restored meme MP3s from `assets/sounds/meme/`.
- * Portal mode never requests `assets/sounds/meme/*`, routing only to shared SFX + portal overrides.
+ * Unconditionally resolve all audio keys -> relative MP3 URLs (`assets/sounds/` and `assets/sounds/meme/`).
  */
-export function getResolvedSoundPaths(
-  mode = BUILD_MODE,
-  portalManifest = PORTAL_SOUND_MANIFEST
-) {
-  const paths = {
+export function getResolvedSoundPaths() {
+  return {
     bonk: 'assets/sounds/bonk.mp3',
     click: 'assets/sounds/click.mp3',
     ...PACK3_SOUND_PATHS,
+    ...MEME_SOUND_PATHS,
   };
-
-  if (mode === 'direct') {
-    for (const [k, url] of Object.entries(MEME_SOUND_PATHS)) {
-      paths[k] = url;
-    }
-    return paths;
-  }
-
-  const portalSet = new Set(Array.isArray(portalManifest) ? portalManifest : []);
-  for (const k of MEME_SOUND_KEYS) {
-    if (portalSet.has(k)) {
-      paths[k] = `assets/sounds/portal/${k}.mp3`;
-    }
-  }
-  return paths;
 }
 
-const ACTIVE_SOUND_PATHS = Object.freeze(
-  getResolvedSoundPaths(BUILD_MODE, PORTAL_SOUND_MANIFEST)
-);
+const ACTIVE_SOUND_PATHS = Object.freeze(getResolvedSoundPaths());
 
 export const PACK3_DURATION_ESTIMATES = Object.freeze({
   aadhaar_scan_beep: 0.83,
@@ -83,9 +52,9 @@ export const PACK3_DURATION_ESTIMATES = Object.freeze({
   vault_unlock_clank: 1.89,
   goofy_clown_horn: 2.62,
   challan_whistle: 0.80,
-  dramatic_serial_sting: ACTIVE_SOUND_PATHS.dramatic_serial_sting ? 2.42 : 0.72,
-  kanchana_jumpscare: ACTIVE_SOUND_PATHS.kanchana_jumpscare ? 2.22 : 0.65,
-  meri_jung_sad: ACTIVE_SOUND_PATHS.meri_jung_sad ? 2.62 : 0.90,
+  dramatic_serial_sting: 2.42,
+  kanchana_jumpscare: 2.22,
+  meri_jung_sad: 2.62,
   sarcastic_claps: 2.22,
   kyc_rejected_buzzer: 2.57,
   paint_bucket_splash: 2.42,
@@ -134,7 +103,7 @@ export const CINEMATIC_SOUND_ALIASES = Object.freeze({
   fake_ping_bait: 'whatsapp_ping',
 });
 
-// Chapter 3 zero-KB procedural Web Audio synths (active in BOTH 'direct' & 'portal' builds)
+// Chapter 3 zero-KB procedural Web Audio synths
 export const CHAPTER3_SYNTH_KEYS = Object.freeze([
   'stamp_thud',
   'mouse_click',
@@ -193,18 +162,13 @@ export const PHYSICAL_SYNTH_DURATIONS = Object.freeze({
   phys_respawn: 0.16,
 });
 
-// Pure procedural Web Audio keys:
-// - Direct mode: only engine/Chapter 3/Chapter 4/physical synth effects without MP3 files — zero synth overrides on memes.
-// - Portal mode: meme keys not overridden in assets/sounds/portal/ fall back cleanly to procedural Web Audio stings.
+// Pure procedural Web Audio keys (engine/Chapter 3/Chapter 4/physical feedback synths without MP3 files)
 const SYNTH_ONLY_KEYS = new Set([
   'fake_win',
   'footstep',
   ...CHAPTER3_SYNTH_KEYS,
   ...CHAPTER4_SYNTH_KEYS,
   ...PHYSICAL_SYNTH_KEYS,
-  ...(BUILD_MODE === 'direct'
-    ? []
-    : MEME_SOUND_KEYS.filter((k) => !Object.hasOwn(PORTAL_SOUND_PATHS, k))),
 ]);
 
 const REGISTERED_KEY_SET = new Set([
@@ -317,6 +281,7 @@ const DEFAULT_KEY_OPTIONS = Object.freeze({
 
 export class AudioManager {
   constructor() {
+    defaultAudioManagerInstance = this;
     this.ctx = null;
     this.masterGain = null;
     this.channelGains = {
@@ -567,8 +532,15 @@ export class AudioManager {
   }
 
   hasSound(key) {
+    if (typeof key === 'string' && key.startsWith('syn:')) {
+      const kind = key.split(':')[1];
+      return kind === 'sweep' || kind === 'noise' || kind === 'blip' || kind === 'thud';
+    }
     const resolved = this.resolveSoundKey(key);
-    return REGISTERED_KEY_SET.has(resolved) && this.cache.get(resolved) !== 'missing';
+    return (
+      (REGISTERED_KEY_SET.has(resolved) || SYNTH_ONLY_KEYS.has(resolved)) &&
+      this.cache.get(resolved) !== 'missing'
+    );
   }
 
   warnWishlistOnce(key) {
@@ -842,6 +814,27 @@ export class AudioManager {
   }
 
   play(rawKey, optionsOrVolume = {}) {
+    if (typeof rawKey === 'string' && rawKey.startsWith('syn:')) {
+      const parts = rawKey.split(':');
+      const kind = parts[1];
+      if (!this.ctx || !this.unlocked || this.muted) {
+        return { key: rawKey, channel: AUDIO_CHANNELS.SFX, duration: 0.25, started: false, synth: true };
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (kind === 'sweep') {
+        this.playSynthSweep(Number(parts[2]) || 220, Number(parts[3]) || 660, Number(parts[4]) || 180, parts[5] || 'triangle');
+      } else if (kind === 'noise') {
+        this.playSynthNoise(Number(parts[2]) || 1800, Number(parts[3]) || 140);
+      } else if (kind === 'blip') {
+        this.playSynthBlip(Number(parts[2]) || 880, Number(parts[3]) || 90);
+      } else if (kind === 'thud') {
+        this.playSynthThud(Number(parts[2]) || 110, Number(parts[3]) || 160);
+      }
+      return { key: rawKey, channel: AUDIO_CHANNELS.SFX, duration: 0.25, started: true, synth: true };
+    }
+
     const options =
       typeof optionsOrVolume === 'number'
         ? { volume: optionsOrVolume }
@@ -969,11 +962,11 @@ export class AudioManager {
     }
 
     // Key still downloading/decoding:
-    // - Direct-mode meme SFX queue briefly so real MP3 plays with zero synth override (~10-30ms)
-    // - Shared/Portal SFX play synth immediately for zero-latency press feedback
+    // - Meme SFX queue briefly so real MP3 plays with zero synth override (~10-30ms)
+    // - Core SFX play synth immediately for zero-latency press feedback
     // - MEME/THEME queue briefly so real uncut MP3 starts once decoded
     if (channel === AUDIO_CHANNELS.SFX) {
-      if (BUILD_MODE === 'direct' && Object.hasOwn(MEME_SOUND_PATHS, key)) {
+      if (Object.hasOwn(MEME_SOUND_PATHS, key)) {
         this._pendingSfxPlays.push({
           key,
           channel,
@@ -2523,4 +2516,122 @@ export class AudioManager {
       }
     }
   }
+
+  _prepDirectSynth(channel = AUDIO_CHANNELS.SFX) {
+    if (!this.ctx || !this.unlocked || this.muted) return null;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    const bus = this.channelGains[channel] || this.masterGain;
+    return bus ? { ctx: this.ctx, t: this.ctx.currentTime, bus } : null;
+  }
+
+  playSynthSweep(f0 = 220, f1 = 660, ms = 180, wave = 'triangle', channel = AUDIO_CHANNELS.SFX) {
+    const prep = this._prepDirectSynth(channel);
+    if (!prep) return false;
+    const { ctx, t, bus } = prep;
+    const dur = Math.max(0.02, Math.min(2.0, (Number(ms) || 180) / 1000));
+    const startHz = Math.max(25, Number(f0) || 220);
+    const endHz = Math.max(25, Number(f1) || 660);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = ['sine', 'triangle', 'square', 'sawtooth'].includes(wave) ? wave : 'triangle';
+    osc.frequency.setValueAtTime(startHz, t);
+    osc.frequency.exponentialRampToValueAtTime(endHz, t + dur);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + Math.min(0.015, dur * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+    return true;
+  }
+
+  playSynthNoise(bandpassHz = 1800, ms = 140, channel = AUDIO_CHANNELS.SFX) {
+    const prep = this._prepDirectSynth(channel);
+    if (!prep) return false;
+    const { ctx, t, bus } = prep;
+    const dur = Math.max(0.02, Math.min(1.5, (Number(ms) || 140) / 1000));
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let seed = (0x9e3779b9 ^ Math.round(bandpassHz * 31) ^ sampleCount) >>> 0;
+    for (let i = 0; i < sampleCount; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      data[i] = ((seed / 4294967296) * 2 - 1) * (1 - i / sampleCount);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(Math.max(80, Number(bandpassHz) || 1800), t);
+    filter.Q.setValueAtTime(1.4, t);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.24, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    src.start(t);
+    return true;
+  }
+
+  playSynthBlip(hz = 880, ms = 90, channel = AUDIO_CHANNELS.SFX) {
+    const prep = this._prepDirectSynth(channel);
+    if (!prep) return false;
+    const { ctx, t, bus } = prep;
+    const dur = Math.max(0.02, Math.min(1.0, (Number(ms) || 90) / 1000));
+    const freq = Math.max(40, Number(hz) || 880);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.18, t + Math.min(0.008, dur * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+    return true;
+  }
+
+  playSynthThud(hz = 110, ms = 160, channel = AUDIO_CHANNELS.SFX) {
+    const prep = this._prepDirectSynth(channel);
+    if (!prep) return false;
+    const { ctx, t, bus } = prep;
+    const dur = Math.max(0.03, Math.min(1.2, (Number(ms) || 160) / 1000));
+    const freq = Math.max(35, Number(hz) || 110);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 1.45, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(28, freq * 0.42), t + dur);
+    gain.gain.setValueAtTime(0.36, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+    return true;
+  }
+}
+
+let defaultAudioManagerInstance = null;
+
+export function playSynthSweep(f0 = 220, f1 = 660, ms = 180, wave = 'triangle', audio = defaultAudioManagerInstance) {
+  return audio?.playSynthSweep?.(f0, f1, ms, wave) ?? false;
+}
+
+export function playSynthNoise(bandpassHz = 1800, ms = 140, audio = defaultAudioManagerInstance) {
+  return audio?.playSynthNoise?.(bandpassHz, ms) ?? false;
+}
+
+export function playSynthBlip(hz = 880, ms = 90, audio = defaultAudioManagerInstance) {
+  return audio?.playSynthBlip?.(hz, ms) ?? false;
+}
+
+export function playSynthThud(hz = 110, ms = 160, audio = defaultAudioManagerInstance) {
+  return audio?.playSynthThud?.(hz, ms) ?? false;
 }

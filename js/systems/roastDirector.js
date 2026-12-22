@@ -261,12 +261,50 @@ const JUMP_WINDOW_TICKS = 180; // 3.0s @ 60Hz
 const DEADPAN_SILENCE_TICKS = 18; // 300ms @ 60Hz
 const DEADPAN_BONK_VOLUME = 0.45;
 
+export const ROAST_EMOTIONS = Object.freeze({
+  AMUSED: 'AMUSED',
+  CONDESCENDING: 'CONDESCENDING',
+  SCIENTIFICALLY_CONFIDENT: 'SCIENTIFICALLY_CONFIDENT',
+  DEFENSIVE: 'DEFENSIVE',
+});
+
+export function getEmotionPhaseForSlot(slotIndex = 0) {
+  const idx = Math.max(0, Number(slotIndex) || 0);
+  if (idx >= 30) return ROAST_EMOTIONS.DEFENSIVE;
+  if (idx >= 15) return ROAST_EMOTIONS.SCIENTIFICALLY_CONFIDENT;
+  if (idx >= 8) return ROAST_EMOTIONS.CONDESCENDING;
+  return ROAST_EMOTIONS.AMUSED;
+}
+
+const OUTSMARTED_BY_EMOTION = Object.freeze({
+  [ROAST_EMOTIONS.AMUSED]: {
+    en: Object.freeze(['Wait... you dodged that?', 'Okay, cute reflex.', '...']),
+    hi: Object.freeze(['Arre... bach gaya?', 'Chalo, thik hai.', '...']),
+  },
+  [ROAST_EMOTIONS.CONDESCENDING]: {
+    en: Object.freeze(['Lucky guess. Enjoy it.', 'Pure coincidence.', '...']),
+    hi: Object.freeze(['Tukka lag gaya aaj.', 'Coincidence tha, hero mat ban.', '...']),
+  },
+  [ROAST_EMOTIONS.SCIENTIFICALLY_CONFIDENT]: {
+    en: Object.freeze(['Edge case. Model updated.', 'Variance within tolerance.', '...']),
+    hi: Object.freeze(['Outlier hai tu. Model update kiya.', 'Data mein error tha bas.', '...']),
+  },
+  [ROAST_EMOTIONS.DEFENSIVE]: {
+    en: Object.freeze(['That was statistical noise.', '...Ignore that.', '...']),
+    hi: Object.freeze(['Yeh calibration error tha.', '...Isko bhool jaa.', '...']),
+  },
+});
+
 export class RoastDirector {
-  constructor({ audio = null, ui = null } = {}) {
+  constructor({ audio = null, ui = null, renderer = null } = {}) {
     this.audio = audio;
     this.ui = ui;
+    this.renderer = renderer;
 
     this.activeLevelSlug = null;
+    this.activeLevelIndex = 0;
+    this.emotionPhase = ROAST_EMOTIONS.AMUSED;
+    this._outsmartIdx = 0;
     this.deathSpots = [];
     this.idleSec = 0;
     this.idleFiredThisAttempt = false;
@@ -293,9 +331,35 @@ export class RoastDirector {
     this._ambientCatIdx = 0;
   }
 
-  setDependencies({ audio, ui } = {}) {
+  setDependencies({ audio, ui, renderer } = {}) {
     if (audio !== undefined) this.audio = audio;
     if (ui !== undefined) this.ui = ui;
+    if (renderer !== undefined) this.renderer = renderer;
+  }
+
+  setActiveChapter(levelIndex = 0) {
+    this.activeLevelIndex = Math.max(0, Number(levelIndex) || 0);
+    this.emotionPhase = getEmotionPhaseForSlot(this.activeLevelIndex);
+    return this.emotionPhase;
+  }
+
+  getEmotionPhase() {
+    return this.emotionPhase;
+  }
+
+  onPredictionOutsmarted({ heroX = 480, heroY = 300, forceSilence = false } = {}) {
+    const pack = OUTSMARTED_BY_EMOTION[this.emotionPhase] || OUTSMARTED_BY_EMOTION[ROAST_EMOTIONS.AMUSED];
+    const pool = i18n.isHinglish() ? pack.hi : pack.en;
+    const text = forceSilence ? '...' : pool[this._outsmartIdx % pool.length];
+    this._outsmartIdx += 1;
+    const isSilent = text === '...';
+    this.renderer?.showSelfDeletingBubble?.(heroX, heroY - 18, text, 72);
+    return {
+      text,
+      emotionPhase: this.emotionPhase,
+      strategicSilence: isSilent,
+      selfDeleting: true,
+    };
   }
 
   resetSession() {
@@ -308,6 +372,7 @@ export class RoastDirector {
     this._simTick = 0;
     this._jumpWindow = [];
     this._catIdx = {};
+    this._outsmartIdx = 0;
     this._lastDeliveredText = null;
     this._lastDeathRoastTick = -Infinity;
     this._chokeIdx = 0;

@@ -1,7 +1,10 @@
-import { COLORS, GAME_STATE, LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
+import { COLORS, GAME_STATE, LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from './config.js';
 import { getForgivingHazardBox } from './physics.js';
 import { Player } from './player.js';
+import { i18n } from './systems/i18n.js';
 import { FLOOR_Y, TILE, pxToTileX, pxToTileYFromFloor } from './utils/tiles.js';
+
+export const MERCY_PILL_RECT = Object.freeze({ x: 380, y: 66, w: 200, h: 30 });
 
 export class Renderer {
   constructor(canvas) {
@@ -157,6 +160,20 @@ export class Renderer {
       y: Math.max(58, Math.min(LOGICAL_HEIGHT - 40, y - 22)),
       text,
       timer: duration,
+      maxTimer: duration,
+      selfDeleting: false,
+    };
+  }
+
+  showSelfDeletingBubble(x, y, text, frames = 72) {
+    const duration = Math.max(0.4, (Number(frames) || 72) / 60);
+    this.roastBubble = {
+      x: Math.max(85, Math.min(LOGICAL_WIDTH - 85, x)),
+      y: Math.max(58, Math.min(LOGICAL_HEIGHT - 40, y - 22)),
+      text,
+      timer: duration,
+      maxTimer: duration,
+      selfDeleting: true,
     };
   }
 
@@ -215,9 +232,11 @@ export class Renderer {
     ctxAdapter = null,
     debug = false,
     attempt = 1,
+    attemptFrame = 0,
     timers = [],
     chaosDirector = null,
     themeDirector = null,
+    profiler = null,
   }) {
     const ctx = this.ctx;
     const palette = themeDirector?.getPalette?.() || null;
@@ -331,6 +350,11 @@ export class Renderer {
       this._drawShameGhosts(ctx, ghosts);
     }
 
+    const mercy = state === GAME_STATE.PLAYING ? profiler?.getMercyState?.() : null;
+    if (mercy) {
+      this._drawMercyWorldOverlay(ctx, { mercy, player, level, attemptFrame });
+    }
+
     // Player & particles
     if (player) {
       player.render(ctx);
@@ -397,6 +421,11 @@ export class Renderer {
     // Chapter 2 ChaosDirector top-center Paper-Ink telegraph pill (inert unless armed)
     if (chaosDirector?.armed) {
       chaosDirector.drawTelegraph(ctx);
+    }
+
+    // Voluntary Mercy Arc opt-in pill strictly in top 55% safe zone after 7+ similar failures
+    if (state === GAME_STATE.PLAYING && profiler?.getMercyState?.()?.offerToggle) {
+      this._drawMercyTogglePill(ctx);
     }
 
     // Chapter 2 FeverMetaTrolls Fake Sarcastic Achievement banner (screen-space)
@@ -735,8 +764,100 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawMercyWorldOverlay(ctx, { mercy, player, level, attemptFrame = 0 }) {
+    if (!mercy || !player) return;
+    const cx = mercy.activeCluster?.x ?? (player.x + player.w * 0.5);
+    const cy = mercy.activeCluster?.y ?? (player.y + player.h * 0.5);
+
+    // 3+ similar failures: crisp brief concentric pulse at repeat failure point
+    if (mercy.showCuePulse && mercy.activeCluster && attemptFrame <= 96) {
+      ctx.save();
+      const cycle = (attemptFrame % 32) / 32;
+      const alpha = Math.max(0.18, 0.78 * (1 - cycle * 0.65) * (1 - attemptFrame / 110));
+      ctx.strokeStyle = `rgba(240, 68, 56, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10 + cycle * 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6 + ((cycle + 0.5) % 1) * 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5+ similar failures: directional takeoff chevron ahead of cluster
+    const dir = level?.exit && level.exit.x < cx ? -1 : 1;
+    if (mercy.showTakeoffCue && mercy.activeCluster) {
+      const cueX = Math.max(36, Math.min(LOGICAL_WIDTH - 36, cx - dir * 82));
+      const cueY = Math.max(96, Math.min(FLOOR_Y - 18, cy));
+      ctx.save();
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cueX - dir * 6, cueY - 8);
+      ctx.lineTo(cueX + dir * 6, cueY - 22);
+      ctx.lineTo(cueX + dir * 10, cueY - 12);
+      ctx.stroke();
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#065F46';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('JUMP ▲', cueX, cueY - 26);
+      ctx.restore();
+    }
+
+    // 7+ failures + explicit opt-in: dotted parabolic jump trajectory without physics tampering
+    if (mercy.mercyOptIn) {
+      const originX = player.x + player.w * 0.5;
+      const originY = player.y + player.h * 0.5;
+      const aimDir = Math.abs(player.vx) > 20 ? Math.sign(player.vx) : player.facing || dir;
+      const vx = aimDir * PHYSICS.MAX_RUN_SPEED;
+      const vy0 = PHYSICS.JUMP_VELOCITY;
+      ctx.save();
+      for (let step = 1; step <= 13; step++) {
+        const t = step * 0.052;
+        const px = originX + vx * t;
+        const py = originY + vy0 * t + 0.5 * PHYSICS.GRAVITY * t * t;
+        if (px < 10 || px > LOGICAL_WIDTH - 10 || py < 45 || py > FLOOR_Y) break;
+        const radius = step % 2 === 0 ? 3.2 : 2.3;
+        ctx.fillStyle = '#10B981';
+        ctx.strokeStyle = COLORS.INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawMercyTogglePill(ctx) {
+    const { x, y, w, h } = MERCY_PILL_RECT;
+    const label = i18n.t('mercy_help_btn');
+    ctx.save();
+    ctx.fillStyle = COLORS.INK;
+    ctx.fillRect(x + 3, y + 3, w, h);
+    ctx.fillStyle = '#FFD60A';
+    ctx.strokeStyle = COLORS.INK;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+    ctx.font = '800 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = COLORS.INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + w * 0.5, y + h * 0.5 + 0.5);
+    ctx.restore();
+  }
+
   _drawSpeechBubble(ctx, bubble, viewBounds = null) {
     ctx.save();
+    if (bubble.selfDeleting && bubble.timer < 0.35) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, bubble.timer / 0.35));
+    }
     ctx.font = '700 13px "JetBrains Mono", monospace';
     const paddingX = 12;
     const textWidth = ctx.measureText(bubble.text).width;
@@ -760,10 +881,14 @@ export class Renderer {
     ctx.fillStyle = COLORS.CARD_WHITE;
     ctx.strokeStyle = COLORS.INK;
     ctx.lineWidth = 2.5;
+    if (bubble.selfDeleting) {
+      ctx.setLineDash([5, 3]);
+    }
     ctx.beginPath();
     ctx.roundRect(bx, by, boxW, boxH, 6);
     ctx.fill();
     ctx.stroke();
+    ctx.setLineDash([]);
 
     // Pointer tail
     const tailX = Math.max(bx + 16, Math.min(bx + boxW - 16, bubble.x));

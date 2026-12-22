@@ -1,6 +1,7 @@
 import { AUDIO_CHANNELS } from '../audio.js';
 import { COLORS, LOGICAL_HEIGHT, LOGICAL_WIDTH, PHYSICS } from '../config.js';
 import { rectsOverlap } from '../physics.js';
+import { i18n } from '../systems/i18n.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, pxToTileYFromFloor, rectTiles } =
@@ -158,6 +159,8 @@ function makeState() {
     bossFacing: -1, // -1 looking left
 
     carpetActive: true,
+    traitBadgeFrames: 150,
+    traitSummary: 'AAM_AADMI · STEADY · MED',
     carpetBurnTimer: 0,
     carpetPlatform: buildIntroCarpetPlatform(),
 
@@ -208,6 +211,13 @@ function syncWorldPlatforms(ctx) {
 function resetState(ctx) {
   state = makeState();
   state.disposed = false;
+  const snap = ctx?.profiler?.getProfileSnapshot?.();
+  const traits = snap?.traits || ctx?.profiler?.getTraits?.() || {};
+  const arch = snap?.archetype?.name || ctx?.profiler?.getArchetype?.()?.name || 'AAM_AADMI';
+  const pace = String(traits.pace || 'STEADY').toUpperCase();
+  const hold = String(traits.jumpHold || 'MED').toUpperCase();
+  state.traitBadgeFrames = 150;
+  state.traitSummary = `${arch} · ${pace} · ${hold}`;
   syncWorldPlatforms(ctx);
   if (ctx?.world?.exit) {
     ctx.world.exit.hidden = true;
@@ -1292,6 +1302,7 @@ const levelBhagDarwaza = {
     if (state.disposed) return;
 
     state.animFrames += 1;
+    if (state.traitBadgeFrames > 0) state.traitBadgeFrames -= 1;
     if (state.hurtFlashFrames > 0) state.hurtFlashFrames -= 1;
     if (state.wrapCooldownFrames > 0) state.wrapCooldownFrames -= 1;
     if (state.tearFlashFrames > 0) state.tearFlashFrames -= 1;
@@ -1447,6 +1458,30 @@ const levelBhagDarwaza = {
     }
 
     drawBossHud(g);
+
+    if (state.traitBadgeFrames > 0 && state.traitSummary) {
+      const bx = 290;
+      const by = 62;
+      const bw = 380;
+      const bh = 28;
+      g.save();
+      g.fillStyle = INK_DARK;
+      g.fillRect(bx + 3, by + 3, bw, bh);
+      g.fillStyle = '#FFFDF8';
+      g.strokeStyle = INK_DARK;
+      g.lineWidth = 2.5;
+      g.fillRect(bx, by, bw, bh);
+      g.strokeRect(bx, by, bw, bh);
+      g.fillStyle = VERMILION;
+      g.fillRect(bx + 5, by + 5, 6, bh - 10);
+      g.fillStyle = INK_DARK;
+      g.font = '800 10px "JetBrains Mono", monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const prefix = i18n.pick('HABITS:', 'AADAT:');
+      g.fillText(`${prefix} ${state.traitSummary}`, bx + bw * 0.5 + 3, by + bh * 0.5 + 0.5, bw - 20);
+      g.restore();
+    }
   },
 };
 

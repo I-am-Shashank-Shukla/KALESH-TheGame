@@ -1738,7 +1738,7 @@ function writePostingSheet(reportsByFile) {
 
 All links below assume direct web launch:
 - **Instagram Reels / YouTube Shorts Bio CTA:** \`https://kalesh-thegame.pages.dev\`
-- **Reddit / X / Indie Threads Link:** \`https://kalesh-thegame.itch.io/kalesh\`
+- **Reddit / X / Indie Threads Link:** \`https://kalesh-thegame.pages.dev\`
 
 ---
 
@@ -1752,7 +1752,7 @@ All links below assume direct web launch:
 | **04** | \`04_reel_jump_emi_or_floor.mp4\` | 9:16 (${dur('04_reel_jump_emi_or_floor.mp4')}) | LVL 17 Jump Ka EMI (7 jump budget seizure) | What if you only got 7 jumps per level on EMI? 😭💸 #indiegame #gamedesign #ragequit #kalesh | Jump budget ran out right before the ledge 💀 Try Level 17 free: https://kalesh-thegame.pages.dev |
 | **05** | \`05_reel_chaos_montage.mp4\` | 9:16 (${dur('05_reel_chaos_montage.mp4')}) | **PIN THIS REEL:** 5 betrayals in 14s | 5 ways KALESH ruins your trust in under 15 seconds 💀 Doors run away, Mom calls mid-jump, and 1% battery panics you. | Comment your death count on Level 2 👇 Play free (zero installs): https://kalesh-thegame.pages.dev |
 | **06** | \`06_reel_impossible_vs_bot.mp4\` | 9:16 (${dur('06_reel_impossible_vs_bot.mp4')}) | Comment Bait: Fail vs Deterministic QA Bot Clear | Playtesters called Level 2 unfair, so I made the deterministic QA bot beat it with 0 deaths 🤖👀 | Drop your attempt count below! Think you can beat the bot? 👉 https://kalesh-thegame.pages.dev |
-| **07** | \`07_reddit_landscape_trailer.mp4\` | 16:9 (${dur('07_reddit_landscape_trailer.mp4')}) | Widescreen full-bleed trailer (Reddit / X / LinkedIn) | I built a 26-stage Paper-Ink rage-bait platformer in vanilla HTML5 Canvas & ES6 modules with zero runtime dependencies and 107 automated deterministic Playwright QA bots verifying every trap & clear. | Try all 26 chambers free in browser (or itch.io): https://kalesh-thegame.itch.io/kalesh |
+| **07** | \`07_reddit_landscape_trailer.mp4\` | 16:9 (${dur('07_reddit_landscape_trailer.mp4')}) | Widescreen full-bleed trailer (Reddit / X / LinkedIn) | I built a Paper-Ink rage-bait platformer in vanilla HTML5 Canvas & ES6 modules with zero runtime dependencies and automated deterministic Playwright QA bots verifying every trap & clear. | Try all chambers free in browser: https://kalesh-thegame.pages.dev |
 
 ---
 

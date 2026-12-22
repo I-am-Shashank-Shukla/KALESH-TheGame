@@ -140,6 +140,7 @@ function makeState(attempt = 1) {
     patchBannerTotal: PATCH_BANNER_FRAMES,
     rotateBtn: null,
     disposed: false,
+    habitU: 0.5,
     lastHeroArena: { ax: 1.5, ay: 0 },
   };
 }
@@ -867,6 +868,10 @@ const levelRotate = {
 
   init(ctx) {
     state = makeState(ctx.attempt);
+    const snapU = ctx.profiler?.getProfileSnapshot?.()?.metrics?.landingOffsetU ?? ctx.profiler?.getMetrics?.()?.landingOffsetU;
+    if (Number.isFinite(Number(snapU))) {
+      state.habitU = Math.max(0.1, Math.min(0.9, Number(snapU)));
+    }
     state.disposed = false;
     resetWorldGeometry(ctx, ctx.attempt);
     mountRotateWidget(ctx);
@@ -875,6 +880,10 @@ const levelRotate = {
 
   onRespawn(ctx) {
     state = makeState(ctx.attempt);
+    const snapU = ctx.profiler?.getProfileSnapshot?.()?.metrics?.landingOffsetU ?? ctx.profiler?.getMetrics?.()?.landingOffsetU;
+    if (Number.isFinite(Number(snapU))) {
+      state.habitU = Math.max(0.1, Math.min(0.9, Number(snapU)));
+    }
     state.disposed = false;
     resetWorldGeometry(ctx, ctx.attempt);
     mountRotateWidget(ctx);
@@ -974,6 +983,22 @@ const levelRotate = {
     for (const h of ctx.world.hazards) {
       if (!h.disabled) drawDirectionalSpikes(g, h);
     }
+    // Subtle habitual-landing ink ring in arena ledge space (zero hitbox impact)
+    const ringRect = arenaRectToCanvas({
+      ax: 6.2 + state.habitU * 2.7,
+      ay: 4.5,
+      aw: 0.9,
+      ah: 0.2,
+    });
+    g.save();
+    g.strokeStyle = 'rgba(17, 17, 17, 0.45)';
+    g.lineWidth = 2;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    g.ellipse(ringRect.x + ringRect.w * 0.5, ringRect.y + ringRect.h, 15, 4, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
     if (ctx.debug) {
       drawArenaF3Grid(g);
     }

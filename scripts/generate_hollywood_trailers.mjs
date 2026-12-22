@@ -622,7 +622,7 @@ async function renderCinemaCardPng(
     text-transform: uppercase;
   }
   .cta-top { color: #FFFFFF; margin-bottom: 4px; }
-  .badge-itch {
+  .badge-web {
     background: #FFFFFF;
     color: #111111;
     border: 3px solid #111111;
@@ -661,7 +661,7 @@ async function renderCinemaCardPng(
         ${ctaTop ? `<div class="cta-top">${escapeHtml(ctaTop)}</div>` : ''}
         ${ctaBottom ? `<div>${escapeHtml(ctaBottom)}</div>` : ''}
       </div>` : ''}
-    ${badgeLeft ? `<div class="badge-itch">${escapeHtml(badgeLeft)}</div>` : ''}
+    ${badgeLeft ? `<div class="badge-web">${escapeHtml(badgeLeft)}</div>` : ''}
   </div>
 </body>
 </html>`;
@@ -2223,7 +2223,7 @@ async function buildTrailer01(browser, baseUrl, tmpDir) {
         lines: ['26 LEVELS. ZERO MERCY.', [{ text: 'TRUST NOBODY.', red: true }]],
         ctaTop: 'PLAY FREE IN BROWSER · NO DOWNLOAD · PHONE & PC',
         ctaBottom: 'KALESH-THEGAME.PAGES.DEV',
-        badgeLeft: 'ALSO PLAYABLE ON ITCH.IO',
+        badgeLeft: '36 HANDCRAFTED LEVELS',
       },
       (t0) => {
         cues.push({ path: cinemaWav('cinema_braaam'), delaySec: t0, maxDurSec: 2.2, gain: 1.05 });
@@ -2469,7 +2469,7 @@ async function buildTrailer02(browser, baseUrl, tmpDir) {
         lines: ['26 HANDCRAFTED TROLL LEVELS', [{ text: 'BEAT LEVEL 5 IN UNDER 10 DEATHS.', red: true }]],
         ctaTop: 'PROVE IT · NO DOWNLOAD · PHONE & PC',
         ctaBottom: 'PLAY FREE NOW · KALESH-THEGAME.PAGES.DEV',
-        badgeLeft: 'ALSO ON ITCH.IO',
+        badgeLeft: 'INSTANT WEB PLAY',
       },
       end9, end16
     );
@@ -2515,20 +2515,20 @@ All 4 launch trailers live in \`exports/final_trailers/\` with normalized master
 
 ## Trailer 1 — "THE BETRAYAL" (Hollywood Horror-Suspense Parody)
 - **Vertical (Reels / Shorts):** \`trailer01_hollywood_suspense_9x16.mp4\` (${info('trailer01_hollywood_suspense_9x16.mp4')})
-- **Widescreen (YouTube / Reddit / itch.io):** \`trailer01_hollywood_suspense_16x9.mp4\` (${info('trailer01_hollywood_suspense_16x9.mp4')})
+- **Widescreen (YouTube / Reddit / Web):** \`trailer01_hollywood_suspense_16x9.mp4\` (${info('trailer01_hollywood_suspense_16x9.mp4')})
 - **Video Title:** \`KALESH — Official "The Betrayal" Launch Trailer (Free Browser Rage Platformer)\`
 - **Reels / Shorts Caption:** \`Thought this was a normal platformer until the exit door ran away 💀 Watch till the post-credits scene 😭 #indiegame #browsergame #ragegame #leveldevil #kalesh\`
-- **Reddit / YouTube Description:** \`I built KALESH — a 26-level Paper-Ink rage-bait platformer in pure vanilla JS & HTML5 Canvas where the floors, doors, and even fake system popups lie to you. Plays free instantly in phone portrait, landscape, and desktop browsers (zero downloads): https://kalesh-thegame.pages.dev | itch.io: https://kalesh-thegame.itch.io/kalesh\`
-- **Pinned Comment:** \`Did you survive past Level 2? Play all 26 levels free right in your phone browser: https://kalesh-thegame.pages.dev 🎮🔥\`
+- **Reddit / YouTube Description:** \`I built KALESH — a Paper-Ink rage-bait platformer in pure vanilla JS & HTML5 Canvas where the floors, doors, and even fake system popups lie to you. Plays free instantly in phone portrait, landscape, and desktop browsers (zero downloads): https://kalesh-thegame.pages.dev\`
+- **Pinned Comment:** \`Did you survive past Level 2? Play free right in your phone browser: https://kalesh-thegame.pages.dev 🎮🔥\`
 
 ---
 
 ## Trailer 2 — "26 WAYS TO LOSE YOUR MIND" (Action-Comedy Death Countdown)
 - **Vertical (Reels / Shorts):** \`trailer02_comedy_death_trailer_9x16.mp4\` (${info('trailer02_comedy_death_trailer_9x16.mp4')})
-- **Widescreen (YouTube / Reddit / itch.io):** \`trailer02_comedy_death_trailer_16x9.mp4\` (${info('trailer02_comedy_death_trailer_16x9.mp4')})
+- **Widescreen (YouTube / Reddit / Web):** \`trailer02_comedy_death_trailer_16x9.mp4\` (${info('trailer02_comedy_death_trailer_16x9.mp4')})
 - **Video Title:** \`KALESH — "26 Ways To Lose Your Mind" | Official Action-Comedy Trailer\`
 - **Reels / Shorts Caption:** \`"A 2D browser game? Easy. First try." -> 48 deaths later 💀 Beat Level 5 in under 10 deaths and drop your proof 👇 #indiegame #gamingindia #trollgame #browsergame #funnygaming\`
-- **Reddit / YouTube Description:** \`Think KALESH is unfair? Wait for the deterministic QA bot to clear it with 0 deaths in 3 seconds 🤖 Challenge: clear Level 5 in under 10 deaths in your browser: https://kalesh-thegame.pages.dev | itch.io: https://kalesh-thegame.itch.io/kalesh\`
+- **Reddit / YouTube Description:** \`Think KALESH is unfair? Wait for the deterministic QA bot to clear it with 0 deaths in 3 seconds 🤖 Challenge: clear Level 5 in under 10 deaths in your browser: https://kalesh-thegame.pages.dev\`
 - **Pinned Comment:** \`Can you beat Level 5 in under 10 deaths? Screenshot your BP Medical Report from the game 👇 https://kalesh-thegame.pages.dev\`
 
 ---

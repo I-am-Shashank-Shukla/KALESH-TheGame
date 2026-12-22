@@ -8,7 +8,6 @@ import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
 import { i18n } from './systems/i18n.js';
-import { platformAdapter } from './systems/platformAdapter.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
@@ -242,9 +241,6 @@ function bootstrap() {
         levelManager.load(targetIndex);
         roastDirector.resetLevel(levelManager.level?.slug);
         ui.syncCareerUi?.();
-        platformAdapter.gameplayStart?.();
-      } else if (ui.isTitleScreenVisible?.()) {
-        platformAdapter.gameplayStop?.();
       }
     } finally {
       levelManager.setDemoMode(false);
@@ -313,6 +309,7 @@ function bootstrap() {
     },
     onResetAiProfile: () => {
       levelManager.profiler?.reset?.();
+      levelManager.profiler?.beginEncounter?.(levelManager.level?.slug || '');
       levelManager.playstyleProfiler?.resetAttempt?.({
         slug: levelManager.level?.slug || '',
         isChapter2: levelManager.activeIndex >= 15,
@@ -330,7 +327,6 @@ function bootstrap() {
       }
       audio.stopMeme();
       audio.stopTheme();
-      platformAdapter.gameplayStop();
       ui.showTitleScreen({
         onStart: (targetIndex) => handlePlayStart(targetIndex),
       });
@@ -341,38 +337,7 @@ function bootstrap() {
   });
   renderer.setReducedMotion(Boolean(ui.settings?.reducedMotion));
 
-  let preAdMuted = audio.muted;
-  platformAdapter.setAdHandlers({
-    onAdStarted: () => {
-      preAdMuted = audio.pauseForAd();
-      ui?.setMutedState(true);
-      ui?.setPausedModalState?.(true);
-    },
-    onAdFinished: () => {
-      const restored = audio.resumeFromAd(preAdMuted);
-      ui?.setMutedState(restored);
-      ui?.setPausedModalState?.(false);
-      lastTime = performance.now();
-      accumulator = 0;
-    },
-  });
-  platformAdapter.setSettingsChangeHandler((settings) => {
-    if (platformAdapter.isAdPaused?.() || userToggledMute) return;
-    if (typeof settings?.muteAudio === 'boolean') {
-      audio.setMuted(settings.muteAudio);
-      ui?.setMutedState(settings.muteAudio);
-    }
-  });
-  void platformAdapter.init().then(() => {
-    if (!userToggledMute && !platformAdapter.isAdPaused?.()) {
-      const sdkMute = platformAdapter.shouldMuteAudio();
-      audio.setMuted(Boolean(sdkMute));
-      ui?.setMutedState(Boolean(sdkMute));
-    }
-    ui?.syncPortalCompliance?.();
-  });
-
-  roastDirector.setDependencies({ ui });
+  roastDirector.setDependencies({ ui, renderer });
   feverMetaTrolls.setDependencies({ audio, ui });
   renderer.setMetaOverlay(feverMetaTrolls);
 
@@ -391,6 +356,7 @@ function bootstrap() {
     audio,
     renderer,
     ui,
+    roastDirector,
     isBotMode: isAutomatedMode,
     canRunAiDemo: (slug) => Boolean(bots?.resolveDemoBot(slug, levelManager?.attempt || 1)),
     onRequestAiDemo: ({ slug }) => {
@@ -437,7 +403,6 @@ function bootstrap() {
   ]);
   levelManager.load(0);
   syncPortraitGate();
-  platformAdapter.gameplayStop();
   ui.showTitleScreen({
     onStart: (targetIndex) => handlePlayStart(targetIndex),
   });
@@ -535,7 +500,6 @@ function bootstrap() {
     feverMetaTrolls,
     i18n,
     shareCard,
-    platformAdapter,
     telemetry,
     startIntro: (idx = 0) => startIntroCutscene(idx),
     startAiDemo: (opts) => startAiBotDemo(opts),
@@ -731,7 +695,7 @@ function bootstrap() {
       return;
     }
 
-    if (portraitPaused || ui.isPortraitLocked?.() || platformAdapter.isAdPaused()) {
+    if (portraitPaused || ui.isPortraitLocked?.()) {
       lastTime = now;
       accumulator = 0;
       input.consumeGlobalEdges();

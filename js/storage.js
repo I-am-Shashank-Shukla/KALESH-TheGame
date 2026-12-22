@@ -1,5 +1,4 @@
 import { i18n } from './systems/i18n.js';
-import { platformAdapter } from './systems/platformAdapter.js';
 import {
   createDefaultPlaystyleData,
   sanitizePlaystyleData,
@@ -316,8 +315,7 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
 
 export function buildRoastShareText({ levels = [], activeIndex = 0, url = window.location.href } = {}) {
   const summary = summarizeProgress(levels, activeIndex);
-  const hideUrl = Boolean(platformAdapter.isPortalRestricted?.());
-  const tail = hideUrl ? '' : ` 👉 ${url}`;
+  const tail = ` 👉 ${url}`;
   if (summary.season1Cleared) {
     return i18n.pick(
       `I cleared all ${summary.totalPlayable} KALESH stages in ${summary.careerDeaths} deaths 💀 '${summary.hardestLevelName}' broke my sanity! Beat my death count if you dare.${tail}`,

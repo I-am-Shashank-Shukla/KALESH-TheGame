@@ -4,7 +4,6 @@
  * zero ctx.filter, zero Math.random(), zero level-loop allocations).
  */
 import { i18n } from './i18n.js';
-import { platformAdapter } from './platformAdapter.js';
 
 export const BP_CARD_WIDTH = 1080;
 export const BP_CARD_HEIGHT = 1350;
@@ -359,8 +358,7 @@ export class ShareCardGenerator {
       stampY + 86
     );
 
-    // Footer CTA Strip (outbound URL hidden automatically on portal builds)
-    const hideExternalUrl = Boolean(platformAdapter.isPortalRestricted?.());
+    // Footer CTA Strip
     const footH = 96;
     const footY = cardY + cardH - footH - 24;
     ctx.fillStyle = AMBER;
@@ -371,18 +369,10 @@ export class ShareCardGenerator {
 
     ctx.fillStyle = INK;
     ctx.font = '800 30px "Space Grotesk", sans-serif';
-    ctx.fillText(
-      hideExternalUrl
-        ? 'OFFICIAL DIAGNOSTIC REPORT · KALESH'
-        : 'PLAY FREE: kalesh-thegame.pages.dev',
-      BP_CARD_WIDTH * 0.5,
-      footY + 36
-    );
+    ctx.fillText('PLAY FREE: kalesh-thegame.pages.dev', BP_CARD_WIDTH * 0.5, footY + 36);
     ctx.font = '800 18px "JetBrains Mono", monospace';
     ctx.fillText(
-      hideExternalUrl
-        ? i18n.pick('CHECK YOUR BLOOD PRESSURE TOO', 'APNA BP BHI CHECK KARO')
-        : i18n.pick('CHALLENGE A FRIEND · CHECK THEIR BP TOO', 'CHALLENGE A FRIEND · UNKA BHI BP CHECK KARO'),
+      i18n.pick('CHALLENGE A FRIEND · CHECK THEIR BP TOO', 'CHALLENGE A FRIEND · UNKA BHI BP CHECK KARO'),
       BP_CARD_WIDTH * 0.5,
       footY + 72
     );
@@ -393,15 +383,12 @@ export class ShareCardGenerator {
   async shareReport(reportData = {}, { telemetry = null, onNotify = null } = {}) {
     const canvas = this.renderToCanvas(reportData);
     const diag = computeMedicalDiagnosis(reportData.totalDeaths || 0);
-    const hideUrl = Boolean(platformAdapter.isPortalRestricted?.());
     const deathsVal = reportData.totalDeaths || 0;
     const baseText = i18n.pick(
       `My KALESH BP Report: ${diag.bpReading} (${diag.diagnosis}) 💀 ${deathsVal} deaths!`,
       `Mera KALESH BP Report aaya: ${diag.bpReading} (${diag.diagnosis}) 💀 ${deathsVal} deaths!`
     );
-    const shareText = hideUrl
-      ? baseText
-      : `${baseText} ${i18n.pick('Check yours:', 'Tu check kar:')} https://kalesh-thegame.pages.dev`;
+    const shareText = `${baseText} ${i18n.pick('Check yours:', 'Tu check kar:')} https://kalesh-thegame.pages.dev`;
 
     telemetry?.recordShare?.(reportData.levelSlug || null);
 

@@ -1,5 +1,6 @@
 import { AUDIO_CHANNELS } from '../audio.js';
 import { COLORS, LOGICAL_HEIGHT, PHYSICS } from '../config.js';
+import { i18n } from '../systems/i18n.js';
 import { tiles } from '../utils/tiles.js';
 
 const { FLOOR_Y, FLOOR_H, TILE, tx, tyFromFloor, tw, th, pxToTileX, rectTiles } = tiles;
@@ -100,6 +101,10 @@ function makeState() {
     sliderWidget: null,
     keyUnbinders: [],
     disposed: false,
+    reticleX: tx(DEST_START_X) + tw(0.75),
+    reticleY: DEST_FLOOR.y - 16,
+    reticleState: 'tracking', // 'tracking' | 'outsmarted'
+    reticleRecorded: false,
   };
 }
 
@@ -722,6 +727,23 @@ const levelBassBadla = {
     plat.dx = 0;
     plat.dy = 0;
 
+    // Track baitable dotted crosshair reticle on DEST_FLOOR edge (purely non-blocking callback)
+    if (
+      state.reticleState === 'tracking' &&
+      hero.grounded &&
+      hero.x + hero.w * 0.5 >= tx(DEST_START_X) &&
+      hero.y + hero.h <= DEST_FLOOR.y + 8
+    ) {
+      const heroCx = hero.x + hero.w * 0.5;
+      if (Math.abs(heroCx - state.reticleX) >= 14) {
+        state.reticleState = 'outsmarted';
+        if (!state.reticleRecorded) {
+          state.reticleRecorded = true;
+          ctx.recordPredictionBroken?.(1);
+        }
+      }
+    }
+
     // Zero-slip vertical carry: update hero cleanly with speaker top without double-applying dy
     if (wasOnSpeaker && hero.vy >= 0) {
       hero.y = nextTopY - hero.h;
@@ -784,6 +806,35 @@ const levelBassBadla = {
   drawForeground(ctx, g) {
     void ctx;
     drawParticlesAndRings(g);
+    const rx = state.reticleX;
+    const ry = state.reticleY;
+    const out = state.reticleState === 'outsmarted';
+    g.save();
+    g.strokeStyle = out ? '#10B981' : '#F04438';
+    g.lineWidth = 2;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    g.arc(rx, ry, 13, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(rx - 17, ry);
+    g.lineTo(rx - 6, ry);
+    g.moveTo(rx + 6, ry);
+    g.lineTo(rx + 17, ry);
+    g.moveTo(rx, ry - 17);
+    g.lineTo(rx, ry - 6);
+    g.moveTo(rx, ry + 6);
+    g.lineTo(rx, ry + 17);
+    g.stroke();
+    if (out) {
+      g.fillStyle = '#065F46';
+      g.font = '800 8.5px "JetBrains Mono", monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      g.fillText(i18n.pick('OUTSMARTED', 'CHAKMA!'), rx, ry - 19);
+    }
+    g.restore();
   },
 };
 

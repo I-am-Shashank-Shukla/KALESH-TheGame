@@ -1,7 +1,6 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
 import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
 import { i18n } from './systems/i18n.js';
-import { platformAdapter } from './systems/platformAdapter.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import {
@@ -176,6 +175,7 @@ export class UIManager {
     this.bannerEyebrow = document.getElementById('banner-eyebrow');
     this.bannerTitle = document.getElementById('banner-title');
     this.bannerStats = document.getElementById('banner-stats');
+    this.proofAssistedTagEl = document.getElementById('proof-assisted-tag');
     this.proofLevelTagEl = document.getElementById('proof-level-tag');
     this.proofLabelDeathsEl = document.getElementById('proof-label-deaths');
     this.proofLabelTimeEl = document.getElementById('proof-label-time');
@@ -279,7 +279,6 @@ export class UIManager {
     this._buildTeaserGrids();
     this.applySettings();
     this.applyLocale();
-    this.syncPortalCompliance();
     this.syncPortraitLock();
     this.syncStageLayout();
     this.syncResponsiveHints();
@@ -884,17 +883,6 @@ export class UIManager {
     }
   }
 
-  syncPortalCompliance() {
-    const restricted = Boolean(platformAdapter.isPortalRestricted?.());
-    document.body.classList.toggle('is-portal-restricted', restricted);
-    if (restricted) {
-      for (const anchor of document.querySelectorAll('a[href^="http"]')) {
-        anchor.classList.add('hidden');
-        anchor.setAttribute('aria-hidden', 'true');
-      }
-    }
-  }
-
   _startMenuTicker() {
     this._stopMenuTicker();
     if (!this.menuTickerEl) return;
@@ -984,10 +972,8 @@ export class UIManager {
         const sharePayload = {
           title: 'KALESH — Trust Nobody',
           text: shareText,
+          url: window.location.href,
         };
-        if (!platformAdapter.isPortalRestricted?.()) {
-          sharePayload.url = window.location.href;
-        }
         await navigator.share(sharePayload);
         this.audio.play('whatsapp_ping');
         this.showToast(i18n.t('toast_share_ok'), 3000);
@@ -1797,6 +1783,7 @@ export class UIManager {
     levelCode = '',
     hasNext,
     hasBpReport = false,
+    assisted = false,
     levelSlug = null,
     onReplay,
     onNext,
@@ -1814,6 +1801,10 @@ export class UIManager {
 
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = i18n.t('stage_clear_eyebrow');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.textContent = i18n.t('proof_assisted_badge');
+      this.proofAssistedTagEl.classList.toggle('hidden', !assisted);
     }
     if (this.proofLevelTagEl) {
       this.proofLevelTagEl.textContent = tagCode;
@@ -1925,6 +1916,7 @@ export class UIManager {
     ghosts = 0,
     elapsedSec = 0,
     predictionsBroken = 0,
+    assisted = false,
     hasNext = false,
     onNext = null,
     onReplay,
@@ -1936,6 +1928,10 @@ export class UIManager {
     const formattedTime = this._formatProofTime(elapsedSec);
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_s1');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.textContent = i18n.t('proof_assisted_badge');
+      this.proofAssistedTagEl.classList.toggle('hidden', !assisted);
     }
     if (this.proofLevelTagEl) {
       this.proofLevelTagEl.textContent = 'CH 1 · LVL 15';

@@ -8,9 +8,19 @@ import {
 } from '../js/systems/playstyleProfiler.js';
 import {
   CHAPTER3_SYNTH_KEYS,
+  MEME_SOUND_PATHS,
   getResolvedSoundPaths,
 } from '../js/audio.js';
-import { BUILD_MODE, PORTAL_SOUND_MANIFEST } from '../js/config/buildMode.js';
+import {
+  ROAST_EMOTIONS,
+  RoastDirector,
+  getEmotionPhaseForSlot,
+} from '../js/systems/roastDirector.js';
+import {
+  ACT_BANNER_FRAMES,
+  REG_TELL_FRAMES,
+  assertJumpBudget,
+} from '../js/levels/chapter3Helpers.js';
 
 function assertNoNaN(obj, label = 'value') {
   if (typeof obj === 'number') {
@@ -28,11 +38,10 @@ function assertNoNaN(obj, label = 'value') {
   }
 }
 
-// 1. Source hygiene: zero Math.random() / Date.now(), BUILD_MODE='direct' intact
+// 1. Source hygiene: zero Math.random() / Date.now()
 const profilerSrc = fs.readFileSync(path.resolve('js/systems/playstyleProfiler.js'), 'utf8');
 assert.equal(/Math\.random\s*\(/.test(profilerSrc), false, 'playstyleProfiler.js must not call Math.random()');
 assert.equal(/Date\.now\s*\(/.test(profilerSrc), false, 'playstyleProfiler.js must not call Date.now()');
-assert.equal(BUILD_MODE, 'direct', 'BUILD_MODE must remain direct');
 
 // 2. Default AAM_AADMI + zero NaN on fresh profiler
 const save0 = {};
@@ -212,13 +221,71 @@ assert.deepEqual(Object.keys(p0.getTraits()).sort(), ['hold', 'jumps', 'pace', '
   assert.ok(PROFILER_ARCHETYPES.includes('COPYCAT'));
 }
 
-// 10. Dual-mode audio routing check for 8 new Chapter 3 zero-KB synths
+// 10. Unconditional audio routing check for 8 Chapter 3 zero-KB synths & meme MP3s
 assert.equal(CHAPTER3_SYNTH_KEYS.length, 8);
-const direct = getResolvedSoundPaths('direct', PORTAL_SOUND_MANIFEST);
-const portal = getResolvedSoundPaths('portal', PORTAL_SOUND_MANIFEST);
+const resolvedPaths = getResolvedSoundPaths();
 for (const k of CHAPTER3_SYNTH_KEYS) {
-  assert.equal(direct[k], undefined, `${k} must be 0-KB synth, not MP3 path in direct mode`);
-  assert.equal(portal[k], undefined, `${k} must be 0-KB synth, not MP3 path in portal mode`);
+  assert.equal(resolvedPaths[k], undefined, `${k} must be 0-KB synth, not MP3 path`);
+}
+for (const [k, url] of Object.entries(MEME_SOUND_PATHS)) {
+  assert.equal(resolvedPaths[k], url, `${k} must unconditionally resolve to ${url}`);
 }
 
-console.log('ALL playstyleProfiler & Chapter 3 synth unit checks PASSED!');
+// 11. Checkpoint 2+3: frozen profileSnapshot, similarFailures Mercy Arc (3/5/7), RoastDirector arc & Chapter 3 jump budget
+{
+  const p = createProfiler({});
+  p.beginAttempt({ levelId: 'warmup_hist', attempt: 1 });
+  for (let f = 0; f < 40; f++) p.onFrame(f, { keys: { right: true }, xNorm: f / 40 });
+  p.endAttempt('win');
+
+  const snap = p.beginEncounter('sandbox');
+  assert.equal(snap.levelId, 'sandbox');
+  const snapStartAvg = snap.metrics.avgAttemptMs;
+
+  for (let i = 1; i <= 7; i++) {
+    p.beginAttempt({ levelId: 'sandbox', attempt: i });
+    for (let f = 0; f < 60; f++) p.onFrame(f, { keys: { right: true }, xNorm: f / 60 });
+    p.onDeath('spike_gap', { x: 420 + ((i % 3) - 1) * 16, y: 400, f: 59 });
+    p.endAttempt('death');
+    // Snapshot stays frozen within encounter regardless of retries
+    assert.equal(p.getProfileSnapshot().metrics.avgAttemptMs, snapStartAvg);
+  }
+
+  assert.equal(p.getSimilarFailures(), 7);
+  let mercy = p.getMercyState();
+  assert.equal(mercy.showCuePulse, true);
+  assert.equal(mercy.showTakeoffCue, true);
+  assert.equal(mercy.offerToggle, true);
+  assert.equal(p.isAssisted(), false);
+
+  mercy = p.acceptMercy();
+  assert.equal(mercy.mercyOptIn, true);
+  assert.equal(mercy.offerToggle, false);
+  assert.equal(p.isAssisted(), true);
+
+  // RoastDirector 3-chapter emotional arc + outsmarted self-deleting bubble
+  assert.equal(getEmotionPhaseForSlot(0), ROAST_EMOTIONS.AMUSED);
+  assert.equal(getEmotionPhaseForSlot(15), ROAST_EMOTIONS.SCIENTIFICALLY_CONFIDENT);
+  assert.equal(getEmotionPhaseForSlot(30), ROAST_EMOTIONS.DEFENSIVE);
+  let lastBubble = null;
+  const rd = new RoastDirector({
+    renderer: {
+      showSelfDeletingBubble: (x, y, text, frames) => {
+        lastBubble = { x, y, text, frames };
+      },
+    },
+  });
+  rd.setActiveChapter(0);
+  const out = rd.onPredictionOutsmarted({ heroX: 500, heroY: 280 });
+  assert.equal(out.selfDeleting, true);
+  assert.ok(lastBubble && lastBubble.frames === 72);
+
+  // Chapter 3 shared helpers invariants
+  assert.equal(REG_TELL_FRAMES, 60);
+  assert.equal(ACT_BANNER_FRAMES, 60);
+  const okBudget = assertJumpBudget(1.7, 1.4);
+  assert.equal(okBudget.ok, true);
+  assert.throws(() => assertJumpBudget(4.0, 1.0), /exceeds absolute apex|Jump budget/);
+}
+
+console.log('ALL playstyleProfiler, Mercy Arc, RoastDirector & Chapter 3 helper checks PASSED!');

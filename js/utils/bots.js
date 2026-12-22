@@ -1,5 +1,4 @@
 import { FIXED_DT, GAME_STATE, SOUND_KEYS } from '../config.js';
-import { BUILD_MODE, PORTAL_SOUND_MANIFEST } from '../config/buildMode.js';
 import {
   MEME_SOUND_PATHS,
   PACK3_SOUND_PATHS,
@@ -12,7 +11,6 @@ import { THEME_ERAS, ThemeDirector } from '../systems/themeDirector.js';
 import { INTRO_PANEL_PATHS, INTRO_TOTAL_TICKS, IntroCutscene } from '../systems/introCutscene.js';
 import { ROAST_CATEGORIES, RoastDirector } from '../systems/roastDirector.js';
 import { FeverMetaTrolls } from '../systems/feverMetaTrolls.js';
-import { PLATFORMS, PlatformAdapter } from '../systems/platformAdapter.js';
 import { BP_CARD_HEIGHT, BP_CARD_WIDTH, ShareCardGenerator, computeMedicalDiagnosis } from '../systems/shareCard.js';
 import { TelemetryTracker } from '../systems/telemetry.js';
 import { i18n, LANGS } from '../systems/i18n.js';
@@ -473,6 +471,85 @@ export function registerDefaultBots(harness) {
     if (bot.snapshot().state === GAME_STATE.PLAYING) {
       await bot.press('right', 45);
     }
+    return bot.assertOutcome('win', 12);
+  });
+
+  // First Betrayal stamp fail bot on LVL 01 ('sandbox'): lands directly inside Jump 3 predicted box and waits for slam
+  harness.register('sandbox', 'stampHitFail', async (bot) => {
+    const getPlat = () => harness.levelManager.level?.platforms?.[3];
+    await bot.press('right', 24);
+    await bot.press(['right', 'jump'], 14);
+    await bot.press('right', 10);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 265, 120);
+    while (bot.snapshot().hero.x < 358) {
+      await bot.press('right', 2);
+    }
+    await bot.until(() => {
+      const p = getPlat();
+      return p && p.x <= 460;
+    }, 300);
+    await bot.press(['right', 'jump'], 20);
+    await bot.press('right', 14);
+    await bot.until((s) => {
+      const p = getPlat();
+      return s.hero.grounded && p && s.hero.y + 34 <= p.y + 4;
+    }, 120);
+    await bot.until(() => {
+      const p = getPlat();
+      return p && p.x >= 595;
+    }, 300);
+    while (bot.snapshot().hero.x < getPlat().x + 62) {
+      await bot.press('right', 2);
+    }
+    await bot.press(['right', 'jump'], 15);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 755, 120);
+    const box = harness.levelManager.level?.getLevelState?.()?.predBox;
+    const targetX = box ? box.x + (box.w - 28) * 0.5 : 802;
+    while (bot.snapshot().state === GAME_STATE.PLAYING && bot.snapshot().hero.x < targetX - 2) {
+      await bot.press('right', 1);
+    }
+    await bot.wait(85);
+    return bot.assertOutcome('die:first_betrayal_stamp', 6);
+  });
+
+  // First Betrayal outsmart win bot on LVL 01 ('sandbox'): triggers Jump 3 tell, stays left of stamp until avoided, then clears
+  harness.register('sandbox', 'predictionDodgeWin', async (bot) => {
+    const getPlat = () => harness.levelManager.level?.platforms?.[3];
+    await bot.press('right', 24);
+    await bot.press(['right', 'jump'], 14);
+    await bot.press('right', 10);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 265, 120);
+    while (bot.snapshot().hero.x < 358) {
+      await bot.press('right', 2);
+    }
+    await bot.until(() => {
+      const p = getPlat();
+      return p && p.x <= 460;
+    }, 300);
+    await bot.press(['right', 'jump'], 20);
+    await bot.press('right', 14);
+    await bot.until((s) => {
+      const p = getPlat();
+      return s.hero.grounded && p && s.hero.y + 34 <= p.y + 4;
+    }, 120);
+    await bot.until(() => {
+      const p = getPlat();
+      return p && p.x >= 595;
+    }, 300);
+    while (bot.snapshot().hero.x < getPlat().x + 62) {
+      await bot.press('right', 2);
+    }
+    await bot.press(['right', 'jump'], 15);
+    await bot.until((s) => s.hero.grounded && s.hero.x >= 755, 120);
+    // Step back slightly left if momentum carried close to predBox, keeping safely left of [794..840]
+    while (bot.snapshot().state === GAME_STATE.PLAYING && bot.snapshot().hero.x > 760) {
+      await bot.press('left', 1);
+    }
+    await bot.until(
+      () => harness.levelManager.level?.getLevelState?.()?.predPhase === 'avoided',
+      95
+    );
+    await bot.press('right', 48);
     return bot.assertOutcome('win', 12);
   });
 
@@ -3108,21 +3185,21 @@ export function registerDefaultBots(harness) {
     return { ok: true, slug: 'sandbox', botName: 'feverMetaTrollsSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
-  // ── Growth & Monetization: ShareCard + PlatformAdapter + Synth Stings + Telemetry Test ──
-  harness.register('sandbox', 'shareCardAndAdapterSystemTest', async () => {
+  // ── Growth: ShareCard + Audio Paths + Telemetry Test ─────────────────────────
+  harness.register('sandbox', 'shareCardAndAudioSystemTest', async () => {
     const assert = (cond, msg) => {
       if (!cond) throw new Error(msg);
     };
     const realAudio = harness.levelManager.audio;
     assert(realAudio, 'Expected AudioManager instance on levelManager');
 
-    // 1. Copyright-safe procedural comic stings (moved out of PACK3_SOUND_PATHS MP3s -> 0 network 404s)
-    const synthStings = ['dramatic_serial_sting', 'kanchana_jumpscare', 'meri_jung_sad'];
-    for (const k of synthStings) {
-      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Copyrighted MP3 key "${k}" must not exist in PACK3_SOUND_PATHS`);
-      assert(realAudio.resolveSoundKey(k) === k, `Synth sting "${k}" must resolve directly, got ${realAudio.resolveSoundKey(k)}`);
-      assert(realAudio.hasSound(k), `Synth sting "${k}" must remain registered in AudioManager`);
-      assert(realAudio.getChannelForKey(k) === 'meme', `Synth sting "${k}" should route to meme channel`);
+    // 1. Comic stings registered on meme channel with unconditional meme MP3 paths + procedural fallback
+    const stingKeys = ['dramatic_serial_sting', 'kanchana_jumpscare', 'meri_jung_sad'];
+    for (const k of stingKeys) {
+      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Meme sting "${k}" must live in MEME_SOUND_PATHS, not PACK3_SOUND_PATHS`);
+      assert(realAudio.resolveSoundKey(k) === k, `Sting "${k}" must resolve directly, got ${realAudio.resolveSoundKey(k)}`);
+      assert(realAudio.hasSound(k), `Sting "${k}" must remain registered in AudioManager`);
+      assert(realAudio.getChannelForKey(k) === 'meme', `Sting "${k}" should route to meme channel`);
       const prevMuted = realAudio.muted;
       realAudio.muted = true;
       const playRes = realAudio.play(k);
@@ -3130,7 +3207,7 @@ export function registerDefaultBots(harness) {
       assert(playRes && playRes.key === k && playRes.wishlist === false, `Expected clean play result for ${k}, got ${JSON.stringify(playRes)}`);
     }
     if (typeof realAudio.unlock === 'function' && realAudio.ctx) {
-      for (const k of synthStings) {
+      for (const k of stingKeys) {
         realAudio._playSynth(k, 'meme', 0.25, 9000, []);
       }
       realAudio.stopMeme?.();
@@ -3160,27 +3237,7 @@ export function registerDefaultBots(harness) {
     const dataUrl = bpCanvas.toDataURL('image/png');
     assert(dataUrl.startsWith('data:image/png;base64,') && dataUrl.length > 5000, 'Expected non-empty rendered PNG dataUrl');
 
-    // 3. PlatformAdapter standalone + mocked Poki/CrazyGames lifecycle hooks
-    const adapter = new PlatformAdapter();
-    const initPlat = await adapter.init({});
-    assert(initPlat === PLATFORMS.STANDALONE && adapter.initialized === true, `Expected standalone init, got ${initPlat}`);
-    adapter.gameplayStart();
-    adapter.happyTime(0.8);
-    adapter.gameplayStop();
-    const st = adapter.getState();
-    assert(st.happyTimeCount === 1 && st.gameplayActive === false, `Unexpected adapter state: ${JSON.stringify(st)}`);
-    const interBot = await adapter.showInterstitial({ isBot: true });
-    assert(interBot.shown === false && interBot.reason === 'skipped', `Expected bot interstitial skip, got ${JSON.stringify(interBot)}`);
-    let rewardedFired = false;
-    const rwBot = await adapter.showRewarded(() => {
-      rewardedFired = true;
-    }, { isBot: true });
-    assert(rwBot.rewarded === false && !rewardedFired, 'Expected standalone/bot rewarded break to skip safely');
-    const mockPokiWin = { PokiSDK: { init: async () => {} } };
-    assert(adapter.detectPlatform(mockPokiWin) === PLATFORMS.POKI, 'Expected Poki SDK auto-detection');
-    assert(window.__engine?.platformAdapter?.platform === PLATFORMS.STANDALONE, 'Expected live engine platformAdapter in standalone mode');
-
-    // 4. Lightweight localStorage Funnel Telemetry (restore cleanly after test)
+    // 3. Lightweight localStorage Funnel Telemetry (restore cleanly after test)
     const prevStatsRaw = window.localStorage.getItem('kalesh_stats_v1');
     try {
       const tracker = new TelemetryTracker();
@@ -3212,7 +3269,7 @@ export function registerDefaultBots(harness) {
       window.__engine?.telemetry?._load?.();
     }
 
-    return { ok: true, slug: 'sandbox', botName: 'shareCardAndAdapterSystemTest', actual: 'pass', simSeconds: 0.1 };
+    return { ok: true, slug: 'sandbox', botName: 'shareCardAndAudioSystemTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // ── LVL 25 ("aawaz_aa_gayi") Bots ──────────────────────────────────────────
@@ -3396,32 +3453,22 @@ export function registerDefaultBots(harness) {
     return bot.assertOutcome('die:vip_cardboard', 4);
   });
 
-  // ── Portal Release Compliance Test (i18n EN Default, Copyright Audio, CrazyGames SDK v3) ──
-  harness.register('sandbox', 'portalComplianceSystemTest', async () => {
+  // ── Architecture & Audio Compliance Test (i18n EN Default, Unconditional Meme MP3s, 3-Chapter Layout) ──
+  harness.register('sandbox', 'i18nAndAudioArchitectureTest', async () => {
     const assert = (cond, msg) => {
       if (!cond) throw new Error(msg);
     };
     const realAudio = harness.levelManager.audio;
     assert(realAudio, 'Expected live AudioManager instance');
 
-    // 1. Dual-Audio Compliance: Pack 3 shared SFX stay royalty-free; Portal mode never requests assets/sounds/meme/*
-    const memeOnlyStings = ['kanchana_jumpscare', 'meri_jung_sad', 'dramatic_serial_sting'];
-    for (const k of memeOnlyStings) {
-      assert(!Object.hasOwn(PACK3_SOUND_PATHS, k), `Meme MP3 "${k}" must live in MEME_SOUND_PATHS, not PACK3_SOUND_PATHS`);
-    }
+    // 1. Unconditional meme MP3s + 10 shared Pack 3 SFX
     const pack3Urls = Object.values(PACK3_SOUND_PATHS);
-    assert(pack3Urls.length === 10, `Expected 10 copyright-safe Pack 3 shared MP3s, got ${pack3Urls.length}`);
+    assert(pack3Urls.length === 10, `Expected 10 Pack 3 SFX MP3s, got ${pack3Urls.length}`);
 
-    const directPaths = getResolvedSoundPaths('direct', PORTAL_SOUND_MANIFEST);
-    const portalPaths = getResolvedSoundPaths('portal', PORTAL_SOUND_MANIFEST);
+    const resolvedPaths = getResolvedSoundPaths();
     assert(Object.keys(MEME_SOUND_PATHS).length === 45, `Expected 45 meme SFX entries, got ${Object.keys(MEME_SOUND_PATHS).length}`);
     for (const k of Object.keys(MEME_SOUND_PATHS)) {
-      assert(directPaths[k] === `assets/sounds/meme/${k}.mp3`, `Direct mode must map "${k}" -> assets/sounds/meme/${k}.mp3`);
-      assert(!String(portalPaths[k] || '').startsWith('assets/sounds/meme/'), `Portal mode must never route "${k}" to assets/sounds/meme/`);
-    }
-    if (BUILD_MODE === 'portal') {
-      const activePortalUrls = Object.values(getResolvedSoundPaths(BUILD_MODE, PORTAL_SOUND_MANIFEST));
-      assert(!activePortalUrls.some((u) => u.includes('assets/sounds/meme/')), 'Portal build must not expose meme URLs');
+      assert(resolvedPaths[k] === `assets/sounds/meme/${k}.mp3`, `Resolved path must map "${k}" -> assets/sounds/meme/${k}.mp3`);
     }
 
     for (const key of SOUND_KEYS) {
@@ -3462,83 +3509,28 @@ export function registerDefaultBots(harness) {
       }
     }
 
-    // 3. CrazyGames SDK v3 lifecycle, ad mute/pause, and portal outbound-link suppression
-    const cgAdapter = new PlatformAdapter();
-    assert(
-      cgAdapter.detectPlatform({ location: { search: '?platform=crazygames', hostname: 'localhost' } }) ===
-        PLATFORMS.CRAZYGAMES,
-      'Expected ?platform=crazygames detection'
-    );
-    assert(
-      cgAdapter.detectPlatform({ CrazyGames: { SDK: {} }, location: { search: '', hostname: 'example.com' } }) ===
-        PLATFORMS.CRAZYGAMES,
-      'Expected window.CrazyGames.SDK detection'
-    );
-    cgAdapter.platform = PLATFORMS.STANDALONE;
-    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: true } } } } }) === false, 'Standalone mode must never auto-mute from SDK settings');
-    cgAdapter.platform = PLATFORMS.CRAZYGAMES;
-    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: false } } } } }) === false, 'Expected unmuted when CrazyGames muteAudio is false');
-    assert(cgAdapter.shouldMuteAudio({ CrazyGames: { SDK: { game: { settings: { muteAudio: true } } } } }) === true, 'Expected muted when CrazyGames muteAudio is true');
-    assert(cgAdapter.isPortalRestricted() === true, 'Expected CRAZYGAMES to restrict outbound URLs');
-
-    let pausedByAd = false;
-    let resumedByAd = false;
-    cgAdapter.setAdHandlers({
-      onAdStarted: () => {
-        pausedByAd = true;
-      },
-      onAdFinished: () => {
-        resumedByAd = true;
-      },
+    // 3. Strict 3-Chapter architecture (CH1: 1-15, CH2: 16-30, CH3: 31-45; no CH4 tab)
+    const bpCanvas = new ShareCardGenerator().renderToCanvas({
+      levelCode: 'LVL 02',
+      levelName: 'TRUST NOBODY',
+      chapterLabel: 'CHAPTER 1',
+      clearedCount: 2,
+      totalLevels: harness.levelManager.levels.length,
+      totalDeaths: 4,
     });
-    cgAdapter.gameplayStart();
-    cgAdapter.handleAdStarted();
-    assert(cgAdapter.isAdPaused() === true && pausedByAd === true && cgAdapter.getState().gameplayActive === false, 'Ad start must pause & stop gameplay');
-    cgAdapter.handleAdFinished();
-    assert(cgAdapter.isAdPaused() === false && resumedByAd === true, 'Ad finish must clear adPaused and invoke resume');
+    assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, 'BP card render failed');
 
-    // Live audio mute/pause roundtrip via live platformAdapter
-    const liveAdapter = window.__engine?.platformAdapter;
-    if (liveAdapter) {
-      const prevPlat = liveAdapter.platform;
-      const prevMuted = realAudio.muted;
-      try {
-        realAudio.muted = false;
-        liveAdapter.handleAdStarted();
-        assert(liveAdapter.isAdPaused() === true && realAudio.muted === true, 'Live adStarted must mute audio & set adPaused');
-        liveAdapter.handleAdFinished();
-        assert(liveAdapter.isAdPaused() === false && realAudio.muted === false, 'Live adFinished must restore prior unmuted state');
+    const progress = storageApi.summarizeProgress(harness.levelManager.levels, 30);
+    assert(progress.s1TotalPlayable === 15, `Expected 15 CH1 levels, got ${progress.s1TotalPlayable}`);
+    assert(progress.s2TotalPlayable === 15, `Expected 15 CH2 levels, got ${progress.s2TotalPlayable}`);
+    assert(progress.s3TotalPlayable === 6, `Expected 6 live CH3 levels (LVL 31-36), got ${progress.s3TotalPlayable}`);
+    assert(document.getElementById('tab-page-1') !== null, 'Missing CH1 tab');
+    assert(document.getElementById('tab-page-2') !== null, 'Missing CH2 tab');
+    assert(document.getElementById('tab-page-3') !== null, 'Missing CH3 tab');
+    assert(document.getElementById('tab-page-4') === null, 'CH4 tab must not exist in 3-Chapter layout');
+    assert(document.getElementById('level-page-4') === null, 'CH4 page must not exist in 3-Chapter layout');
 
-        liveAdapter.platform = PLATFORMS.CRAZYGAMES;
-        assert(liveAdapter.isPortalRestricted() === true, 'Expected live portal restriction under crazygames');
-        const bpCanvas = new ShareCardGenerator().renderToCanvas({
-          levelCode: 'LVL 02',
-          levelName: 'TRUST NOBODY',
-          chapterLabel: 'CHAPTER 1',
-          clearedCount: 2,
-          totalLevels: harness.levelManager.levels.length,
-          totalDeaths: 4,
-        });
-        assert(bpCanvas.width === BP_CARD_WIDTH && bpCanvas.height === BP_CARD_HEIGHT, 'Portal BP card render failed');
-
-        // Verify strict 3-Chapter architecture (CH1: 1-15, CH2: 16-30, CH3: 31-36 live + 37-45 locked; no CH4 tab)
-        const progress = storageApi.summarizeProgress(harness.levelManager.levels, 30);
-        assert(progress.s1TotalPlayable === 15, `Expected 15 CH1 levels, got ${progress.s1TotalPlayable}`);
-        assert(progress.s2TotalPlayable === 15, `Expected 15 CH2 levels, got ${progress.s2TotalPlayable}`);
-        assert(progress.s3TotalPlayable === 6, `Expected 6 live CH3 levels (LVL 31-36), got ${progress.s3TotalPlayable}`);
-        assert(document.getElementById('tab-page-1') !== null, 'Missing CH1 tab');
-        assert(document.getElementById('tab-page-2') !== null, 'Missing CH2 tab');
-        assert(document.getElementById('tab-page-3') !== null, 'Missing CH3 tab');
-        assert(document.getElementById('tab-page-4') === null, 'CH4 tab must not exist in 3-Chapter layout');
-        assert(document.getElementById('level-page-4') === null, 'CH4 page must not exist in 3-Chapter layout');
-      } finally {
-        liveAdapter.handleAdFinished();
-        realAudio.muted = prevMuted;
-        liveAdapter.platform = prevPlat;
-      }
-    }
-
-    return { ok: true, slug: 'sandbox', botName: 'portalComplianceSystemTest', actual: 'pass', simSeconds: 0.1 };
+    return { ok: true, slug: 'sandbox', botName: 'i18nAndAudioArchitectureTest', actual: 'pass', simSeconds: 0.1 };
   });
 
   // ── LVL 27 ("chori_checker") Bots ──────────────────────────────────────────

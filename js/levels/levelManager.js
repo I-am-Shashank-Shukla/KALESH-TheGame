@@ -26,11 +26,11 @@ import {
 } from '../storage.js';
 import { chaosDirector } from '../systems/chaosDirector.js';
 import { i18n } from '../systems/i18n.js';
-import { platformAdapter } from '../systems/platformAdapter.js';
 import { playstyleProfiler, profiler } from '../systems/playstyleProfiler.js';
 import { telemetry } from '../systems/telemetry.js';
 import { themeDirector } from '../systems/themeDirector.js';
 import { FLOOR_Y, tiles } from '../utils/tiles.js';
+import { MERCY_PILL_RECT } from '../renderer.js';
 import { TimerRegistry } from '../utils/timers.js';
 
 export const LEVEL_SLOT_MAP = Object.freeze({
@@ -165,6 +165,7 @@ export class LevelManager {
     audio,
     renderer,
     ui,
+    roastDirector = null,
     isBotMode = null,
     canRunAiDemo = null,
     onRequestAiDemo = null,
@@ -173,6 +174,7 @@ export class LevelManager {
     this.audio = audio;
     this.renderer = renderer;
     this.ui = ui;
+    this.roastDirector = roastDirector;
     this.isBotMode = typeof isBotMode === 'function' ? isBotMode : () => false;
     this.canRunAiDemo = typeof canRunAiDemo === 'function' ? canRunAiDemo : () => false;
     this.onRequestAiDemo = typeof onRequestAiDemo === 'function' ? onRequestAiDemo : null;
@@ -252,6 +254,7 @@ export class LevelManager {
       });
       this._attemptFrame = 0;
       this.profiler.syncFromStorage();
+      this.profiler.beginEncounter?.(this.level?.slug || '');
       this.profiler.beginAttempt({
         levelId: this.level?.slug || '',
         attempt: this.attempt,
@@ -274,6 +277,19 @@ export class LevelManager {
           !this.ui?.isPortraitLocked?.() &&
           !this.ui?.isSettingsOpen?.()
         ) {
+          if (
+            !this.demoMode &&
+            coords &&
+            this.profiler?.getMercyState?.()?.offerToggle &&
+            coords.x >= MERCY_PILL_RECT.x &&
+            coords.x <= MERCY_PILL_RECT.x + MERCY_PILL_RECT.w &&
+            coords.y >= MERCY_PILL_RECT.y &&
+            coords.y <= MERCY_PILL_RECT.y + MERCY_PILL_RECT.h
+          ) {
+            this.profiler.acceptMercy();
+            this.audio.play('click');
+            return;
+          }
           if (this.chaosDirector?.handlePointerDown?.(coords, this.ctxAdapter)) {
             return;
           }
@@ -411,7 +427,6 @@ export class LevelManager {
     if (!this.demoMode) {
       recordLevelStarted(this.activeIndex, this.levels.length);
       telemetry.recordStart(this.level.slug);
-      platformAdapter.gameplayStart();
     }
 
     this.state = GAME_STATE.PLAYING;
@@ -468,10 +483,12 @@ export class LevelManager {
     });
     this._attemptFrame = 0;
     this.profiler.syncFromStorage();
+    this.profiler.beginEncounter?.(this.level.slug);
     this.profiler.beginAttempt({
       levelId: this.level.slug,
       attempt: this.attempt,
     });
+    this.roastDirector?.setActiveChapter?.(this.activeIndex);
 
     if (typeof this.level.init === 'function') {
       this.level.init(this.ctxAdapter);
@@ -806,9 +823,11 @@ export class LevelManager {
       ctxAdapter: this.ctxAdapter,
       debug: this.debugOverlay,
       attempt: this.attempt,
+      attemptFrame: this._attemptFrame,
       timers: this.timers.getActive(),
       chaosDirector: this.chaosDirector,
       themeDirector: this.themeDirector,
+      profiler: !this.demoMode ? this.profiler : null,
     });
   }
 
@@ -1337,8 +1356,6 @@ export class LevelManager {
     }
     recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
     telemetry.recordClear(this.level?.slug, this.elapsed);
-    platformAdapter.gameplayStop();
-    platformAdapter.happyTime(0.8);
     this.ui.syncCareerUi?.();
 
     const clearToken = ++this._clearToken;
@@ -1402,11 +1419,13 @@ export class LevelManager {
       if (handled === true) return;
     }
 
+    const assisted = Boolean(this.profiler?.isAssisted?.());
     if (isSeason1Finale && typeof this.ui.showSeasonComplete === 'function') {
       this.ui.showSeasonComplete({
         levels: this.levels,
         deaths: this.deaths,
         ghosts: this.failedAttempts.length,
+        assisted,
         hasNext,
         onNext: () => {
           this.audio.fadeOut?.('theme', 120);
@@ -1466,6 +1485,7 @@ export class LevelManager {
       levelCode: this.level?.code || formatLevelCode(this.activeIndex),
       hasNext,
       hasBpReport: isMilestone5,
+      assisted,
       levelSlug: this.level?.slug || null,
       onWatchStory: isLevel03
         ? () => {
@@ -1492,16 +1512,6 @@ export class LevelManager {
   _advanceToLevel(targetIndex) {
     this.audio.fadeOut?.('theme', 120);
     this.ui.hideSkipButton?.();
-    const isBot = Boolean(
-      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
-    );
-    if (platformAdapter.platform !== 'standalone' && !isBot) {
-      void platformAdapter.showInterstitial({ isBot }).then(() => {
-        this.load(targetIndex);
-      });
-      return;
-    }
-    void platformAdapter.showInterstitial({ isBot });
     this.load(targetIndex);
   }
 
@@ -1643,13 +1653,8 @@ export class LevelManager {
   }
 
   async unlockClueWithRewardedAd() {
-    const isBot = Boolean(
-      this.isBotMode?.() || (typeof window !== 'undefined' && window.__bots?._running)
-    );
-    return platformAdapter.showRewarded(
-      () => this.activateClue({ bypassDeathGate: true }),
-      { isBot }
-    );
+    this.activateClue({ bypassDeathGate: true });
+    return { rewarded: true };
   }
 
   _updateIdleDisrespect(dt) {
@@ -1758,6 +1763,14 @@ export class LevelManager {
       triggerDeath: (roast, soundKey, meta) => this.triggerDeath(roast, soundKey, meta),
       triggerWin: (opts) => this.triggerWin(opts),
       recordPredictionBroken: (n = 1) => { this.predictionsBroken += Math.max(1, n | 0); },
+      notifyPredictionOutsmarted: (opts = {}) => {
+        this.predictionsBroken += 1;
+        return this.roastDirector?.onPredictionOutsmarted?.({
+          heroX: opts?.heroX ?? (this.player.x + this.player.w * 0.5),
+          heroY: opts?.heroY ?? this.player.y,
+          forceSilence: Boolean(opts?.forceSilence),
+        }) || null;
+      },
       getElapsed: () => this.elapsed,
       getDeaths: () => this.deaths,
       getAttempt: () => this.attempt,
@@ -1874,6 +1887,14 @@ export class LevelManager {
       triggerWin: (opts) => manager.triggerWin(opts),
       win: (opts) => manager.triggerWin(opts),
       recordPredictionBroken: (n = 1) => { manager.predictionsBroken += Math.max(1, n | 0); },
+      notifyPredictionOutsmarted: (opts = {}) => {
+        manager.predictionsBroken += 1;
+        return manager.roastDirector?.onPredictionOutsmarted?.({
+          heroX: opts?.heroX ?? (manager.player.x + manager.player.w * 0.5),
+          heroY: opts?.heroY ?? manager.player.y,
+          forceSilence: Boolean(opts?.forceSilence),
+        }) || null;
+      },
     };
   }
 }

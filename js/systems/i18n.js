@@ -1,5 +1,5 @@
 /**
- * Bilingual i18n Manager (`'en'` default for CrazyGames / Poki portals, `'hinglish'` optional).
+ * Bilingual i18n Manager (`'en'` default, `'hinglish'` optional).
  * Persists user preference in localStorage under `kalesh_lang_v1`.
  * Zero Math.random(), zero ctx.filter.
  */
@@ -141,6 +141,8 @@ const UI_STRINGS = Object.freeze({
   proof_deaths: { en: 'DEATHS', hinglish: 'MAUT' },
   proof_time: { en: 'TIME', hinglish: 'WAQT' },
   proof_broken: { en: 'TRAPS DODGED', hinglish: 'TRAPS FAIL' },
+  proof_assisted_badge: { en: 'ASSISTED', hinglish: 'ASSISTED' },
+  mercy_help_btn: { en: 'HELP REQUESTED?', hinglish: 'MADAD CHAHIYE?' },
   btn_copy_roast: { en: '📋 COPY ROAST', hinglish: '📋 COPY ROAST' },
   pause_stats_title: { en: 'PAUSE & STATS', hinglish: 'PAUSE & STATS' },
   banner_eyebrow_s1: { en: 'CHAPTER 1 COMPLETE 🎉', hinglish: 'CHAPTER 1 COMPLETE 🎉' },
@@ -169,11 +171,19 @@ const UI_STRINGS = Object.freeze({
 
 const LEVEL_LOCALE = Object.freeze({
   sandbox: Object.freeze({
-    name: { en: 'Physics & Rage Calibration', hinglish: 'Physics & Rage Calibration Sandbox' },
-    clearTitle: { en: 'Sandbox Cleared — Ready for Real Traps', hinglish: 'Sandbox Cleared — Ready for Real Levels' },
+    name: { en: 'Warmup? Trust Me', hinglish: 'Warmup? Trust Me' },
+    clearTitle: { en: 'Warmup Cleared — Trust Broken', hinglish: 'Warmup Cleared — Bharosa Toot Gaya' },
     narratorIntro: {
-      en: 'Calibration room. Try not to embarrass yourself on the tutorial spikes.',
-      hinglish: 'Calibration room. Try not to embarrass yourself on the tutorial spikes.',
+      en: 'Warmup room. Jump normally — I am definitely not taking notes.',
+      hinglish: 'Warmup room. Normal khel — main bilkul kuch note nahi kar raha.',
+    },
+    narratorShame: {
+      en: 'Look at that jump pattern again in slow motion.',
+      hinglish: 'Apna jump pattern phir se slow-motion mein dekh le.',
+    },
+    narratorZeroDeath: {
+      en: 'Attempt-1 clear? Noted. Next chamber adjusts.',
+      hinglish: 'Pehli koshish mein paar? Noted. Agla kamra hisaab lega.',
     },
     clueText: {
       en: 'Stuck? Tap AI BOT DEMO to watch the deterministic bot clear this level!',

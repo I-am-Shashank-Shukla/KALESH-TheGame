@@ -13,12 +13,11 @@
  *   08_all_meme_sounds_chaos_montage.mp4  (15-18s)
  *
  * Guarantees:
- *   - ZERO gameplay edits; BUILD_MODE remains 'direct'.
+ *   - ZERO gameplay edits; direct web audio always active.
  *   - 100% coverage of every `.mp3` in `assets/sounds/` + `assets/sounds/meme/`.
  *   - Aggressive SSD safety: `.tmp_reel_work/<id>/` is wiped immediately after
  *     each reel passes ffprobe + volumedetect, and `.tmp_reel_work/` is always
- *     removed in `finally`. Preserves `exports/kalesh-crazygames.zip` and
- *     `exports/crazygames_media/`.
+ *     removed in `finally`. Preserves existing final media folders.
  *
  * Usage:
  *   node scripts/auto_reel_factory.mjs --reel=all
@@ -200,7 +199,7 @@ const PLANNED_REEL_AUDIO_MAP = Object.freeze({
   ],
 });
 
-/** Clean leftover raw/temp dumps from earlier scripts while strictly preserving portal zip & CrazyGames assets. */
+/** Clean leftover raw/temp dumps from earlier scripts while preserving final reel folders. */
 function cleanLegacyTempDumps() {
   if (fs.existsSync(TMP_ROOT)) {
     fs.rmSync(TMP_ROOT, { recursive: true, force: true });
@@ -221,7 +220,7 @@ function cleanLegacyTempDumps() {
   if (fs.existsSync(exportsDir)) {
     for (const entry of fs.readdirSync(exportsDir, { withFileTypes: true })) {
       const target = path.join(exportsDir, entry.name);
-      // Preserve exports/kalesh-crazygames.zip, exports/crazygames_media/, final_reels/, marketing_clips/, reels/, kalesh-reel-02/
+      // Preserve final_reels/, marketing_clips/, reels/, kalesh-reel-02/
       if (entry.isDirectory() && (entry.name === 'raw' || entry.name.startsWith('.tmp_') || entry.name === '_tmp')) {
         fs.rmSync(target, { recursive: true, force: true });
         removed.push(`exports/${entry.name}`);
