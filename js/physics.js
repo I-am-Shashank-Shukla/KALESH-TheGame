@@ -83,11 +83,32 @@ export function updatePlatforms(platforms, dt, elapsed) {
   }
 }
 
+function isCeilingCornerNudgeSafe(player, candX, ignorePlatform, platforms, hazards) {
+  if (candX < 0 || candX + player.w > LOGICAL_WIDTH) return false;
+  const testSolidBox = { x: candX, y: player.y, w: player.w, h: player.h };
+  for (const pl of platforms) {
+    if (!pl || pl === ignorePlatform || pl.broken || pl.passThrough || pl.oneWay) continue;
+    if (rectsOverlap(testSolidBox, pl)) return false;
+  }
+  const testHazardBox = {
+    x: candX - 1,
+    y: Math.max(0, player.y - 4),
+    w: player.w + 2,
+    h: player.h + 4,
+  };
+  for (const h of hazards || []) {
+    if (!h || h.disabled) continue;
+    if (rectsOverlap(testHazardBox, getForgivingHazardBox(h))) return false;
+  }
+  return true;
+}
+
 /**
  * Fixed-step player movement, coyote time, jump buffer, variable jump height,
- * solid AABB resolution, and moving-platform carry.
+ * apex air-control boost, safe ceiling corner correction, solid AABB resolution,
+ * and moving-platform carry.
  */
-export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) {
+export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand, hazards = []) {
   const wasGrounded = player.grounded;
 
   // Carry player with platform stood on during previous step
@@ -96,13 +117,17 @@ export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) 
     player.y += player.standingPlatform.dy || 0;
   }
 
-  // Horizontal acceleration & friction
+  // Horizontal acceleration & friction (+12% air steering boost near jump apex)
   const mods = player.modifiers;
   const rawMoveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const moveDir = mods?.controlsReversed ? -rawMoveDir : rawMoveDir;
+  const nearApex = !player.grounded && Math.abs(player.vy) <= PHYSICS.APEX_VY_THRESHOLD;
+  const airMult = nearApex && moveDir !== 0 && player.vx * moveDir <= 0
+    ? PHYSICS.APEX_AIR_ACCEL_BOOST
+    : 1;
   const accel = player.grounded
     ? PHYSICS.MOVE_ACCEL_GROUND
-    : PHYSICS.MOVE_ACCEL_AIR;
+    : PHYSICS.MOVE_ACCEL_AIR * airMult;
   const decel = player.grounded
     ? PHYSICS.MOVE_DECEL_GROUND
     : PHYSICS.MOVE_DECEL_AIR;
@@ -122,30 +147,36 @@ export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) 
     }
   }
 
-  // Coyote time & jump buffer timers
+  // Frame-accurate Coyote time (6 frames) & Jump buffer (7 frames)
   if (player.grounded) {
-    player.coyoteTimer = PHYSICS.COYOTE_TIME_S;
+    player.coyoteFrames = PHYSICS.COYOTE_FRAMES;
   } else {
-    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+    const curFrames = typeof player.coyoteFrames === 'number' ? player.coyoteFrames : Math.round((player.coyoteTimer || 0) / Math.max(dt, 1 / 120));
+    player.coyoteFrames = Math.max(0, curFrames - 1);
   }
+  player.coyoteTimer = player.coyoteFrames * dt;
 
   if (input.jumpJustPressed) {
-    player.jumpBufferTimer = PHYSICS.JUMP_BUFFER_S;
+    player.jumpBufferFrames = PHYSICS.JUMP_BUFFER_FRAMES;
   } else {
-    player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+    const curBuf = typeof player.jumpBufferFrames === 'number' ? player.jumpBufferFrames : Math.round((player.jumpBufferTimer || 0) / Math.max(dt, 1 / 120));
+    player.jumpBufferFrames = Math.max(0, curBuf - 1);
   }
+  player.jumpBufferTimer = player.jumpBufferFrames * dt;
 
   // Execute buffered / coyote jump
-  if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+  if (player.jumpBufferFrames > 0 && player.coyoteFrames > 0) {
     player.vy = PHYSICS.JUMP_VELOCITY;
     player.grounded = false;
     player.standingPlatform = null;
+    player.coyoteFrames = 0;
+    player.jumpBufferFrames = 0;
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     if (typeof onJump === 'function') onJump();
   }
 
-  // Variable jump height: short tap cuts upward velocity cleanly
+  // Variable jump height: short tap cuts upward velocity cleanly (0.5x)
   if (input.jumpJustReleased && player.vy < 0) {
     player.vy *= PHYSICS.JUMP_CUT_MULTIPLIER;
   }
@@ -214,8 +245,29 @@ export function stepPlayerPhysics(player, input, platforms, dt, onJump, onLand) 
       player.grounded = true;
       player.standingPlatform = p;
     } else if (player.vy < 0) {
-      player.y = p.y + p.h;
-      player.vy = 0;
+      const maxNudge = PHYSICS.CORNER_CORRECTION_PX;
+      const leftOverlap = player.x + player.w - p.x;
+      const rightOverlap = p.x + p.w - player.x;
+      let nudged = false;
+
+      if (leftOverlap > 0 && leftOverlap <= maxNudge) {
+        const candX = p.x - player.w;
+        if (isCeilingCornerNudgeSafe(player, candX, p, platforms, hazards)) {
+          player.x = candX;
+          nudged = true;
+        }
+      } else if (rightOverlap > 0 && rightOverlap <= maxNudge) {
+        const candX = p.x + p.w;
+        if (isCeilingCornerNudgeSafe(player, candX, p, platforms, hazards)) {
+          player.x = candX;
+          nudged = true;
+        }
+      }
+
+      if (!nudged) {
+        player.y = p.y + p.h;
+        player.vy = 0;
+      }
     }
   }
 

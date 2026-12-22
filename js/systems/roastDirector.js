@@ -281,6 +281,8 @@ export class RoastDirector {
     this._simTick = 0;
     this._jumpWindow = [];
     this._catIdx = {};
+    this._lastDeliveredText = null;
+    this._lastDeathRoastTick = -Infinity;
 
     this._chokeIdx = 0;
     this._instantIdx = 0;
@@ -306,6 +308,8 @@ export class RoastDirector {
     this._simTick = 0;
     this._jumpWindow = [];
     this._catIdx = {};
+    this._lastDeliveredText = null;
+    this._lastDeathRoastTick = -Infinity;
     this._chokeIdx = 0;
     this._instantIdx = 0;
     this._repeatIdx = 0;
@@ -320,6 +324,7 @@ export class RoastDirector {
     this.activeLevelSlug = levelSlug || null;
     this.deathSpots = [];
     this.lastBpPulseTime = -Infinity;
+    this._lastDeathRoastTick = -Infinity;
     this.resetAttempt();
   }
 
@@ -333,8 +338,12 @@ export class RoastDirector {
     const pack = i18n.isHinglish() ? HINGLISH_ROAST_PACK_BY_CATEGORY : EN_ROAST_PACK_BY_CATEGORY;
     const pool = pack[category];
     if (!pool || pool.length === 0) return null;
-    const idx = this._catIdx[category] || 0;
+    let idx = this._catIdx[category] || 0;
+    if (pool.length > 1 && pool[idx] === this._lastDeliveredText) {
+      idx = (idx + 1) % pool.length;
+    }
     this._catIdx[category] = (idx + 1) % pool.length;
+    this._lastDeliveredText = pool[idx];
     return {
       text: pool[idx],
       category,
@@ -458,12 +467,19 @@ export class RoastDirector {
       return getLateNightResult();
     }
 
-    // Priority 5: Standard Deterministic Hinglish Text Roast Rotation
+    // Priority 5: Standard Deterministic Text Roast Rotation (cooldown-guarded against rapid micro-death spam)
+    if (
+      this._simTick > this._lastDeathRoastTick &&
+      this._simTick - this._lastDeathRoastTick < 150
+    ) {
+      return null;
+    }
     const stdCategory =
       STANDARD_DEATH_CATEGORIES[this._stdDeathCatIdx % STANDARD_DEATH_CATEGORIES.length];
     this._stdDeathCatIdx += 1;
     const entry = this.nextTextRoast(stdCategory);
     if (!entry) return null;
+    this._lastDeathRoastTick = this._simTick;
 
     return {
       text: entry.text,

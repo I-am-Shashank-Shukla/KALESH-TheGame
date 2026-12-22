@@ -335,7 +335,11 @@ function bootstrap() {
         onStart: (targetIndex) => handlePlayStart(targetIndex),
       });
     },
+    onSettingsChange: (s) => {
+      renderer.setReducedMotion(Boolean(s?.reducedMotion));
+    },
   });
+  renderer.setReducedMotion(Boolean(ui.settings?.reducedMotion));
 
   let preAdMuted = audio.muted;
   platformAdapter.setAdHandlers({

@@ -14,18 +14,27 @@ export const PHYSICS = Object.freeze({
   MAX_RUN_SPEED: 315,
   JUMP_VELOCITY: -675,
   JUMP_CUT_MULTIPLIER: 0.46,
-  COYOTE_TIME_S: 0.09,   // 90ms coyote time
-  JUMP_BUFFER_S: 0.10,   // 100ms jump buffer
+  COYOTE_FRAMES: 6,
+  JUMP_BUFFER_FRAMES: 7,
+  COYOTE_TIME_S: 6 / 60,   // 6 frames coyote time
+  JUMP_BUFFER_S: 7 / 60,   // 7 frames jump buffer
+  APEX_VY_THRESHOLD: 135,  // Near-apex air control band
+  APEX_AIR_ACCEL_BOOST: 1.12, // +12% air steering near apex
+  CORNER_CORRECTION_PX: 5, // 4-6px safe ceiling corner nudge
   HAZARD_SHRINK_RATIO: 0.20, // 20% forgiving hitbox reduction
   PLAYER_WIDTH: 28,
   PLAYER_HEIGHT: 34,
 });
 
 export const TIMING = Object.freeze({
-  HIT_STOP_S: 0.06,          // 60ms freeze-frame on death
+  HIT_STOP_S: 2 / 60,        // 2-frame presentation hitstop on death
+  DEATH_HITSTOP_FRAMES: 2,   // Frames 1-2 freeze live hazards
+  DEATH_TOTAL_FRAMES: 14,    // 14 frames (~233ms) total instant-revenge death recovery
+  DEATH_RETRY_MIN_FRAME: 3,  // Intentional retry enabled from Frame 3 onward
+  PAPER_WIPE_MS: 210,        // Crisp < 250ms diagonal paper wipe transition
   RESPAWN_DELAY_S: 0.25,     // Legacy fallback floor
-  DEATH_MIN_HOLD_S: 0.55,    // Minimum Death Spotlight hold for short SFX
-  DEATH_MUTED_HOLD_S: 0.95,  // Clean comedic pause when muted
+  DEATH_MIN_HOLD_S: 0.233,   // 14 frames @ 60Hz
+  DEATH_MUTED_HOLD_S: 0.233,
   DEATH_SAFETY_PAD_S: 0.15,  // Hard fallback pad if audio ended event fails
   DEATH_SKIP_THRESHOLD_S: 1.8, // Memes > 1.8s expose tactile SKIP ⏭ button
   DEATH_SKIP_DELAY_S: 0.65,  // Delay before SKIP ⏭ appears

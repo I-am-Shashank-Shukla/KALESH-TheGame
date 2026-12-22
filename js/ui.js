@@ -84,6 +84,7 @@ export class UIManager {
     onStopAiDemo = null,
     onResetAiProfile = null,
     onUiClick = null,
+    onSettingsChange = null,
   }) {
     this.audio = audio;
     this.input = input;
@@ -101,6 +102,7 @@ export class UIManager {
     this.onStopAiDemo = onStopAiDemo;
     this.onResetAiProfile = onResetAiProfile;
     this.onUiClick = onUiClick;
+    this.onSettingsChange = onSettingsChange;
     this._realDeaths = 0;
     this._deathGlitchLabel = null;
 
@@ -113,6 +115,9 @@ export class UIManager {
     this.btnHome = document.getElementById('btn-home');
     this.brandHomeBtn = document.getElementById('hud-brand-home');
     this.levelCodeEl = document.getElementById('hud-level-code');
+    this.chapterPillEl = document.getElementById('hud-chapter-pill');
+    this.timerTextEl = document.getElementById('hud-timer-text');
+    this.paperWipeEl = document.getElementById('paper-wipe-overlay');
     this.narratorBoxEl = document.getElementById('hud-narrator-box');
     this.narratorTagEl = this.narratorBoxEl?.querySelector('.narrator-tag') || null;
     this.narratorTextEl = document.getElementById('hud-narrator-text');
@@ -151,8 +156,10 @@ export class UIManager {
     this.btnCloseRoast = document.getElementById('btn-close-roast');
     this.popoverCareerDeathsEl = document.getElementById('popover-career-deaths');
     this.popoverRankTitleEl = document.getElementById('popover-rank-title');
+    this.btnPopoverBp = document.getElementById('btn-popover-bp');
     this.btnPopoverShare = document.getElementById('btn-popover-share');
     this.btnPopoverLevels = document.getElementById('btn-popover-levels');
+    this.settingsModalTitleEl = document.getElementById('settings-modal-title');
 
     this.trapLayer = document.getElementById('ui-trap-layer');
     this.clueHintEl = document.getElementById('clue-hint-pill');
@@ -169,7 +176,17 @@ export class UIManager {
     this.bannerEyebrow = document.getElementById('banner-eyebrow');
     this.bannerTitle = document.getElementById('banner-title');
     this.bannerStats = document.getElementById('banner-stats');
+    this.proofLevelTagEl = document.getElementById('proof-level-tag');
+    this.proofLabelDeathsEl = document.getElementById('proof-label-deaths');
+    this.proofLabelTimeEl = document.getElementById('proof-label-time');
+    this.proofLabelBrokenEl = document.getElementById('proof-label-broken');
+    this.proofDeathsEl = document.getElementById('proof-deaths');
+    this.proofTimeEl = document.getElementById('proof-time');
+    this.proofBrokenEl = document.getElementById('proof-broken');
+    this.proofVerdictTagEl = document.getElementById('proof-verdict-tag');
+    this.proofVerdictTextEl = document.getElementById('proof-verdict-text');
     this.seasonCompleteBox = document.getElementById('season-complete-box');
+    this.btnBannerCopyRoast = document.getElementById('btn-banner-copy-roast');
     this.btnBannerBp = document.getElementById('btn-banner-bp');
     this.btnBannerShare = document.getElementById('btn-banner-share');
     this.btnBannerReceipt = document.getElementById('btn-banner-receipt');
@@ -315,11 +332,14 @@ export class UIManager {
       });
     }
 
-    this.btnRestart.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.play('click');
-      if (typeof this.onRestart === 'function') this.onRestart();
-    });
+    if (this.btnRestart) {
+      this.btnRestart.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.setSettingsOpen(false);
+        if (typeof this.onRestart === 'function') this.onRestart();
+      });
+    }
 
     if (this.btnMenuMute) {
       this.btnMenuMute.addEventListener('click', () => {
@@ -328,25 +348,15 @@ export class UIManager {
       });
     }
 
-    if (this.btnRoastPill) {
-      this.btnRoastPill.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.audio.unlock();
-        this.audio.play('click');
-        this.syncCareerUi();
-        const isOpen = !this.roastPopover?.classList.contains('hidden');
-        this.setRoastPopoverOpen(!isOpen);
-      });
-    }
-    if (this.btnCloseRoast) {
-      this.btnCloseRoast.addEventListener('click', () => {
-        this.audio.play('click');
-        this.setRoastPopoverOpen(false);
+    if (this.btnPopoverBp) {
+      this.btnPopoverBp.addEventListener('click', () => {
+        this.setSettingsOpen(false);
+        this.shareBpReport();
       });
     }
     if (this.btnPopoverShare) {
       this.btnPopoverShare.addEventListener('click', () => {
-        this.setRoastPopoverOpen(false);
+        this.setSettingsOpen(false);
         this.shareRoast();
       });
     }
@@ -354,7 +364,7 @@ export class UIManager {
       this.btnPopoverLevels.addEventListener('click', () => {
         this.audio.unlock();
         this.audio.play('click');
-        this.setRoastPopoverOpen(false);
+        this.setSettingsOpen(false);
         this.setDrawerOpen(true);
       });
     }
@@ -474,23 +484,44 @@ export class UIManager {
       });
     }
 
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') {
-        if (this.isReceiptOpen()) {
-          e.preventDefault();
-          this.setReceiptOpen(false);
-        } else if (this.isSettingsOpen()) {
-          e.preventDefault();
-          this.setSettingsOpen(false);
-        } else if (this.isDrawerOpen()) {
-          e.preventDefault();
-          this.setDrawerOpen(false);
-        } else if (!this.roastPopover?.classList.contains('hidden')) {
-          e.preventDefault();
-          this.setRoastPopoverOpen(false);
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code === 'Escape') {
+          if (this.isReceiptOpen()) {
+            e.preventDefault();
+            this.setReceiptOpen(false);
+          } else if (this.isSettingsOpen()) {
+            e.preventDefault();
+            this.setSettingsOpen(false);
+          } else if (this.isDrawerOpen()) {
+            e.preventDefault();
+            this.setDrawerOpen(false);
+          }
+          return;
         }
-      }
-    });
+        if (
+          (e.code === 'Space' || e.code === 'Enter') &&
+          !e.repeat &&
+          this.isClearBannerOpen() &&
+          !this.isTitleScreenVisible() &&
+          !this.isDrawerOpen() &&
+          !this.isSettingsOpen() &&
+          !this.isReceiptOpen() &&
+          !this.isIntroActive()
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.input?.suppressSpaceJumpUntilRelease?.();
+          if (this.btnBannerNext && !this.btnBannerNext.classList.contains('hidden')) {
+            this.btnBannerNext.click();
+          } else if (this.btnBannerReplay) {
+            this.btnBannerReplay.click();
+          }
+        }
+      },
+      { capture: true }
+    );
 
     if (this.btnDismissRotateHint) {
       this.btnDismissRotateHint.addEventListener('click', () => {
@@ -829,6 +860,24 @@ export class UIManager {
     if (this.btnResetAiProfile) {
       this.btnResetAiProfile.textContent = i18n.t('btn_reset_ai_profile');
     }
+    if (this.settingsModalTitleEl) {
+      this.settingsModalTitleEl.textContent = i18n.t('pause_stats_title');
+    }
+    if (this.proofLabelDeathsEl) {
+      this.proofLabelDeathsEl.textContent = i18n.t('proof_deaths');
+    }
+    if (this.proofLabelTimeEl) {
+      this.proofLabelTimeEl.textContent = i18n.t('proof_time');
+    }
+    if (this.proofLabelBrokenEl) {
+      this.proofLabelBrokenEl.textContent = i18n.t('proof_broken');
+    }
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_roast');
+    }
+    if (this.btnBannerReplay) {
+      this.btnBannerReplay.textContent = i18n.t('banner_replay');
+    }
     this.syncCareerUi();
     if (this._levelsCache?.length > 0) {
       this.populateLevels(this._levelsCache, this._activeIndexCache);
@@ -894,7 +943,7 @@ export class UIManager {
       this.btnMenuLevels.textContent = `🗺 LEVELS (${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT})`;
     }
     if (this.tabPage1MetaEl) {
-      this.tabPage1MetaEl.textContent = `${summary.s1ClearedCount ?? summary.clearedCount} / ${summary.s1TotalPlayable || 15}`;
+      this.tabPage1MetaEl.textContent = '01–15';
     }
     if (this.tabPage2MetaEl) {
       this.tabPage2MetaEl.textContent = '16–30';
@@ -915,7 +964,9 @@ export class UIManager {
       this.faqAboutEl.innerHTML = i18n.t('menu_faq_about', { count });
     }
     if (this.season1StatusPill) {
-      this.season1StatusPill.textContent = summary.season1Cleared ? '100% CLEARED ✓' : 'PLAYABLE NOW';
+      this.season1StatusPill.textContent = summary.season1Cleared
+        ? i18n.t('drawer_100_cleared')
+        : i18n.t('drawer_playable_now');
     }
   }
 
@@ -1200,9 +1251,11 @@ export class UIManager {
     return Boolean(this.btnSkipMeme && !this.btnSkipMeme.classList.contains('hidden'));
   }
 
-  setDeathSharePillVisible(visible) {
-    if (!this.deathSharePill) return;
-    this.deathSharePill.classList.toggle('hidden', !visible);
+  setDeathSharePillVisible(_visible) {
+    // Keep Layer-1/2 live stage clean; share options stay in Pause/Stats & Proof Card
+    if (this.deathSharePill) {
+      this.deathSharePill.classList.add('hidden');
+    }
   }
 
   setActiveSeasonPage(pageNum = 1) {
@@ -1391,8 +1444,43 @@ export class UIManager {
     this.syncCareerUi();
   }
 
-  setLevelCode(code) {
-    this.levelCodeEl.textContent = code;
+  setLevelCode(code, activeIndex = null, _totalLevels = 45) {
+    const raw = String(code || 'LVL 01').trim();
+    const match = raw.match(/(\d+)/);
+    const idx =
+      typeof activeIndex === 'number' && Number.isFinite(activeIndex)
+        ? activeIndex
+        : match
+          ? Math.max(0, Number(match[1]) - 1)
+          : 0;
+    const shortCode = raw || `LVL ${String(idx + 1).padStart(2, '0')}`;
+    if (this.levelCodeEl) {
+      this.levelCodeEl.textContent = `${shortCode} / 45`;
+    }
+    if (this.chapterPillEl) {
+      this.chapterPillEl.textContent = idx >= 30 ? 'CH 3' : idx >= 15 ? 'CH 2' : 'CH 1';
+    }
+  }
+
+  setTimer(seconds = 0) {
+    if (!this.timerTextEl) return;
+    const s = Math.max(0, Number(seconds) || 0);
+    const mins = Math.floor(s / 60);
+    const rem = s - mins * 60;
+    const mm = String(mins).padStart(2, '0');
+    const ss = rem.toFixed(1).padStart(4, '0');
+    this.timerTextEl.textContent = `${mm}:${ss}`;
+  }
+
+  triggerPaperWipe() {
+    if (!this.paperWipeEl || this.settings?.reducedMotion) return;
+    clearTimeout(this._paperWipeTimer);
+    this.paperWipeEl.classList.add('hidden');
+    void this.paperWipeEl.offsetWidth;
+    this.paperWipeEl.classList.remove('hidden');
+    this._paperWipeTimer = setTimeout(() => {
+      this.paperWipeEl?.classList.add('hidden');
+    }, 215);
   }
 
   triggerInkFlash() {
@@ -1430,11 +1518,10 @@ export class UIManager {
     this.deathPillEl?.classList?.toggle('death-glitching', Boolean(this._deathGlitchLabel));
   }
 
-  setEasyModeBaitState({ visible = false, dodged = false, label = '✨ EASY MODE' } = {}) {
-    if (!this.btnEasyModeBait) return;
-    this.btnEasyModeBait.textContent = label;
-    this.btnEasyModeBait.classList.toggle('is-dodged', Boolean(dodged));
-    this.btnEasyModeBait.classList.toggle('hidden', !visible);
+  setEasyModeBaitState(_opts = {}) {
+    if (this.btnEasyModeBait) {
+      this.btnEasyModeBait.classList.add('hidden');
+    }
   }
 
   _syncBpMonitor(deaths) {
@@ -1455,9 +1542,10 @@ export class UIManager {
     }
   }
 
-  setFakeSkipPillVisible(visible) {
-    if (!this.btnFakeSkip) return;
-    this.btnFakeSkip.classList.toggle('hidden', !visible);
+  setFakeSkipPillVisible(_visible) {
+    if (this.btnFakeSkip) {
+      this.btnFakeSkip.classList.add('hidden');
+    }
   }
 
   isSettingsOpen() {
@@ -1466,6 +1554,9 @@ export class UIManager {
 
   setSettingsOpen(open) {
     if (!this.settingsModal) return;
+    if (open) {
+      this.syncCareerUi();
+    }
     this.settingsModal.classList.toggle('hidden', !open);
     if (this.btnSettings) {
       this.btnSettings.setAttribute('aria-expanded', String(Boolean(open)));
@@ -1510,6 +1601,7 @@ export class UIManager {
       this.btnReducedMotion.classList.toggle('is-selected', Boolean(reducedMotion));
       this.btnReducedMotion.setAttribute('aria-pressed', String(Boolean(reducedMotion)));
     }
+    this.onSettingsChange?.(this.settings);
   }
 
   syncStageLayout() {
@@ -1683,10 +1775,26 @@ export class UIManager {
     this.aiDemoBadge?.classList.toggle('hidden', !active);
   }
 
+  _formatProofTime(seconds = 0) {
+    const s = Math.max(0, Number(seconds) || 0);
+    const mins = Math.floor(s / 60);
+    const rem = s - mins * 60;
+    return `${String(mins).padStart(2, '0')}:${rem.toFixed(1).padStart(4, '0')}`;
+  }
+
+  _setNextBtnMarkup(labelText) {
+    if (!this.btnBannerNext) return;
+    this.btnBannerNext.innerHTML = `${labelText} <span class="next-key-badge">SPACE</span>`;
+  }
+
   showClearBanner({
     title,
     deaths,
     ghosts,
+    elapsedSec = 0,
+    predictionsBroken = 0,
+    verdict = '',
+    levelCode = '',
     hasNext,
     hasBpReport = false,
     levelSlug = null,
@@ -1694,18 +1802,52 @@ export class UIManager {
     onNext,
     onWatchStory = null,
   }) {
+    const paddedDeaths = String(Math.max(0, Number(deaths) || 0)).padStart(2, '0');
+    const formattedTime = this._formatProofTime(elapsedSec);
+    const brokenStr = String(Math.max(0, Number(predictionsBroken) || 0)).padStart(2, '0');
+    const tagCode = levelCode || this.levelCodeEl?.textContent?.split('/')?.[0]?.trim() || 'LVL';
+    const verdictText =
+      verdict ||
+      (i18n.isHinglish()
+        ? 'Paar toh kar liya, par agla kamra itna seedha nahi hai.'
+        : 'Survived. Next chamber already learned your rhythm.');
+
     if (this.bannerEyebrow) {
-      this.bannerEyebrow.textContent = 'STAGE COMPLETE';
+      this.bannerEyebrow.textContent = i18n.t('stage_clear_eyebrow');
+    }
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = tagCode;
     }
     this.bannerTitle.textContent = title;
-    this.bannerStats.textContent = `Deaths: ${String(deaths).padStart(
-      2,
-      '0'
-    )} | Shame Ghosts: ${String(ghosts).padStart(2, '0')}`;
+    this.bannerStats.textContent = `Deaths: ${paddedDeaths} | Time: ${formattedTime} | Shame Ghosts: ${String(
+      ghosts
+    ).padStart(2, '0')}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = formattedTime;
+    if (this.proofBrokenEl) this.proofBrokenEl.textContent = brokenStr;
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = i18n.isHinglish() ? 'BAAP.AI' : 'OVERMIND.AI';
+    }
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent = verdictText;
+    }
 
     if (this.seasonCompleteBox) {
       this.seasonCompleteBox.classList.add('hidden');
       this.seasonCompleteBox.innerHTML = '';
+    }
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_roast');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        const copyText = `PROOF OF KALESH [${tagCode}] — ${title} | 💀 ${paddedDeaths} | ⏱ ${formattedTime} | "${verdictText}" — Play KALESH: https://kalesh-thegame.pages.dev`;
+        try {
+          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_roast_copied'), 2200);
+      };
     }
     if (this.btnBannerBp) {
       if (hasBpReport) {
@@ -1720,18 +1862,8 @@ export class UIManager {
       }
     }
     if (this.btnBannerShare) {
-      this.btnBannerShare.classList.remove('hidden');
-      this.btnBannerShare.onclick = (e) => {
-        e.stopPropagation();
-        this.shareRoast();
-      };
-    }
-    if (this.btnBannerReceipt) {
-      this.btnBannerReceipt.classList.remove('hidden');
-      this.btnBannerReceipt.onclick = (e) => {
-        e.stopPropagation();
-        this.openSeasonReceipt(summary);
-      };
+      this.btnBannerShare.classList.add('hidden');
+      this.btnBannerShare.onclick = null;
     }
     if (this.btnBannerReceipt) {
       this.btnBannerReceipt.classList.add('hidden');
@@ -1766,8 +1898,9 @@ export class UIManager {
       }
     }
 
-    this.btnBannerReplay.textContent = 'Replay Level';
+    this.btnBannerReplay.textContent = i18n.t('banner_replay');
     this.btnBannerNext.classList.toggle('hidden', !hasNext);
+    this._setNextBtnMarkup(i18n.t('banner_next'));
 
     this.btnBannerReplay.onclick = () => {
       this.audio.unlock();
@@ -1790,6 +1923,8 @@ export class UIManager {
     levels = [],
     deaths = 0,
     ghosts = 0,
+    elapsedSec = 0,
+    predictionsBroken = 0,
     hasNext = false,
     onNext = null,
     onReplay,
@@ -1797,23 +1932,54 @@ export class UIManager {
     onOpenLevels,
   }) {
     const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
+    const paddedDeaths = String(Math.max(0, Number(deaths) || 0)).padStart(2, '0');
+    const formattedTime = this._formatProofTime(elapsedSec);
     if (this.bannerEyebrow) {
-      this.bannerEyebrow.textContent = 'SEASON 1 COMPLETE 🎉';
+      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_s1');
     }
-    this.bannerTitle.textContent = 'KALESH SEASON 1 CLEARED!';
-    this.bannerStats.textContent = `Final Room Deaths: ${String(deaths).padStart(2, '0')} | Shame Ghosts: ${String(
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = 'CH 1 · LVL 15';
+    }
+    this.bannerTitle.textContent = i18n.t('banner_title_s1');
+    this.bannerStats.textContent = `Final Room Deaths: ${paddedDeaths} | Shame Ghosts: ${String(
       ghosts
     ).padStart(2, '0')}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = formattedTime;
+    if (this.proofBrokenEl) {
+      this.proofBrokenEl.textContent = String(Math.max(0, Number(predictionsBroken) || 0)).padStart(2, '0');
+    }
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = i18n.isHinglish() ? 'BAAP.AI' : 'OVERMIND.AI';
+    }
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent = i18n.isHinglish()
+        ? 'Chapter 1 toh nikal liya... ab Chapter 2 mein engine khud dhokha dega.'
+        : 'Chapter 1 survived. Chapter 2 rewires the rules against you.';
+    }
 
     if (this.seasonCompleteBox) {
       this.seasonCompleteBox.innerHTML = `
         <div><strong>Cleared:</strong> ${summary.clearedCount} / ${summary.totalPlayable} Chambers</div>
-        <div><strong>Career Deaths:</strong> 💀 ${summary.careerDeaths} (${summary.rankTitle})</div>
+        <div><strong>Career Deaths:</strong> ☠ ${summary.careerDeaths} (${summary.rankTitle})</div>
         <div><strong>Hardest Trauma:</strong> ${summary.hardestLevelName}</div>
       `;
       this.seasonCompleteBox.classList.remove('hidden');
     }
 
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_roast');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        const copyText = `KALESH CHAPTER 1 CLEARED! Career Deaths: ☠ ${summary.careerDeaths} (${summary.rankTitle}) — Play KALESH: https://kalesh-thegame.pages.dev`;
+        try {
+          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_roast_copied'), 2200);
+      };
+    }
     if (this.btnBannerBp) {
       this.btnBannerBp.classList.remove('hidden');
       this.btnBannerBp.onclick = (e) => {
@@ -1822,18 +1988,8 @@ export class UIManager {
       };
     }
     if (this.btnBannerShare) {
-      this.btnBannerShare.classList.remove('hidden');
-      this.btnBannerShare.onclick = (e) => {
-        e.stopPropagation();
-        this.shareRoast();
-      };
-    }
-    if (this.btnBannerReceipt) {
-      this.btnBannerReceipt.classList.remove('hidden');
-      this.btnBannerReceipt.onclick = (e) => {
-        e.stopPropagation();
-        this.openSeasonReceipt(summary);
-      };
+      this.btnBannerShare.classList.add('hidden');
+      this.btnBannerShare.onclick = null;
     }
     if (this.btnBannerReceipt) {
       this.btnBannerReceipt.classList.add('hidden');
@@ -1854,7 +2010,7 @@ export class UIManager {
       this.btnBannerStory.onclick = null;
     }
 
-    this.btnBannerReplay.textContent = 'Replay Level';
+    this.btnBannerReplay.textContent = i18n.t('banner_replay');
     this.btnBannerReplay.onclick = () => {
       this.audio.unlock();
       this.audio.play('click');
@@ -1865,21 +2021,21 @@ export class UIManager {
     if (this.btnBannerNext) {
       this.btnBannerNext.classList.remove('hidden');
       if (hasNext && typeof onNext === 'function') {
-        this.btnBannerNext.textContent = 'ENTER CHAPTER 2 →';
+        this._setNextBtnMarkup(i18n.t('banner_enter_ch2'));
         this.btnBannerNext.onclick = () => {
           this.audio.unlock();
           this.audio.play('click');
           this.hideClearBanner();
-          this.btnBannerNext.textContent = 'Next Level →';
+          this._setNextBtnMarkup(i18n.t('banner_next'));
           onNext();
         };
       } else {
-        this.btnBannerNext.textContent = 'REPLAY KALESH';
+        this._setNextBtnMarkup(i18n.t('banner_replay_all'));
         this.btnBannerNext.onclick = () => {
           this.audio.unlock();
           this.audio.play('click');
           this.hideClearBanner();
-          this.btnBannerNext.textContent = 'Next Level →';
+          this._setNextBtnMarkup(i18n.t('banner_next'));
           if (typeof onReplayKalesh === 'function') onReplayKalesh();
         };
       }
@@ -1891,9 +2047,7 @@ export class UIManager {
 
   hideClearBanner() {
     this.clearBanner.classList.add('hidden');
-    if (this.btnBannerNext) {
-      this.btnBannerNext.textContent = 'Next Level →';
-    }
+    this._setNextBtnMarkup(i18n.t('banner_next'));
     this._syncModalOpenClass();
   }
 

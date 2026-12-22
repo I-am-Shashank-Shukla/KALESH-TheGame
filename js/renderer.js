@@ -13,10 +13,13 @@ export class Renderer {
     this.shakeDuration = 0;
     this.shakeMagnitude = 0;
     this._shakeTick = 0;
+    this.punchFramesLeft = 0;
+    this.punchMagnitude = 0;
+    this.reducedMotion = false;
 
     this.roastBubble = null; // { x, y, text, timer }
 
-    // Comedy Death Spotlight camera state
+    // Camera look-ahead + deadzone + death camera state
     this.cameraZoom = 1;
     this.targetZoom = 1;
     this.cameraFocusX = LOGICAL_WIDTH * 0.5;
@@ -29,10 +32,55 @@ export class Renderer {
     this.targetGrayscale = 0;
     this.skipPromptText = '';
     this.feverMetaTrolls = null;
+    this._paperPattern = this._buildPaperGrainPattern();
 
     this.syncSize();
     window.addEventListener('resize', () => this.syncSize());
     window.visualViewport?.addEventListener('resize', () => this.syncSize());
+  }
+
+  _buildPaperGrainPattern() {
+    try {
+      const tile = document.createElement('canvas');
+      tile.width = 128;
+      tile.height = 128;
+      const tctx = tile.getContext('2d');
+      if (!tctx) return null;
+      let s = 0x9e3779b9;
+      const next = () => {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      for (let i = 0; i < 240; i++) {
+        const x = Math.floor(next() * 128);
+        const y = Math.floor(next() * 128);
+        tctx.fillStyle = i % 3 === 0 ? 'rgba(20, 20, 20, 0.032)' : 'rgba(120, 108, 86, 0.028)';
+        tctx.fillRect(x, y, i % 5 === 0 ? 2 : 1, 1);
+      }
+      tctx.strokeStyle = 'rgba(20, 20, 20, 0.022)';
+      tctx.lineWidth = 1;
+      for (let i = 0; i < 14; i++) {
+        const fx = next() * 128;
+        const fy = next() * 128;
+        tctx.beginPath();
+        tctx.moveTo(fx, fy);
+        tctx.lineTo(fx + (next() - 0.5) * 14, fy + (next() - 0.5) * 6);
+        tctx.stroke();
+      }
+      return this.ctx.createPattern(tile, 'repeat');
+    } catch {
+      return null;
+    }
+  }
+
+  setReducedMotion(enabled) {
+    this.reducedMotion = Boolean(enabled);
+  }
+
+  triggerImpactPunch(magnitude = 2, frames = 3) {
+    if (this.reducedMotion) return;
+    this.punchMagnitude = Math.max(1, Math.min(4, Number(magnitude) || 2));
+    this.punchFramesLeft = Math.max(1, Math.round(frames));
   }
 
   syncSize() {
@@ -98,6 +146,8 @@ export class Renderer {
     this.targetVignette = 0;
     this.grayscaleFactor = 0;
     this.targetGrayscale = 0;
+    this.punchFramesLeft = 0;
+    this.punchMagnitude = 0;
     this.skipPromptText = '';
   }
 
@@ -114,14 +164,36 @@ export class Renderer {
     this.roastBubble = null;
   }
 
-  update(dt) {
-    const camEase = 1 - Math.exp(-10 * dt);
-    this.cameraZoom += (this.targetZoom - this.cameraZoom) * camEase;
-    this.cameraFocusX += (this.targetFocusX - this.cameraFocusX) * camEase;
-    this.cameraFocusY += (this.targetFocusY - this.cameraFocusY) * camEase;
-    this.vignetteAlpha += (this.targetVignette - this.vignetteAlpha) * camEase;
-    this.grayscaleFactor += (this.targetGrayscale - this.grayscaleFactor) * camEase;
+  update(dt, { player = null, gameState = GAME_STATE.PLAYING } = {}) {
+    if (gameState === GAME_STATE.PLAYING && player && !this.reducedMotion) {
+      // Gentle 8% smoothed horizontal look-ahead + vertical deadzone (1.012x safe frame)
+      this.targetZoom = 1.012;
+      const heroCx = player.x + player.w * 0.5;
+      const heroCy = player.y + player.h * 0.5;
+      const leadX = (Math.abs(player.vx) > 20 ? Math.sign(player.vx) : player.facing) * 28;
+      this.targetFocusX = LOGICAL_WIDTH * 0.5 + ((heroCx + leadX - LOGICAL_WIDTH * 0.5) * 0.16);
+      const dzTop = 150;
+      const dzBot = 385;
+      let targetOffsetY = 0;
+      if (heroCy < dzTop) targetOffsetY = (heroCy - dzTop) * 0.12;
+      else if (heroCy > dzBot) targetOffsetY = (heroCy - dzBot) * 0.12;
+      this.targetFocusY = LOGICAL_HEIGHT * 0.5 + targetOffsetY;
+    } else if (gameState === GAME_STATE.PLAYING && this.reducedMotion) {
+      this.targetZoom = 1;
+      this.targetFocusX = LOGICAL_WIDTH * 0.5;
+      this.targetFocusY = LOGICAL_HEIGHT * 0.5;
+    }
 
+    const lookEase = gameState === GAME_STATE.PLAYING ? 0.08 : 1 - Math.exp(-10 * dt);
+    this.cameraZoom += (this.targetZoom - this.cameraZoom) * (1 - Math.exp(-10 * dt));
+    this.cameraFocusX += (this.targetFocusX - this.cameraFocusX) * lookEase;
+    this.cameraFocusY += (this.targetFocusY - this.cameraFocusY) * lookEase;
+    this.vignetteAlpha += (this.targetVignette - this.vignetteAlpha) * (1 - Math.exp(-10 * dt));
+    this.grayscaleFactor += (this.targetGrayscale - this.grayscaleFactor) * (1 - Math.exp(-10 * dt));
+
+    if (this.punchFramesLeft > 0) {
+      this.punchFramesLeft = Math.max(0, this.punchFramesLeft - 1);
+    }
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     }
@@ -138,6 +210,7 @@ export class Renderer {
     level,
     player,
     ghosts = [],
+    scars = [],
     api,
     ctxAdapter = null,
     debug = false,
@@ -154,14 +227,17 @@ export class Renderer {
     ctx.fillStyle = palette?.bg || COLORS.BG_PAPER;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Compute decaying deterministic screen shake offset
+    // Compute decaying deterministic screen shake + 2px 3-frame micro-punch offset
     let shakeX = 0;
     let shakeY = 0;
-    if (this.shakeTimer > 0 && this.shakeDuration > 0) {
+    if (!this.reducedMotion && this.shakeTimer > 0 && this.shakeDuration > 0) {
       this._shakeTick = (this._shakeTick + 1) | 0;
       const intensity = (this.shakeTimer / this.shakeDuration) * this.shakeMagnitude;
       shakeX = Math.sin(this._shakeTick * 2.17) * intensity;
       shakeY = Math.cos(this._shakeTick * 3.11) * intensity;
+    }
+    if (!this.reducedMotion && this.punchFramesLeft > 0) {
+      shakeY += (this.punchFramesLeft % 2 === 1 ? 1 : -0.5) * this.punchMagnitude;
     }
 
     // Clamp camera spotlight so zoomed viewport remains strictly inside [0..960, 0..540]
@@ -186,6 +262,13 @@ export class Renderer {
       this._drawDraftingGrid(ctx, palette);
     } else if (themeDirector?.isBrokenTv?.()) {
       themeDirector.drawBackdrop?.(ctx, { width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
+    }
+    if (this._paperPattern && !themeDirector?.isBrokenTv?.() && !palette?.wireframe) {
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = this._paperPattern;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      ctx.restore();
     }
 
     if (level && typeof level.drawBackground === 'function' && ctxAdapter) {
@@ -236,6 +319,11 @@ export class Renderer {
         ctxAdapter.canvasCtx = ctx;
         level.draw(ctxAdapter, ctx);
       }
+    }
+
+    // 3-Fade Cause-Specific Death Scars + Dissolving Checkmarks
+    if (scars && scars.length > 0) {
+      this._drawDeathScars(ctx, scars);
     }
 
     // Shame Replay ghosts
@@ -530,6 +618,98 @@ export class Renderer {
       ctx.lineWidth = 3;
       ctx.fillRect(ent.x, ent.y, ent.w, ent.h);
       ctx.strokeRect(ent.x, ent.y, ent.w, ent.h);
+    }
+  }
+
+  _drawDeathScars(ctx, scars) {
+    const opacities = [0.3, 0.15, 0.07];
+    for (let i = scars.length - 1; i >= 0; i--) {
+      const s = scars[i];
+      const baseAlpha = opacities[Math.min(2, i)] ?? 0.07;
+      ctx.save();
+      if (s.dissolving) {
+        const p = Math.max(0, Math.min(1, s.dissolveProgress || 0));
+        const scarA = baseAlpha * (1 - p);
+        if (scarA > 0.01) {
+          ctx.globalAlpha = scarA;
+          this._drawSingleScarMark(ctx, s);
+        }
+        // Tiny rising emerald checkmark (#10B981)
+        const checkAlpha = p < 0.7 ? Math.min(1, p * 2.5) : Math.max(0, (1 - p) / 0.3);
+        const cy = s.y - 8 - p * 14;
+        ctx.globalAlpha = checkAlpha;
+        ctx.fillStyle = '#10B981';
+        ctx.strokeStyle = COLORS.INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.x, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(s.x - 3.5, cy);
+        ctx.lineTo(s.x - 0.8, cy + 3);
+        ctx.lineTo(s.x + 4, cy - 3);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = baseAlpha;
+        this._drawSingleScarMark(ctx, s);
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawSingleScarMark(ctx, scar) {
+    const x = scar.x;
+    const y = scar.y;
+    const cause = scar.cause || 'default';
+    ctx.strokeStyle = COLORS.INK;
+    ctx.fillStyle = COLORS.INK;
+    ctx.lineCap = 'round';
+
+    if (cause === 'spike') {
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.rect(x - 10, y - 9, 8, 16);
+      ctx.rect(x + 2, y - 7, 8, 16);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 10);
+      ctx.lineTo(x + 13, y - 10);
+      ctx.stroke();
+    } else if (cause === 'crusher') {
+      ctx.fillRect(x - 17, y + 3, 34, 7);
+      ctx.fillRect(x - 12, y, 24, 3);
+    } else if (cause === 'pit') {
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 12);
+      ctx.lineTo(x, y + 10);
+      ctx.moveTo(x - 5, y + 4);
+      ctx.lineTo(x, y + 10);
+      ctx.lineTo(x + 5, y + 4);
+      ctx.stroke();
+    } else if (cause === 'cursor') {
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(x - 11, y - 11, 22, 22);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y - 4);
+      ctx.lineTo(x + 4, y + 4);
+      ctx.moveTo(x + 4, y - 4);
+      ctx.lineTo(x - 4, y + 4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.arc(x - 9, y + 4, 3, 0, Math.PI * 2);
+      ctx.arc(x + 9, y - 3, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

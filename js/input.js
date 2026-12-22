@@ -35,6 +35,8 @@ export class InputManager {
     // Committed state read by physics
     this.left = false;
     this.right = false;
+    this.leftJustPressed = false;
+    this.rightJustPressed = false;
     this.jumpHeld = false;
     this.jumpJustPressed = false;
     this.jumpJustReleased = false;
@@ -51,6 +53,7 @@ export class InputManager {
     this.clueJustPressed = false;
     this.skipJustPressed = false;
     this._suppressSpaceJump = false;
+    this._suppressJumpUntilRelease = false;
 
     this._keyAliases = new Map();
     this._unlocked = false;
@@ -116,12 +119,15 @@ export class InputManager {
     this._rawState.jump = false;
     this.left = false;
     this.right = false;
+    this.leftJustPressed = false;
+    this.rightJustPressed = false;
     this.jumpHeld = false;
     this.jumpJustPressed = false;
     this.jumpJustReleased = wasJump;
     this.lockedJumpJustPressed = false;
     this._rawJumpPrev = false;
     this._suppressSpaceJump = false;
+    this._suppressJumpUntilRelease = false;
   }
 
   update(now = performance.now()) {
@@ -153,6 +159,8 @@ export class InputManager {
     this.jumpJustPressed = false;
     this.jumpJustReleased = false;
     this.lockedJumpJustPressed = false;
+    this.leftJustPressed = false;
+    this.rightJustPressed = false;
   }
 
   consumeGlobalEdges() {
@@ -163,15 +171,31 @@ export class InputManager {
     this.skipJustPressed = false;
   }
 
+  suppressJumpUntilRelease() {
+    const rawHeld = this._hasRawHardwareJump();
+    if (rawHeld) {
+      this._suppressJumpUntilRelease = true;
+    }
+    this._rawState.jump = false;
+    this.jumpJustPressed = false;
+    this.jumpJustReleased = false;
+    this.jumpHeld = false;
+    this._rawJumpPrev = false;
+  }
+
   suppressSpaceJumpUntilRelease() {
     if (this._heldKeys.has('Space')) {
       this._suppressSpaceJump = true;
     }
-    this._rawState.jump = this._hasActionKey('jump') || this._touchPointers.jump.size > 0;
-    this.jumpJustPressed = false;
-    this.jumpJustReleased = false;
-    this.jumpHeld = this._rawState.jump;
-    this._rawJumpPrev = this._rawState.jump;
+    this.suppressJumpUntilRelease();
+  }
+
+  _hasRawHardwareJump() {
+    if (this._virtualKeys.has('jump') || this._touchPointers.jump.size > 0) return true;
+    for (const code of this._heldKeys) {
+      if (KEY_ACTION_MAP.get(code) === 'jump') return true;
+    }
+    return false;
   }
 
   /** Set active bot/virtual actions ('left' | 'right' | 'jump'). */
@@ -272,8 +296,13 @@ export class InputManager {
       this._hasActionKey('left') || this._touchPointers.left.size > 0;
     const nextRight =
       this._hasActionKey('right') || this._touchPointers.right.size > 0;
+    const hwJump = this._hasRawHardwareJump();
+    if (!hwJump) {
+      this._suppressJumpUntilRelease = false;
+    }
     const nextJump =
-      this._hasActionKey('jump') || this._touchPointers.jump.size > 0;
+      !this._suppressJumpUntilRelease &&
+      (this._hasActionKey('jump') || this._touchPointers.jump.size > 0);
 
     if (
       nextLeft === this._rawState.left &&
@@ -302,6 +331,13 @@ export class InputManager {
   _applyCommittedState(nextState) {
     const freshRawJump = nextState.jump && !this._rawJumpPrev;
     this._rawJumpPrev = nextState.jump;
+
+    if (nextState.left && !this.left) {
+      this.leftJustPressed = true;
+    }
+    if (nextState.right && !this.right) {
+      this.rightJustPressed = true;
+    }
 
     if (this.jumpLocked) {
       if (freshRawJump) {
@@ -402,6 +438,26 @@ export class InputManager {
       }
     });
 
+    const releaseOrphanPointer = (e) => {
+      let changed = false;
+      if (this._dpadPointers.delete(e.pointerId)) {
+        this._syncDpadPointers();
+        changed = true;
+      }
+      for (const action of ['left', 'right', 'jump']) {
+        const set = this._touchPointers[action];
+        if (set && set.delete(e.pointerId)) {
+          if (set.size === 0 && this.touchButtons[action]) {
+            this.touchButtons[action].classList.remove('is-pressed');
+          }
+          changed = true;
+        }
+      }
+      if (changed) this._recomputeRawState();
+    };
+    window.addEventListener('pointercancel', releaseOrphanPointer);
+    window.addEventListener('pointerup', releaseOrphanPointer);
+
     this.canvas.addEventListener('pointerdown', (e) => {
       this._notifyFirstGesture();
       const coords = this.getStageCoordinates(e.clientX, e.clientY);
@@ -460,17 +516,21 @@ export class InputManager {
     const rRect = rightBtn.getBoundingClientRect();
     if (!lRect.width && !rRect.width) return null;
 
-    const top = Math.min(lRect.top, rRect.top) - 34;
-    const bottom = Math.max(lRect.bottom, rRect.bottom) + 34;
-    const leftEdge = lRect.left - 28;
-    const rightEdge = rRect.right + 28;
+    const top = Math.min(lRect.top, rRect.top) - 40;
+    const bottom = Math.max(lRect.bottom, rRect.bottom) + 40;
+    const leftEdge = Math.min(lRect.left, rRect.left) - 36;
+    const rightEdge = Math.max(lRect.right, rRect.right) + 36;
 
     if (clientY < top || clientY > bottom || clientX < leftEdge || clientX > rightEdge) {
       return null;
     }
 
-    const midX = (lRect.right + rRect.left) * 0.5;
-    return clientX <= midX ? 'left' : 'right';
+    const lCx = lRect.left + lRect.width * 0.5;
+    const rCx = rRect.left + rRect.width * 0.5;
+    const midX = (lCx + rCx) * 0.5;
+    return lCx <= rCx
+      ? clientX <= midX ? 'left' : 'right'
+      : clientX <= midX ? 'right' : 'left';
   }
 
   _bindDpadSlide() {
@@ -556,6 +616,13 @@ export class InputManager {
     const release = (e) => {
       if (!activeSet.has(e.pointerId)) return;
       activeSet.delete(e.pointerId);
+      if (typeof btn.releasePointerCapture === 'function') {
+        try {
+          btn.releasePointerCapture(e.pointerId);
+        } catch {
+          // Capture already released
+        }
+      }
       if (activeSet.size === 0) {
         btn.classList.remove('is-pressed');
       }

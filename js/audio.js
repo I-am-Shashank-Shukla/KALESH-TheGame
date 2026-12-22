@@ -177,14 +177,31 @@ export const CHAPTER4_SYNTH_DURATIONS = Object.freeze({
   bsod_crash: 0.72,
 });
 
+export const PHYSICAL_SYNTH_KEYS = Object.freeze([
+  'phys_jump',
+  'phys_land_soft',
+  'phys_land_heavy',
+  'phys_ink_crack',
+  'phys_respawn',
+]);
+
+export const PHYSICAL_SYNTH_DURATIONS = Object.freeze({
+  phys_jump: 0.14,
+  phys_land_soft: 0.12,
+  phys_land_heavy: 0.18,
+  phys_ink_crack: 0.18,
+  phys_respawn: 0.16,
+});
+
 // Pure procedural Web Audio keys:
-// - Direct mode: only engine/Chapter 3/Chapter 4 synth effects without MP3 files — zero synth overrides on memes.
+// - Direct mode: only engine/Chapter 3/Chapter 4/physical synth effects without MP3 files — zero synth overrides on memes.
 // - Portal mode: meme keys not overridden in assets/sounds/portal/ fall back cleanly to procedural Web Audio stings.
 const SYNTH_ONLY_KEYS = new Set([
   'fake_win',
   'footstep',
   ...CHAPTER3_SYNTH_KEYS,
   ...CHAPTER4_SYNTH_KEYS,
+  ...PHYSICAL_SYNTH_KEYS,
   ...(BUILD_MODE === 'direct'
     ? []
     : MEME_SOUND_KEYS.filter((k) => !Object.hasOwn(PORTAL_SOUND_PATHS, k))),
@@ -281,6 +298,13 @@ const SOUND_CHANNEL_MAP = new Map([
   ['projector_whir', AUDIO_CHANNELS.SFX],
   ['crt_glitch', AUDIO_CHANNELS.SFX],
   ['bsod_crash', AUDIO_CHANNELS.SFX],
+
+  // Layer 1 procedural physical feedback synths (frame-0 tactile grounding)
+  ['phys_jump', AUDIO_CHANNELS.SFX],
+  ['phys_land_soft', AUDIO_CHANNELS.SFX],
+  ['phys_land_heavy', AUDIO_CHANNELS.SFX],
+  ['phys_ink_crack', AUDIO_CHANNELS.SFX],
+  ['phys_respawn', AUDIO_CHANNELS.SFX],
 ]);
 
 const DEFAULT_KEY_OPTIONS = Object.freeze({
@@ -345,6 +369,9 @@ export class AudioManager {
     this._pendingSfxPlays = [];
     this._warnedWishlist = new Set();
     this._silentPrimed = false;
+    this._lastMemeAtMs = 0;
+    this._scheduledMemeTimer = null;
+    this._scheduledMemeToken = 0;
     this._bindGlobalUnlockListeners();
   }
 
@@ -664,6 +691,11 @@ export class AudioManager {
     if (channel === AUDIO_CHANNELS.SFX) {
       this._pendingSfxPlays.length = 0;
     }
+    if (channel === AUDIO_CHANNELS.MEME && this._scheduledMemeTimer !== null) {
+      clearTimeout(this._scheduledMemeTimer);
+      this._scheduledMemeTimer = null;
+      this._scheduledMemeToken += 1;
+    }
 
     const meta = this.activeMeta[channel];
     if (meta) {
@@ -857,6 +889,9 @@ export class AudioManager {
     if (channel === AUDIO_CHANNELS.MEME || channel === AUDIO_CHANNELS.THEME) {
       this.stopChannel(channel);
     }
+    if (channel === AUDIO_CHANNELS.MEME && typeof performance !== 'undefined') {
+      this._lastMemeAtMs = performance.now();
+    }
 
     const playbackId = this._nextPlaybackId++;
     const callbacks = onEnded ? [onEnded] : [];
@@ -970,6 +1005,43 @@ export class AudioManager {
     }
 
     return { key, channel, duration: estDuration, started: true };
+  }
+
+  scheduleMeme(
+    rawKey,
+    { delayMs = 120, priority = false, throttleMs = 1600, ...playOpts } = {}
+  ) {
+    const key = this.resolveSoundKey(rawKey);
+    if (!key) return null;
+
+    if (this._scheduledMemeTimer !== null) {
+      if (!priority) return null;
+      clearTimeout(this._scheduledMemeTimer);
+      this._scheduledMemeTimer = null;
+    }
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    const elapsedSinceLast = nowMs - (this._lastMemeAtMs || 0);
+    const activeMeme = this.activeKeys[AUDIO_CHANNELS.MEME];
+    if (!priority && (activeMeme || elapsedSinceLast < throttleMs)) {
+      return null;
+    }
+
+    const token = ++this._scheduledMemeToken;
+    const waitMs = Math.max(0, Number(delayMs) || 0);
+    if (waitMs === 0) {
+      return this.play(key, { ...playOpts, channel: AUDIO_CHANNELS.MEME });
+    }
+
+    this._scheduledMemeTimer = setTimeout(() => {
+      this._scheduledMemeTimer = null;
+      if (token !== this._scheduledMemeToken) return;
+      if (this.muted || !this.unlocked) return;
+      if (!priority && this.activeKeys[AUDIO_CHANNELS.MEME]) return;
+      this.play(key, { ...playOpts, channel: AUDIO_CHANNELS.MEME });
+    }, waitMs);
+
+    return { scheduled: true, key, delayMs: waitMs };
   }
 
   sfx(tag, options = {}) {
@@ -1656,6 +1728,128 @@ export class AudioManager {
         osc.frequency.setValueAtTime(720, t);
         osc.frequency.exponentialRampToValueAtTime(95, t + 0.09);
         gain.gain.setValueAtTime(0.32, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.12, rec);
+        osc.start(t);
+        osc.stop(t + 0.12);
+        break;
+      }
+
+      case 'phys_jump': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(195, t);
+        osc.frequency.exponentialRampToValueAtTime(450, t + 0.09);
+        gain.gain.setValueAtTime(0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.12, rec);
+        osc.start(t);
+        osc.stop(t + 0.12);
+
+        const snapBuf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.032)), ctx.sampleRate);
+        const snapData = snapBuf.getChannelData(0);
+        let s = 0x517cc1b7;
+        for (let i = 0; i < snapData.length; i++) {
+          s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+          snapData[i] = ((s / 4294967296) * 2 - 1) * (1 - i / snapData.length);
+        }
+        const snapSrc = ctx.createBufferSource();
+        snapSrc.buffer = snapBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2200, t);
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.11, t);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        snapSrc.connect(bp);
+        bp.connect(sg);
+        sg.connect(bus);
+        this._registerSynthNode(snapSrc, key, channel, playbackId, false, 0.04, rec);
+        snapSrc.start(t);
+        break;
+      }
+
+      case 'phys_land_soft': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(155, t);
+        osc.frequency.exponentialRampToValueAtTime(64, t + 0.075);
+        gain.gain.setValueAtTime(0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.09, rec);
+        osc.start(t);
+        osc.stop(t + 0.09);
+        break;
+      }
+
+      case 'phys_land_heavy': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(140, t);
+        osc.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+        gain.gain.setValueAtTime(0.32, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.16, rec);
+        osc.start(t);
+        osc.stop(t + 0.16);
+        break;
+      }
+
+      case 'phys_ink_crack': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(860, t);
+        osc.frequency.exponentialRampToValueAtTime(115, t + 0.11);
+        gain.gain.setValueAtTime(0.28, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+        osc.connect(gain);
+        gain.connect(bus);
+        this._registerSynthNode(osc, key, channel, playbackId, true, 0.14, rec);
+        osc.start(t);
+        osc.stop(t + 0.14);
+
+        const tearBuf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.075)), ctx.sampleRate);
+        const tearData = tearBuf.getChannelData(0);
+        let ts = 0x2f6e2b1;
+        for (let i = 0; i < tearData.length; i++) {
+          ts = (Math.imul(ts, 1664525) + 1013904223) >>> 0;
+          tearData[i] = ((ts / 4294967296) * 2 - 1) * Math.pow(1 - i / tearData.length, 1.4);
+        }
+        const tearSrc = ctx.createBufferSource();
+        tearSrc.buffer = tearBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(2800, t);
+        const tg = ctx.createGain();
+        tg.gain.setValueAtTime(0.18, t);
+        tg.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        tearSrc.connect(hp);
+        hp.connect(tg);
+        tg.connect(bus);
+        this._registerSynthNode(tearSrc, key, channel, playbackId, false, 0.085, rec);
+        tearSrc.start(t);
+        break;
+      }
+
+      case 'phys_respawn': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(210, t);
+        osc.frequency.exponentialRampToValueAtTime(520, t + 0.09);
+        gain.gain.setValueAtTime(0.17, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
         osc.connect(gain);
         gain.connect(bus);

@@ -59,7 +59,7 @@
   </script>
 
   <link rel="stylesheet" href="css/fonts.css?v=4" />
-  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
   <script src="js/vendor/confetti.browser.min.js" defer></script>
 </head>
 <body>
@@ -90,9 +90,10 @@
           type="button"
           aria-expanded="false"
           aria-controls="level-drawer"
-          title="Open 4-Chapter Level Select"
+          title="Open 3-Chapter Level Select"
         >
-          <span id="hud-level-code">LVL 01</span>
+          <span id="hud-level-code">LVL 01 / 45</span>
+          <span id="hud-chapter-pill" class="hud-chapter-pill">CH 1</span>
           <span class="caret" aria-hidden="true">▾</span>
         </button>
       </div>
@@ -112,24 +113,16 @@
 
       <div class="hud-right">
         <div id="hud-clue-slot" class="hud-clue-slot hidden"></div>
-        <div id="hud-death-pill" class="death-pill" title="Deaths in current level">
-          <span class="death-label">DEATHS:</span>
-          <span class="death-skull" aria-hidden="true">💀</span>
-          <span id="hud-death-count">00</span>
+        <div class="hud-telemetry-group">
+          <div id="hud-timer-pill" class="timer-pill" title="Level speedrun timer">
+            <span class="timer-icon" aria-hidden="true">⏱</span>
+            <span id="hud-timer-text">00:00.0</span>
+          </div>
+          <div id="hud-death-pill" class="death-pill" title="Deaths in current level">
+            <span class="death-skull" aria-hidden="true">☠</span>
+            <span id="hud-death-count">00</span>
+          </div>
         </div>
-        <div id="hud-bp-pill" class="bp-pill bp-normal" title="Live Blood Pressure Monitor" aria-live="polite">
-          <span class="bp-ekg" aria-hidden="true">〰️</span>
-          <span id="hud-bp-text">120/80 NORMAL</span>
-        </div>
-        <button
-          id="btn-restart"
-          class="ink-btn ink-btn--icon"
-          type="button"
-          title="Restart Level (R)"
-          aria-label="Restart Level"
-        >
-          ↺
-        </button>
         <button
           id="btn-hud-mute"
           class="ink-btn ink-btn--icon hud-mute-btn"
@@ -142,45 +135,17 @@
         </button>
         <button
           id="btn-settings"
-          class="ink-btn ink-btn--icon"
+          class="ink-btn ink-btn--icon hud-pause-btn"
           type="button"
-          title="Settings"
-          aria-label="Open Settings"
+          title="Pause / Stats &amp; Settings"
+          aria-label="Pause, Stats and Settings"
           aria-haspopup="dialog"
           aria-expanded="false"
         >
-          ⚙️
-        </button>
-        <button
-          id="btn-roast-pill"
-          class="ink-btn ink-btn--icon hud-roast-btn"
-          type="button"
-          title="Roast Rank & Challenge Friend"
-          aria-label="Roast Rank and Challenge Friend"
-          aria-expanded="false"
-        >
-          🤡
+          ⏸
         </button>
       </div>
     </header>
-
-    <!-- Compact HUD Roast Rank & Share Popover -->
-    <div id="roast-popover" class="roast-popover hidden" role="dialog" aria-label="Player Roast Rank">
-      <div class="roast-popover-head">
-        <span class="roast-popover-tag">CAREER RECORD</span>
-        <button id="btn-close-roast" class="ink-btn ink-btn--icon roast-close-btn" type="button" aria-label="Close">✕</button>
-      </div>
-      <div class="roast-popover-rank">
-        <span class="rank-skull-pill">💀 <strong id="popover-career-deaths">0</strong></span>
-        <span id="popover-rank-title" class="rank-title-chip">FRESH TARGET</span>
-      </div>
-      <button id="btn-popover-share" class="ink-btn ink-btn--yellow roast-popover-share" type="button">
-        📲 CHALLENGE A FRIEND
-      </button>
-      <button id="btn-popover-levels" class="ink-btn roast-popover-levels" type="button">
-        🗺 3 CHAPTERS LEVEL SELECT
-      </button>
-    </div>
 
     <!-- 3-Page Tabbed & Swipeable Level Select ("3 CHAPTERS OF KALESH") -->
     <aside id="level-drawer" class="level-drawer hidden" role="dialog" aria-modal="true" aria-label="3 Chapters of KALESH Level Select">
@@ -212,7 +177,7 @@
           data-page="1"
         >
           <span>CH 1</span>
-          <small id="tab-page-1-meta" class="tab-meta">0 / --</small>
+          <small id="tab-page-1-meta" class="tab-meta">01–15</small>
         </button>
         <button
           id="tab-page-2"
@@ -243,7 +208,7 @@
         <section id="level-page-1" class="level-page" data-page="1">
           <div class="season-banner season-banner--live">
             <div>
-              <h3 id="s1-banner-title">SEASON 1: TRUST NOBODY</h3>
+              <h3 id="s1-banner-title">CHAPTER 1: TRUST NOBODY</h3>
               <p id="s1-banner-sub">Simple sequential traps. Zero mercy.</p>
             </div>
             <span id="season1-status-pill" class="season-pill season-pill--live">PLAYABLE NOW</span>
@@ -353,37 +318,63 @@
           SKIP &gt;&gt;
         </button>
 
-        <!-- Crisp <160ms Death / Restart Paper-Ink Flash Overlay -->
+        <!-- Crisp <160ms Death / Restart Paper-Ink Flash & Diagonal Paper Wipe -->
         <div id="ink-flash-overlay" class="ink-flash-overlay hidden" aria-hidden="true"></div>
+        <div id="paper-wipe-overlay" class="paper-wipe-overlay hidden" aria-hidden="true"></div>
 
-        <!-- Level Clear / Season 1 Complete Banner -->
+        <!-- Proof of Kalesh Zine Stage Clear / Chapter Complete Card -->
         <div id="clear-banner" class="stage-banner hidden" role="dialog" aria-modal="false">
-          <div id="banner-card" class="banner-card">
-            <span id="banner-eyebrow" class="banner-eyebrow">STAGE COMPLETE</span>
+          <div id="banner-card" class="banner-card proof-card">
+            <div class="proof-head">
+              <span class="proof-stamp" aria-hidden="true">KALESH</span>
+              <span id="banner-eyebrow" class="banner-eyebrow">STAGE CLEAR</span>
+              <span id="proof-level-tag" class="proof-level-tag">LVL 01</span>
+            </div>
             <h2 id="banner-title">Sandbox Cleared — Ready for Real Levels</h2>
-            <p id="banner-stats" class="banner-stats">Deaths: 00 | Shame Ghosts: 00</p>
+            <p id="banner-stats" class="banner-stats sr-only">Deaths: 00 | Shame Ghosts: 00</p>
+            <div id="proof-metrics-grid" class="proof-metrics-grid">
+              <div class="proof-metric-cell">
+                <span id="proof-label-deaths" class="proof-metric-label">DEATHS</span>
+                <strong id="proof-deaths" class="proof-metric-val">00</strong>
+              </div>
+              <div class="proof-metric-cell">
+                <span id="proof-label-time" class="proof-metric-label">TIME</span>
+                <strong id="proof-time" class="proof-metric-val">00:00.0</strong>
+              </div>
+              <div class="proof-metric-cell">
+                <span id="proof-label-broken" class="proof-metric-label">TRAPS DODGED</span>
+                <strong id="proof-broken" class="proof-metric-val">00</strong>
+              </div>
+            </div>
+            <div id="proof-verdict-box" class="proof-verdict-box">
+              <span id="proof-verdict-tag" class="proof-verdict-tag">OVERMIND.AI</span>
+              <p id="proof-verdict-text" class="proof-verdict-text">Barely survived. Next room won't be this polite.</p>
+            </div>
             <div id="season-complete-box" class="season-complete-box hidden"></div>
             <div class="banner-actions">
+              <button id="btn-banner-next" class="ink-btn ink-btn--emerald proof-next-btn" type="button">
+                NEXT → <span class="next-key-badge">SPACE</span>
+              </button>
+              <button id="btn-banner-replay" class="ink-btn ink-btn--yellow" type="button">
+                Replay
+              </button>
+              <button id="btn-banner-copy-roast" class="ink-btn ink-btn--white" type="button">
+                📋 COPY ROAST
+              </button>
               <button id="btn-banner-bp" class="ink-btn ink-btn--amber hidden" type="button">
-                📤 SHARE BP REPORT
+                📤 SHARE BP
               </button>
               <button id="btn-banner-share" class="ink-btn ink-btn--amber hidden" type="button">
-                📲 CHALLENGE A FRIEND
+                📲 CHALLENGE
               </button>
               <button id="btn-banner-receipt" class="ink-btn ink-btn--white hidden" type="button">
-                🧾 SAVE RECEIPT (PNG)
+                🧾 RECEIPT
               </button>
               <button id="btn-banner-levels" class="ink-btn hidden" type="button">
                 🗺 LEVELS
               </button>
               <button id="btn-banner-story" class="ink-btn ink-btn--white hidden" type="button">
-                🎬 Watch Origin Story
-              </button>
-              <button id="btn-banner-replay" class="ink-btn ink-btn--yellow" type="button">
-                Replay Level
-              </button>
-              <button id="btn-banner-next" class="ink-btn ink-btn--emerald" type="button">
-                Next Level →
+                🎬 Origin Story
               </button>
             </div>
           </div>
@@ -553,17 +544,42 @@
       </details>
     </section>
 
-    <!-- Settings Modal (Touch Controls, Left-Handed, Reduced Motion) -->
+    <!-- Pause, Stats & Settings Drawer Modal -->
     <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="settings-card">
         <div class="settings-head">
           <div>
-            <span class="settings-eyebrow">PREFERENCES</span>
-            <h2 id="settings-modal-title">KALESH SETTINGS</h2>
+            <span class="settings-eyebrow">PAUSED · CAREER STATS &amp; PREFS</span>
+            <h2 id="settings-modal-title">PAUSE &amp; STATS</h2>
           </div>
-          <button id="btn-close-settings" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Settings">
+          <button id="btn-close-settings" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Pause and Settings">
             ✕
           </button>
+        </div>
+
+        <div class="pause-stats-card">
+          <div class="roast-popover-rank">
+            <span class="rank-skull-pill">☠ <strong id="popover-career-deaths">0</strong></span>
+            <span id="popover-rank-title" class="rank-title-chip">FRESH TARGET</span>
+            <div id="hud-bp-pill" class="bp-pill bp-normal" title="Live Blood Pressure Monitor" aria-live="polite">
+              <span class="bp-ekg" aria-hidden="true">〰️</span>
+              <span id="hud-bp-text">120/80 NORMAL</span>
+            </div>
+          </div>
+          <div class="pause-quick-actions">
+            <button id="btn-restart" class="ink-btn ink-btn--vermilion" type="button" title="Restart Level (R)">
+              ↺ RESTART (R)
+            </button>
+            <button id="btn-popover-levels" class="ink-btn ink-btn--white" type="button">
+              🗺 3 CHAPTERS
+            </button>
+            <button id="btn-popover-bp" class="ink-btn ink-btn--amber" type="button">
+              📤 BP REPORT
+            </button>
+            <button id="btn-popover-share" class="ink-btn ink-btn--yellow" type="button">
+              📲 CHALLENGE
+            </button>
+          </div>
         </div>
 
         <div class="settings-group">
@@ -604,12 +620,12 @@
       </div>
     </div>
 
-    <!-- KALESH Season 1 Thermal Receipt Modal -->
+    <!-- KALESH Chapter 1 Thermal Receipt Modal -->
     <div id="receipt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
       <div class="receipt-card-dialog">
         <div class="settings-head">
           <div>
-            <span class="settings-eyebrow">SEASON 1 BILL</span>
+            <span class="settings-eyebrow">CHAPTER 1 BILL</span>
             <h2 id="receipt-modal-title">DHABA RECEIPT</h2>
           </div>
           <button id="btn-close-receipt" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Receipt">
@@ -641,6 +657,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js?v=11"></script>
+  <script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>

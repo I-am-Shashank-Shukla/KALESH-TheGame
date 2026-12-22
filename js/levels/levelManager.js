@@ -201,8 +201,18 @@ export class LevelManager {
     this.clueRevealed = false;
     this.clueHintOpen = false;
 
-    // Dynamic Comedy Death Spotlight state
+    // Dynamic 14-Frame Instant-Revenge Death & 3-Fade Scar State
     this.deathSpotlight = null;
+    this.deathFrame = 0;
+    this._deathCause = 'default';
+    this._heldJumpAtDeath = false;
+    this._heldLeftAtDeath = false;
+    this._heldRightAtDeath = false;
+    this.scarsBySlug = new Map();
+    this.predictionsBroken = 0;
+    this._countedTriggers = new Set();
+    this._countedClearedHazards = new Set();
+    this._countedChaosEvents = 0;
 
     // Audio-Synced Shame Replay buffers & state
     this.currentAttempt = [];
@@ -350,7 +360,7 @@ export class LevelManager {
 
     if (this.level) {
       if (!this.ui.isTitleScreenVisible?.() && !this.demoMode) {
-        this.ui.triggerInkFlash?.();
+        this.ui.triggerPaperWipe?.();
       }
       this.timers.clear();
       if (typeof this.level.onCleanup === 'function') {
@@ -371,6 +381,11 @@ export class LevelManager {
     this.stateTimer = 0;
     this._rageMilestonesHit.clear();
     this.deathSpotlight = null;
+    this.deathFrame = 0;
+    this.predictionsBroken = 0;
+    this._countedTriggers.clear();
+    this._countedClearedHazards.clear();
+    this._countedChaosEvents = 0;
     this.failedAttempts = [];
     this.currentAttempt = [];
     this.replayElapsed = 0;
@@ -431,7 +446,11 @@ export class LevelManager {
       hidden: false,
       narratorText: intro,
     });
-    this.ui.setLevelCode(this.level.code);
+    if (this.activeIndex >= 26) {
+      this.player?.triggerNarratorGlance?.(1.6);
+    }
+    this.ui.setLevelCode(this.level.code, this.activeIndex, this.levels.length);
+    this.ui.setTimer?.(0);
     this.ui.setDeaths(0);
     this.ui.populateLevels(this.levels, this.activeIndex);
     this.renderer.clearRoastBubble();
@@ -485,11 +504,17 @@ export class LevelManager {
     this.elapsed = 0;
     this.stateTimer = 0;
     this.deathSpotlight = null;
+    this.deathFrame = 0;
+    this.predictionsBroken = 0;
+    this._countedTriggers.clear();
+    this._countedClearedHazards.clear();
+    this._countedChaosEvents = 0;
     this.currentAttempt = [];
     this.state = GAME_STATE.PLAYING;
 
     this.player.setRageLevel(this.deaths);
     this.player.reset(this.level.spawn.x, this.level.spawn.y);
+    this.ui.setTimer?.(0);
     this._idleSeconds = 0;
     this._idleQuipFired = false;
     this._tabRoastShownThisAttempt = false;
@@ -498,7 +523,6 @@ export class LevelManager {
     this.input.setInputDelay(0);
     this.input.setInputDelayFrames?.(0);
     this.input.setJumpLocked(false);
-    this.audio.stopLongMemeStings?.();
     this.ui.clearTraps();
     this.ui.hideSkipButton?.();
     this.ui.setShameReplayVisible(false);
@@ -538,9 +562,7 @@ export class LevelManager {
   canSkipDeathSpotlight() {
     return Boolean(
       (this.state === GAME_STATE.HIT_STOP || this.state === GAME_STATE.RESPAWNING) &&
-      this.deathSpotlight &&
-      this.deathSpotlight.canSkip &&
-      this.deathSpotlight.elapsed >= TIMING.DEATH_SKIP_DELAY_S
+      this.deathFrame >= TIMING.DEATH_RETRY_MIN_FRAME
     );
   }
 
@@ -548,10 +570,9 @@ export class LevelManager {
     if (this.state !== GAME_STATE.HIT_STOP && this.state !== GAME_STATE.RESPAWNING) {
       return false;
     }
-    this.audio.fadeOut?.('meme', 120);
-    this.audio.stopChannel?.('sfx');
     this.ui.hideSkipButton?.();
-    this.input.suppressSpaceJumpUntilRelease?.();
+    this.input.suppressJumpUntilRelease?.();
+    this.audio.play('phys_respawn');
     this.reset(false);
     return true;
   }
@@ -628,10 +649,8 @@ export class LevelManager {
   update(dt) {
     if (!this.level) return;
 
-    this.renderer.update(dt);
+    this.renderer.update(dt, { player: this.player, gameState: this.state });
     this.themeDirector?.update?.(dt);
-
-    this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 
     this.ui.setPausedModalState?.(this.state === GAME_STATE.PAUSED);
 
@@ -641,11 +660,13 @@ export class LevelManager {
         break;
 
       case GAME_STATE.HIT_STOP:
+        this.deathFrame += 1;
+        this.player.advanceDeathFrame?.();
         if (this.deathSpotlight) {
           this.deathSpotlight.elapsed += dt;
         }
         this.stateTimer -= dt;
-        if (this.stateTimer <= 0) {
+        if (this.deathFrame >= TIMING.DEATH_HITSTOP_FRAMES || this.stateTimer <= 0) {
           this.state = GAME_STATE.RESPAWNING;
         }
         break;
@@ -679,31 +700,46 @@ export class LevelManager {
 
   _updateDeathSpotlight(dt) {
     const sp = this.deathSpotlight;
-    if (!sp) {
-      this.reset(false);
-      return;
+    this.deathFrame += 1;
+    this.player.advanceDeathFrame?.();
+    if (sp) {
+      sp.elapsed += dt;
     }
+    this.player.updateVisuals(dt);
 
-    sp.elapsed += dt;
-    const visualDt = sp.isChoke ? dt * 0.45 : dt;
-    this.player.updateVisuals(visualDt);
+    // Clear stale held flags from before death once player releases them
+    if (!this.input.jumpHeld) this._heldJumpAtDeath = false;
+    if (!this.input.left) this._heldLeftAtDeath = false;
+    if (!this.input.right) this._heldRightAtDeath = false;
 
-    if (sp.canSkip && !sp.skipPromptShown && sp.elapsed >= TIMING.DEATH_SKIP_DELAY_S) {
-      sp.skipPromptShown = true;
-      if (typeof this.renderer.setSkipPrompt === 'function') {
-        this.renderer.setSkipPrompt('SKIP ⏭');
+    // Enable intentional retry input from Frame 3 onward (never auto-trigger on held dead jump)
+    if (!this.demoMode && this.deathFrame >= TIMING.DEATH_RETRY_MIN_FRAME) {
+      const freshJumpRetry =
+        this.input.jumpJustPressed || (this.input.jumpHeld && !this._heldJumpAtDeath);
+      const freshMoveRetry =
+        this.input.leftJustPressed ||
+        this.input.rightJustPressed ||
+        (this.input.left && !this._heldLeftAtDeath) ||
+        (this.input.right && !this._heldRightAtDeath);
+
+      if (freshJumpRetry || freshMoveRetry) {
+        if (this.input.jumpHeld || this._heldJumpAtDeath) {
+          this.input.suppressJumpUntilRelease?.();
+        }
+        this.ui.hideSkipButton?.();
+        this.audio.play('phys_respawn');
+        this.reset(false);
+        return;
       }
-      this.ui.showSkipButton?.({
-        label: 'SKIP ⏭',
-        keyTag: 'SPACE',
-        onSkip: () => this.skipDeathSpotlight(),
-      });
     }
 
-    const audioDone = sp.audioEnded && sp.elapsed >= sp.minHold;
-    const safetyDone = sp.elapsed >= sp.safetyDuration;
-    if (audioDone || safetyDone) {
+    // Never wait for meme audio: hard 14-frame (~233ms) automatic respawn ceiling
+    if (this.deathFrame >= TIMING.DEATH_TOTAL_FRAMES) {
+      if (this.input.jumpHeld || this._heldJumpAtDeath) {
+        this.input.suppressJumpUntilRelease?.();
+      }
       this.ui.hideSkipButton?.();
+      this.audio.play('phys_respawn');
       this.reset(false);
     }
   }
@@ -765,6 +801,7 @@ export class LevelManager {
       level: this.level,
       player: this.player,
       ghosts,
+      scars: !this.demoMode && this.level?.slug ? this.scarsBySlug.get(this.level.slug) || [] : [],
       api: this.api,
       ctxAdapter: this.ctxAdapter,
       debug: this.debugOverlay,
@@ -777,6 +814,7 @@ export class LevelManager {
 
   _updatePlaying(dt) {
     this.elapsed += dt;
+    this.ui.setTimer?.(this.elapsed);
 
     if (this._narratorRevertFrames > 0) {
       this._narratorRevertFrames -= 1;
@@ -831,11 +869,18 @@ export class LevelManager {
       dt,
       () => {
         this.player.onJump();
-        this.audio.play('jump');
+        this.audio.play('phys_jump');
       },
       (impactVy) => {
         this.player.onLand(impactVy);
-      }
+        if (impactVy >= 380) {
+          this.audio.play('phys_land_heavy');
+          this.renderer.triggerImpactPunch?.(2, 3);
+        } else {
+          this.audio.play('phys_land_soft');
+        }
+      },
+      this.level.hazards
     );
     if (this.state === GAME_STATE.PLAYING && !wasGroundedBeforeStep && this.player.grounded) {
       const plat = this.player.standingPlatform;
@@ -861,6 +906,45 @@ export class LevelManager {
     }
     if (this.level.triggers?.length) {
       evaluateEntityHooks(this.player, this.level.triggers, this.api);
+      for (const trig of this.level.triggers) {
+        if (trig?.triggered && !this._countedTriggers.has(trig)) {
+          this._countedTriggers.add(trig);
+          this.predictionsBroken += 1;
+        }
+      }
+    }
+
+    // Track predictions broken via chaosDirector events survived, cleared hazards, & dissolved death scars
+    const chaosLogLen = this.chaosDirector?.getLog?.()?.length || 0;
+    if (chaosLogLen > this._countedChaosEvents) {
+      this._countedChaosEvents = chaosLogLen;
+      this.predictionsBroken += 1;
+    }
+    for (let hi = 0; hi < (this.level.hazards || []).length; hi++) {
+      const h = this.level.hazards[hi];
+      if (!h || h.disabled || this._countedClearedHazards.has(h)) continue;
+      if (this.player.x > h.x + h.w + 20) {
+        this._countedClearedHazards.add(h);
+        this.predictionsBroken += 1;
+      }
+    }
+    if (!this.demoMode && this.level?.slug) {
+      const scars = this.scarsBySlug.get(this.level.slug);
+      if (scars && scars.length > 0) {
+        for (let i = scars.length - 1; i >= 0; i--) {
+          const sc = scars[i];
+          if (!sc.dissolving && this.player.x > sc.x + 24) {
+            sc.dissolving = true;
+            sc.dissolveProgress = 0;
+            this.predictionsBroken += 1;
+          } else if (sc.dissolving) {
+            sc.dissolveProgress += dt * 2.2;
+            if (sc.dissolveProgress >= 1) {
+              scars.splice(i, 1);
+            }
+          }
+        }
+      }
     }
 
     const { hitHazard, panicFactor } = evaluateHazards(
@@ -885,7 +969,7 @@ export class LevelManager {
       const roast = hitHazard.roast || this._pickRoast();
       const soundKey = hitHazard.sound || 'bonk';
       const reason = hitHazard.reason || hitHazard.sound || 'hazard';
-      this.triggerDeath(roast, soundKey, { reason, cause: 'hazard' });
+      this.triggerDeath(roast, soundKey, { reason, cause: 'hazard', hazard: hitHazard });
       return;
     }
 
@@ -903,6 +987,43 @@ export class LevelManager {
       }
       this.triggerWin();
     }
+  }
+
+  _classifyDeathCause(reason = '', meta = {}) {
+    if (meta?.cause === 'pit') return 'pit';
+    const r = String(reason || '').toLowerCase();
+    const hType = String(meta?.hazard?.type || '').toLowerCase();
+    if (/crusher|stamp|wall|chappal|plagiarism|gamla|cooker|bill|erase|slap|thwack/.test(r)) {
+      return 'crusher';
+    }
+    if (/cursor|mouse|restart|delete|timeout|virus|popup|captcha|bsod/.test(r)) {
+      return 'cursor';
+    }
+    if (/pit|fall|gravity|oil/.test(r)) {
+      return 'pit';
+    }
+    if (hType === 'spikes' || /spike|thorn|laser|blade|scissors|chop/.test(r)) {
+      return 'spike';
+    }
+    return 'default';
+  }
+
+  _recordDeathScar(cause) {
+    if (this.demoMode || !this.level?.slug) return;
+    const slug = this.level.slug;
+    const list = this.scarsBySlug.get(slug) || [];
+    list.unshift({
+      x: Math.max(16, Math.min(LOGICAL_WIDTH - 16, this.player.x + this.player.w * 0.5)),
+      y: Math.max(36, Math.min(FLOOR_Y - 8, this.player.y + this.player.h * 0.5)),
+      cause,
+      facing: this.player.facing,
+      dissolving: false,
+      dissolveProgress: 0,
+    });
+    if (list.length > 3) {
+      list.length = 3;
+    }
+    this.scarsBySlug.set(slug, list);
   }
 
   triggerDeath(roast, soundKey = 'bonk', meta = {}) {
@@ -932,6 +1053,9 @@ export class LevelManager {
       this.currentAttempt = [];
     }
 
+    const cause = this._classifyDeathCause(reason, meta);
+    this._recordDeathScar(cause);
+
     this.deaths += 1;
     if (!this.demoMode) {
       recordCareerDeath(this.level?.slug);
@@ -949,94 +1073,56 @@ export class LevelManager {
       roast,
       soundKey,
       reason,
+      cause,
       deaths: this.deaths,
       attempt: this.attempt,
     };
     this.player.setRageLevel(this.deaths);
     this.ui.setDeaths(this.deaths);
-    this.ui.triggerInkFlash?.();
-    this.ui.setDeathSharePillVisible?.(false);
-    this.ui.setFakeSkipPillVisible?.(false);
     this.ui.syncCareerUi?.();
-    this.player.spawnDeathShatter();
-    this.renderer.triggerShake(8, 0.18);
+    this.player.startDeathAnimation(cause);
+    this.renderer.triggerImpactPunch?.(2, 3);
+    this.renderer.triggerShake(4.5, 0.12);
+
+    // Synchronous Frame-0 crisp dry ink-crack physical impact SFX
+    this.audio.play('phys_ink_crack');
 
     const action = this._resolveDeathAction(soundKey, continuePlayingKey);
     const isMuted = Boolean(this.audio.muted);
-    const minHold = TIMING.DEATH_MIN_HOLD_S;
 
-    const spotlight = {
+    // Layer meme sting cleanly 120ms after physical crack (with one-voice comedy throttle, zero blocking!)
+    if (!isMuted && action.mode === 'play' && action.key) {
+      const ch =
+        typeof this.audio.getChannelForKey === 'function'
+          ? this.audio.getChannelForKey(action.key)
+          : 'sfx';
+      if (ch === 'meme') {
+        if (typeof this.audio.scheduleMeme === 'function') {
+          this.audio.scheduleMeme(action.key, { delayMs: 120, priority: action.isChoke });
+        } else {
+          this.audio.play(action.key);
+        }
+      } else {
+        this.audio.play(action.key);
+      }
+    }
+
+    this.deathSpotlight = {
       elapsed: 0,
-      minHold,
-      audioEnded: false,
-      safetyDuration: isMuted ? TIMING.DEATH_MUTED_HOLD_S : minHold,
+      minHold: TIMING.DEATH_MIN_HOLD_S,
+      audioEnded: true,
+      safetyDuration: TIMING.DEATH_MIN_HOLD_S,
       canSkip: false,
       skipPromptShown: false,
       isChoke: action.isChoke,
       key: action.key,
     };
 
-    const markEnded = () => {
-      if (this.deathSpotlight === spotlight) {
-        spotlight.audioEnded = true;
-      }
-    };
-
-    if (isMuted) {
-      spotlight.safetyDuration = TIMING.DEATH_MUTED_HOLD_S;
-    } else if (action.mode === 'continue' && typeof this.audio.attachOnEnded === 'function') {
-      const res = this.audio.attachOnEnded('meme', action.key, markEnded);
-      const totalClipDur =
-        typeof this.audio.getDuration === 'function' ? this.audio.getDuration(action.key) : 1.0;
-      const rem = res.attached ? res.remaining : totalClipDur;
-      spotlight.safetyDuration = Math.max(minHold, rem + TIMING.DEATH_SAFETY_PAD_S);
-      spotlight.canSkip =
-        totalClipDur > TIMING.DEATH_SKIP_THRESHOLD_S &&
-        rem > TIMING.DEATH_SKIP_DELAY_S + 0.25;
-      if (!res.attached) {
-        spotlight.audioEnded = true;
-      }
-    } else if (action.key) {
-      // Prevent stale non-death meme dialogue from talking over SFX deaths (like bone_crack)
-      const ch =
-        typeof this.audio.getChannelForKey === 'function'
-          ? this.audio.getChannelForKey(action.key)
-          : 'sfx';
-      if (ch !== 'meme' && typeof this.audio.stopMeme === 'function') {
-        this.audio.stopMeme();
-      }
-      const playRes = this.audio.play(action.key, { onEnded: markEnded });
-      const clipDur =
-        playRes?.duration ||
-        (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(action.key) : 0.6);
-      spotlight.safetyDuration = Math.max(minHold, clipDur + TIMING.DEATH_SAFETY_PAD_S);
-      spotlight.canSkip = clipDur > TIMING.DEATH_SKIP_THRESHOLD_S;
-      if (!playRes?.started) {
-        spotlight.safetyDuration = TIMING.DEATH_MUTED_HOLD_S;
-        spotlight.canSkip = false;
-      }
-    } else {
-      spotlight.audioEnded = true;
-      spotlight.safetyDuration = minHold;
-    }
-
-    this.deathSpotlight = spotlight;
-
-    // Focus 1.18x Comedy Spotlight on the death location + keep roast bubble alive until respawn
-    const focusX = this.player.x + this.player.w * 0.5;
-    const focusY = Math.min(LOGICAL_HEIGHT - 42, this.player.y + this.player.h * 0.5);
-    this.renderer.showRoastBubble(focusX, focusY - this.player.h * 0.4, roast, 999);
-    if (typeof this.renderer.setDeathSpotlight === 'function') {
-      this.renderer.setDeathSpotlight({
-        active: true,
-        x: focusX,
-        y: focusY,
-        zoom: 1.18,
-        grayscale: action.isChoke,
-        skipPrompt: '',
-      });
-    }
-
+    // Guard against held jump/movement from dead attempt firing frame 0 on intentional retry or respawn
+    this._heldJumpAtDeath = Boolean(this.input.jumpHeld);
+    this._heldLeftAtDeath = Boolean(this.input.left);
+    this._heldRightAtDeath = Boolean(this.input.right);
+    this.deathFrame = 0;
     this.state = GAME_STATE.HIT_STOP;
     this.stateTimer = TIMING.HIT_STOP_S;
   }
@@ -1361,10 +1447,23 @@ export class LevelManager {
 
     const isLevel03 = this.activeIndex === 2 || this.level?.slug === 'gaddari';
     const isMilestone5 = (this.activeIndex + 1) % 5 === 0;
+    const verdict = this.deaths === 0
+      ? i18n.getLevelField(this.level?.slug, 'narratorZeroDeath', 'No deaths? Suspiciously optimal.')
+      : this.predictionsBroken > 0
+        ? i18n.pick(
+            `Outsmarted ${this.predictionsBroken} trap prediction${this.predictionsBroken === 1 ? '' : 's'}. Barely acceptable.`,
+            `${this.predictionsBroken} chaal fail kar di? Agli baar nahi bachega.`
+          )
+        : i18n.getLevelField(this.level?.slug, 'narratorShame', 'Pure luck. Try that again without sweating.');
+
     this.ui.showClearBanner({
       title: clearTitle,
       deaths: this.deaths,
       ghosts: this.failedAttempts.length,
+      elapsedSec: this.elapsed,
+      predictionsBroken: this.predictionsBroken,
+      verdict,
+      levelCode: this.level?.code || formatLevelCode(this.activeIndex),
       hasNext,
       hasBpReport: isMilestone5,
       levelSlug: this.level?.slug || null,
@@ -1613,6 +1712,7 @@ export class LevelManager {
 
   _sayNarrator(text, ms = 0) {
     this.ui.setNarrator(text);
+    this.player?.triggerNarratorGlance?.(1.6);
     if (ms > 0) {
       this._narratorRevertFrames = Math.max(1, Math.round((ms / 1000) / FIXED_DT));
     } else {
@@ -1626,6 +1726,7 @@ export class LevelManager {
     const py = opts.y ?? this.player.y;
     const duration = opts.duration ?? 1.8;
     this.renderer.showRoastBubble(px, py, text, duration);
+    this.player?.triggerNarratorGlance?.(1.6);
     if (opts.hud !== false && opts.syncHud) {
       this.ui.setNarrator(text);
     }
@@ -1656,6 +1757,7 @@ export class LevelManager {
       setNarrator: (text, ms = 0) => this._sayNarrator(text, ms),
       triggerDeath: (roast, soundKey, meta) => this.triggerDeath(roast, soundKey, meta),
       triggerWin: (opts) => this.triggerWin(opts),
+      recordPredictionBroken: (n = 1) => { this.predictionsBroken += Math.max(1, n | 0); },
       getElapsed: () => this.elapsed,
       getDeaths: () => this.deaths,
       getAttempt: () => this.attempt,
@@ -1771,6 +1873,7 @@ export class LevelManager {
       die: (roast, soundKey, meta) => manager.triggerDeath(roast, soundKey, meta),
       triggerWin: (opts) => manager.triggerWin(opts),
       win: (opts) => manager.triggerWin(opts),
+      recordPredictionBroken: (n = 1) => { manager.predictionsBroken += Math.max(1, n | 0); },
     };
   }
 }
