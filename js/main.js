@@ -7,6 +7,7 @@ import { markIntroSeen, summarizeProgress } from './storage.js';
 import { IntroCutscene } from './systems/introCutscene.js';
 import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
+import * as dailyKalesh from './systems/dailyKalesh.js';
 import { i18n } from './systems/i18n.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
@@ -53,6 +54,10 @@ import levelTimeMoves from './levels/level_time_moves.js';
 import levelMitaDe from './levels/level_mita_de.js';
 import levelHudCampfire from './levels/level_hud_campfire.js';
 import levelLongShadow from './levels/level_long_shadow.js';
+import levelGalatSikha from './levels/level_galat_sikha.js';
+import levelHeistPhase from './levels/level_heist_phase.js';
+import levelBasKar from './levels/level_bas_kar.js';
+import levelTuKaunHai from './levels/level_tu_kaun_hai.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -139,6 +144,7 @@ function bootstrap() {
     audio.unlock();
     audio.stopMeme?.();
     audio.stopTheme?.();
+    levelManager.exitDailyKalesh?.();
     ui.setDrawerOpen(false);
     ui.hideClearBanner?.();
     ui.hideTitleScreen();
@@ -158,6 +164,7 @@ function bootstrap() {
   const handlePlayStart = (targetIndex = 0) => {
     audio.unlock();
     input.suppressSpaceJumpUntilRelease?.();
+    levelManager.exitDailyKalesh?.();
     levelManager.load(targetIndex ?? 0);
     roastDirector.resetLevel(levelManager.level?.slug);
   };
@@ -270,6 +277,7 @@ function bootstrap() {
     input,
     onSelectLevel: (index) => {
       stopAiBotDemo({ silent: true, skipReload: true });
+      levelManager.exitDailyKalesh?.();
       levelManager.load(index);
       roastDirector.resetLevel(levelManager.level?.slug);
     },
@@ -302,6 +310,15 @@ function bootstrap() {
       void startAiBotDemo({ fromMenu: true });
     },
     onStopAiDemo: () => stopAiBotDemo(),
+    onStartDailyKalesh: () => {
+      stopAiBotDemo({ silent: true, skipReload: true });
+      audio.unlock();
+      input.suppressSpaceJumpUntilRelease?.();
+      ui.hideTitleScreen?.();
+      ui.setDrawerOpen?.(false);
+      levelManager.startDailyKalesh();
+      roastDirector.resetLevel(levelManager.level?.slug);
+    },
     onToggleMute: () => {
       userToggledMute = true;
       levelManager.profiler?.onUiClick?.('sound');
@@ -325,6 +342,7 @@ function bootstrap() {
     },
     onGoHome: () => {
       levelManager.profiler?.onUiClick?.('menu');
+      levelManager.exitDailyKalesh?.();
       stopAiBotDemo({ silent: true, skipReload: true });
       if (introCutscene.active) {
         introCutscene.active = false;
@@ -410,6 +428,10 @@ function bootstrap() {
     levelMitaDe,
     levelHudCampfire,
     levelLongShadow,
+    levelGalatSikha,
+    levelHeistPhase,
+    levelBasKar,
+    levelTuKaunHai,
   ]);
   levelManager.load(0);
   syncPortraitGate();
@@ -508,6 +530,7 @@ function bootstrap() {
     introCutscene,
     roastDirector,
     feverMetaTrolls,
+    dailyKalesh,
     i18n,
     shareCard,
     telemetry,

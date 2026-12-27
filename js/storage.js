@@ -75,6 +75,9 @@ function createDefaultSave() {
     cleared: {},
     deathsBySlug: {},
     cluesBySlug: {},
+    daily: {},
+    totalCampaignTimeSec: 0,
+    totalPredictionsBroken: 0,
     playstyle_v1: createDefaultPlaystyleData(),
   };
 }
@@ -120,6 +123,9 @@ export function loadSaveData() {
       merged.deathsBySlug && typeof merged.deathsBySlug === 'object' ? merged.deathsBySlug : {};
     merged.cluesBySlug =
       merged.cluesBySlug && typeof merged.cluesBySlug === 'object' ? merged.cluesBySlug : {};
+    merged.daily = merged.daily && typeof merged.daily === 'object' ? merged.daily : {};
+    merged.totalCampaignTimeSec = Math.max(0, Number(merged.totalCampaignTimeSec) || 0);
+    merged.totalPredictionsBroken = Math.max(0, Math.floor(Number(merged.totalPredictionsBroken) || 0));
     merged.playstyle_v1 = sanitizePlaystyleData(merged.playstyle_v1);
     if (merged.profiler != null) {
       merged.profiler = sanitizeProfilerData(merged.profiler);
@@ -135,6 +141,7 @@ export function loadSaveData() {
       cleared: { ...memoryFallback.cleared },
       deathsBySlug: { ...memoryFallback.deathsBySlug },
       cluesBySlug: { ...memoryFallback.cluesBySlug },
+      daily: { ...(memoryFallback.daily || {}) },
       playstyle_v1: sanitizePlaystyleData(memoryFallback.playstyle_v1),
     };
     if (memoryFallback.profiler != null) {
@@ -154,6 +161,9 @@ export function persistSaveData(nextSave) {
     cleared: { ...(nextSave?.cleared || {}) },
     deathsBySlug: { ...(nextSave?.deathsBySlug || {}) },
     cluesBySlug: { ...(nextSave?.cluesBySlug || {}) },
+    daily: { ...(nextSave?.daily || {}) },
+    totalCampaignTimeSec: Math.max(0, Number(nextSave?.totalCampaignTimeSec) || 0),
+    totalPredictionsBroken: Math.max(0, Math.floor(Number(nextSave?.totalPredictionsBroken) || 0)),
     playstyle_v1: sanitizePlaystyleData(nextSave?.playstyle_v1 ?? memoryFallback.playstyle_v1),
   };
   const nextProf = nextSave && 'profiler' in nextSave ? nextSave.profiler : memoryFallback.profiler;
@@ -229,25 +239,64 @@ export function recordLevelStarted(index, totalLevels = 1) {
   return persistSaveData(save);
 }
 
-export function recordLevelCleared(lvl, index, levelDeaths, totalLevels = 1) {
+export function recordLevelCleared(lvl, index, levelDeaths, totalLevels = 1, meta = {}) {
   const save = loadSaveData();
   const maxIdx = Math.max(0, (Number(totalLevels) || 1) - 1);
   const slug = lvl?.slug || `level_${index}`;
   const prev = save.cleared[slug];
   const d = Math.max(0, Math.floor(Number(levelDeaths) || 0));
+  const elapsedSec = Math.max(0, Number(meta?.elapsedSec) || 0);
+  const broken = Math.max(0, Math.floor(Number(meta?.predictionsBroken) || 0));
 
   save.cleared[slug] = {
     bestDeaths: prev ? Math.min(prev.bestDeaths, d) : d,
+    bestTimeSec:
+      prev && typeof prev.bestTimeSec === 'number'
+        ? Math.min(prev.bestTimeSec, Number(elapsedSec.toFixed(2)))
+        : Number(elapsedSec.toFixed(2)),
     clears: (prev?.clears || 0) + 1,
     code: lvl?.code || `LVL ${String(index + 1).padStart(2, '0')}`,
     name: lvl?.name || slug,
   };
+
+  if (!prev) {
+    save.totalCampaignTimeSec = Number((save.totalCampaignTimeSec + elapsedSec).toFixed(2));
+  } else {
+    save.totalCampaignTimeSec = Math.max(
+      save.totalCampaignTimeSec,
+      Object.values(save.cleared).reduce((acc, row) => acc + (Number(row?.bestTimeSec) || 0), 0)
+    );
+  }
+  save.totalPredictionsBroken += broken;
 
   if (index + 1 <= maxIdx) {
     save.unlockedIndex = Math.max(save.unlockedIndex, index + 1);
     save.lastPlayedIndex = Math.max(save.lastPlayedIndex, Math.min(maxIdx, index));
   }
   return persistSaveData(save);
+}
+
+export function getDailyRecord(dateKey) {
+  if (!dateKey) return null;
+  const save = loadSaveData();
+  return save.daily?.[dateKey] || null;
+}
+
+export function recordDailyClear(dateKey, { deaths = 0, elapsedSec = 0, modifierId = 'SPEED_PAR', parMet = true, verdict = '' } = {}) {
+  if (!dateKey) return null;
+  const save = loadSaveData();
+  const prev = save.daily?.[dateKey];
+  const d = Math.max(0, Math.floor(Number(deaths) || 0));
+  const t = Number(Math.max(0, Number(elapsedSec) || 0).toFixed(2));
+  save.daily[dateKey] = {
+    bestDeaths: prev ? Math.min(prev.bestDeaths, d) : d,
+    bestTimeSec: prev ? Math.min(prev.bestTimeSec, t) : t,
+    clears: (prev?.clears || 0) + 1,
+    parMet: Boolean(parMet || prev?.parMet),
+    modifierId: String(modifierId || prev?.modifierId || 'SPEED_PAR'),
+    verdict: String(verdict || prev?.verdict || ''),
+  };
+  return persistSaveData(save).daily[dateKey];
 }
 
 export function summarizeProgress(levels = [], activeIndex = 0) {
@@ -303,6 +352,8 @@ export function summarizeProgress(levels = [], activeIndex = 0) {
     season1Cleared: s1TotalPlayable > 0 && s1ClearedCount >= s1TotalPlayable,
     careerDeaths: save.careerDeaths,
     cluesUsed: save.cluesUsed || 0,
+    totalCampaignTimeSec: save.totalCampaignTimeSec || 0,
+    totalPredictionsBroken: save.totalPredictionsBroken || 0,
     rankTitle: getRoastRankTitle(save.careerDeaths),
     unlockedIndex,
     hasProgress,

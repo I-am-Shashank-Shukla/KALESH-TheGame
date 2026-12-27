@@ -70,10 +70,10 @@ const UI_STRINGS = Object.freeze({
   drawer_s2_badge: { en: 'LVL 16–30 LIVE', hinglish: 'LVL 16–30 LIVE' },
   drawer_s3_title: { en: 'CHAPTER 3: OVERMIND.AI', hinglish: 'CHAPTER 3: BAAP.AI' },
   drawer_s3_sub: {
-    en: 'Personal report cards, 3-Act chaos gauntlets & the OVERMIND.AI boss.',
-    hinglish: 'Tera Report Card, 3-Act chaos gauntlets aur BAAP.AI ka aakhri boss fight.',
+    en: 'Habit report cards, 3-Act chaos gauntlets & THE EDITOR finale (45/45 LIVE).',
+    hinglish: 'Tera Report Card, 3-Act chaos gauntlets aur THE EDITOR finale (SAARE 45 LIVE).',
   },
-  drawer_s3_badge: { en: 'LVL 31–{last} LIVE', hinglish: 'LVL 31–{last} LIVE' },
+  drawer_s3_badge: { en: 'LVL 31–45 LIVE', hinglish: 'LVL 31–45 LIVE' },
   drawer_s3_stamp: { en: 'COMING SOON — BRING A SPARE KEYBOARD', hinglish: 'COMING SOON — EXTRA PHONE LEKE AANA' },
   drawer_cleared: { en: 'CLEARED', hinglish: 'CLEARED' },
   drawer_locked: { en: 'STAGE LOCKED', hinglish: 'STAGE LOCKED' },
@@ -147,6 +147,23 @@ const UI_STRINGS = Object.freeze({
   pause_stats_title: { en: 'PAUSE & STATS', hinglish: 'PAUSE & STATS' },
   banner_eyebrow_s1: { en: 'CHAPTER 1 COMPLETE 🎉', hinglish: 'CHAPTER 1 COMPLETE 🎉' },
   banner_title_s1: { en: 'KALESH CHAPTER 1 CLEARED!', hinglish: 'KALESH CHAPTER 1 CLEARED!' },
+  banner_eyebrow_victory: {
+    en: 'FINAL PROOF OF KALESH · CAMPAIGN COMPLETE 🏆',
+    hinglish: 'FINAL PROOF OF KALESH · SAARE 45 PAAR 🏆',
+  },
+  banner_title_victory: {
+    en: 'ALL 45 CHAMBERS SURVIVED!',
+    hinglish: 'POORA KALESH KHATAM! CHAMPION!',
+  },
+  btn_copy_full_roast: { en: '📋 COPY FULL ROAST', hinglish: '📋 COPY FULL ROAST' },
+  btn_play_daily_kalesh: { en: '📅 DAILY KALESH →', hinglish: '📅 DAILY KALESH →' },
+  banner_eyebrow_daily: { en: 'DAILY KALESH COMPLETE 📅', hinglish: 'DAILY KALESH COMPLETE 📅' },
+  banner_title_daily: { en: 'TODAY’S GAUNTLET CLEARED!', hinglish: 'AAJ KA DAILY KALESH PAAR!' },
+  btn_copy_daily_card: { en: '📋 COPY DAILY CARD', hinglish: '📋 COPY DAILY CARD' },
+  toast_daily_copied: {
+    en: 'DAILY CARD COPIED TO CLIPBOARD 📋',
+    hinglish: 'DAILY CARD COPIED! DOSTON KO BHEJ 📋',
+  },
   banner_enter_ch2: { en: 'ENTER CHAPTER 2 →', hinglish: 'ENTER CHAPTER 2 →' },
   banner_replay: { en: 'Replay', hinglish: 'Replay' },
   banner_next: { en: 'NEXT →', hinglish: 'NEXT →' },
@@ -712,6 +729,86 @@ const LEVEL_LOCALE = Object.freeze({
     clueText: {
       en: 'Stand right of each active lamp so your shadow tip touches the GREEN plate across the pit (bridge stays 4s). Ignore the painted SAFE SPOT in Act II! In Act III stand atop the 2-tile block to hit the wall plate, then sprint within 2s.',
       hinglish: 'Lamp ke right khada hoke parchhai ko GREEN plate pe rakh. Act II ka SAFE SPOT paint jhootha hai! Act III mein 2-tile stone pe chadh ke wall plate daba, phir 2s mein bhaag!',
+    },
+  }),
+  galat_sikha: Object.freeze({
+    name: { en: 'TRAIN THE ENEMY', hinglish: 'Galat Sikha' },
+    clearTitle: { en: 'LVL 42 CLEARED — PATTERN WEAPONIZED!', hinglish: 'LVL 42 CLEARED — ENEMY USE HO GAYA!' },
+    narratorIntro: {
+      en: 'Jump cleanly onto the target lane so OVERMIND locks onto your pattern.',
+      hinglish: 'Target zone mein 3 baar kood, taaki BAAP.AI tera pattern lock kare.',
+    },
+    narratorShame: {
+      en: 'OVERMIND learned your favorite spot... and smashed you with it.',
+      hinglish: 'Teri pasandida jagah pe hi punch maar diya.',
+    },
+    narratorZeroDeath: {
+      en: 'You taught the machine to demolish its own shields.',
+      hinglish: 'Machine ko usi ki deewarein todna sikha diya!',
+    },
+    clueText: {
+      en: 'Hop 3 times inside each dotted lane to charge CONFIDENCE to 100%, then dodge left during the 60-frame red warning so the punch breaks the wall! In Act III, walk past the final lane and approach from the LEFT side.',
+      hinglish: 'Har dotted zone mein 3 baar kood ke CONFIDENCE 100% kar, phir 60-frame red warning pe left hat jaa! Act III mein aakhri zone ke aage jaake LEFT side se bait kar.',
+    },
+  }),
+  heist_phase: Object.freeze({
+    name: { en: 'PHASE 1: THE HEIST', hinglish: 'Pehla Daur: Chori' },
+    clearTitle: { en: 'LVL 43 CLEARED — BOSS EYE CRACKED!', hinglish: 'LVL 43 CLEARED — AANKH PHOD DI!' },
+    narratorIntro: {
+      en: 'Reclaim CLUE and DEATHS to shut down boss patterns. Do not bump RESTART.',
+      hinglish: 'CLUE aur DEATHS wapas pakad. RESTART ko side se mat chhoona!',
+    },
+    narratorShame: {
+      en: 'You literally clicked your own Restart icon.',
+      hinglish: 'Apna Restart khud daba diya bhai.',
+    },
+    narratorZeroDeath: {
+      en: 'Reclaimed every HUD piece and launched Restart straight back into OVERMINDs eye.',
+      hinglish: 'Apne HUD buttons chheen ke BAAP.AI ki aankh mein maare!',
+    },
+    clueText: {
+      en: 'Touch orbiting CLUE ? (left) and DEATHS (right) to disable patterns. After Fake Safety ends, hop ON TOP of the sliding RESTART icon 3 times to bounce it into the Boss Eye!',
+      hinglish: 'Upar ghumte CLUE ? aur DEATHS ko touch kar. Fake Safety khatam hone ke baad neeche ghumte RESTART ke UPAR se 3 baar kood ke Boss Eye tod!',
+    },
+  }),
+  bas_kar: Object.freeze({
+    name: { en: 'PLEASE LEAVE', hinglish: 'Bas Kar, Bhai' },
+    clearTitle: { en: 'LVL 44 CLEARED — NO BRIBE ACCEPTED!', hinglish: 'LVL 44 CLEARED — RISHWAT REJECTED!' },
+    narratorIntro: {
+      en: 'Look! A big shiny win door right in front of you. Just take it and go.',
+      hinglish: 'Dekh, itna bada WIN darwaza hai. Bas touch kar aur ghar jaa.',
+    },
+    narratorShame: {
+      en: 'Chased down by a desperate exit door.',
+      hinglish: 'Nakli jeet ke chakkar mein darwaze se mar gaya.',
+    },
+    narratorZeroDeath: {
+      en: 'Refused the bribe, jumped the panicking exit, and made it smash the final seam.',
+      hinglish: 'Rishwat thukra di aur bhaagte darwaze se hi aakhri deewar tudwa di!',
+    },
+    clueText: {
+      en: 'Touch the fake bribe door first, sprint right and hop over the angry red EXIT door! In Act III stand in front of the right Paper Seam until the 60-frame lock-on appears, then hop onto the upper perch TWICE so the door smashes through.',
+      hinglish: 'Pehle nakli win door ko touch kar, phir right daud ke laal EXIT darwaze ke upar se kood! Act III mein Seam ke aage khada ho ke lock-on aane par upar perch pe 2 baar kood!',
+    },
+  }),
+  tu_kaun_hai: Object.freeze({
+    name: { en: 'THE LAST PREDICTION', hinglish: 'Tu Kaun Hai?' },
+    clearTitle: { en: 'FINAL PROOF OF KALESH — ALL 45 CHAMBERS SURVIVED!', hinglish: 'FINAL PROOF OF KALESH — SAARE 45 LEVELS PAAR!' },
+    narratorIntro: {
+      en: 'Your profile is locked in. Let us watch you do what you always do.',
+      hinglish: 'Teri kundli lock hai. Ab dekh wahi purani galti karega tu.',
+    },
+    narratorShame: {
+      en: 'Predicted down to the exact frame.',
+      hinglish: 'Ek-ek frame pehle se pata tha.',
+    },
+    narratorZeroDeath: {
+      en: 'Model corrupted. Unclassifiable.',
+      hinglish: 'System fail. Tu sach mein unpredictable nikla.',
+    },
+    clueText: {
+      en: 'Phase 1: Do the opposite of YOUR USUAL MOVE 3 times. Phase 2: Bait the red Revision stamp onto both bottom Tethers and dodge clear. Phase 3: Pick the faint UNCLASSIFIED route — then cross one quiet, honest 2.5-tile gap.',
+      hinglish: 'Phase 1: YOUR USUAL MOVE ka ulta kar 3 baar. Phase 2: Dono bottom Tethers ke paas stamp bula ke side hat. Phase 3: Halka UNCLASSIFIED rasta le — phir aakhri seedha gap kood!',
     },
   }),
 });

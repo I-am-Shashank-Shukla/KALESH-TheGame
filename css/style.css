@@ -973,7 +973,7 @@ a:focus-visible,
 .stage-banner {
   position: absolute;
   inset: 0;
-  z-index: 30;
+  z-index: 49;
   background: rgba(30, 29, 26, 0.42);
   display: flex;
   align-items: center;
@@ -1991,6 +1991,27 @@ a:focus-visible,
   white-space: nowrap;
 }
 
+.menu-daily-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: clamp(0.68rem, 1.6vw, 0.78rem);
+  font-weight: 800;
+}
+
+.menu-daily-meta {
+  background: var(--ink);
+  color: var(--amber);
+  padding: 2px 7px;
+  font-size: 0.86em;
+  white-space: nowrap;
+}
+
 .menu-troll-footer {
   width: 100%;
   padding-top: 8px;
@@ -2830,6 +2851,23 @@ body.is-left-handed .touch-controls {
     width: min(96%, 360px);
     padding: 10px 11px;
     gap: 7px;
+  }
+
+  body.is-portrait-touch .stage-banner {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    padding:
+      max(12px, var(--safe-top))
+      max(10px, var(--safe-right))
+      max(12px, var(--safe-bottom))
+      max(10px, var(--safe-left));
+  }
+
+  body.is-portrait-touch .banner-card {
+    width: min(95vw, 370px);
+    max-width: 370px;
+    max-height: 90dvh;
   }
 
   .proof-metrics-grid {

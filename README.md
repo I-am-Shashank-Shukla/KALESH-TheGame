@@ -8,15 +8,15 @@
 
 **Trust Nobody. Read Everything. Regret Jumping.**
 
-A **36-stage Indian Paper-Ink rage-bait puzzle platformer** across **3 Chapters (`45` total slots)** built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `60Hz` deterministic simulation), **136+** automated Playwright QA bots, live in-browser **Deterministic AI Bot Replay**, dual Portrait/Landscape mobile ergonomics, procedural Web Audio + normalized MP3 sound design, and **zero runtime dependencies**.
+A **45-level Indian Paper-Ink psychological troll platformer** across **3 complete Chapters (`15 / 15 / 15`)** + deterministic **Daily Kalesh** UTC gauntlet, built with pure Vanilla ES6 + HTML5 Canvas (`960×540` fixed `60Hz` deterministic simulation), **160+** automated Playwright QA bots, live in-browser **Deterministic AI Bot Replay**, dual Portrait/Landscape mobile ergonomics, procedural Web Audio + normalized MP3 sound design, and **zero runtime dependencies**.
 
 ### 👉 [**PLAY LIVE: https://kalesh-thegame.pages.dev/**](https://kalesh-thegame.pages.dev/)
 
 <p>
-  <img src="https://img.shields.io/badge/Levels-36%20Live%20Stages%20(3%20Chapters)-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="36 Levels" />
+  <img src="https://img.shields.io/badge/Levels-45%2F45%20Complete%20(3%20Chapters)-F2A33A?style=for-the-badge&labelColor=1E1D1A" alt="45 Levels Complete" />
   <img src="https://img.shields.io/badge/Stack-Vanilla%20ES6%20%2B%20Canvas-10B981?style=for-the-badge&labelColor=1E1D1A" alt="Vanilla ES6 + Canvas" />
   <img src="https://img.shields.io/badge/Runtime%20Deps-0%20Packages-38BDF8?style=for-the-badge&labelColor=1E1D1A" alt="Zero Runtime Dependencies" />
-  <img src="https://img.shields.io/badge/QA%20Automation-136%2B%20Deterministic%20Bots-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="136+ Deterministic Bots" />
+  <img src="https://img.shields.io/badge/QA%20Automation-160%2B%20Deterministic%20Bots-FFD60A?style=for-the-badge&labelColor=1E1D1A" alt="160+ Deterministic Bots" />
 </p>
 
 [Key Metrics](#-key-metrics) • [Architecture & Systems](#-architecture--systems) • [Live AI Bot Demo](#-interactive-ai-bot-demo-mode) • [AI-Assisted Workflow](#-ai-assisted-engineering-workflow) • [Level Roster](#-level-roster-lvl-01--lvl-45) • [Run & Verify Locally](#-local-setup--qa-verification)
@@ -31,8 +31,8 @@ A **36-stage Indian Paper-Ink rage-bait puzzle platformer** across **3 Chapters 
 | --- | --- | --- |
 | **Runtime Dependencies** | **0** | Pure Vanilla ES6 Modules + Browser Canvas / Web Audio APIs (no React, no Phaser, no bundler required) |
 | **Simulation Loop** | **`60Hz` Fixed Timestep (`1/60s`)** | Decoupled accumulator + capped `MAX_FRAME_DT = 0.05` & deterministic `TimerRegistry` |
-| **Content Scope** | **36 Live Stages (`45` Slots in 3 Chapters)** | `Ch 1: 01–15`, `Ch 2: 16–30`, `Ch 3: 31–36` live + `37–45` upcoming |
-| **Automated QA Suite** | **136+ Deterministic Bots & System Tests** | Every clear route (`winBot`), trap failure (`failBot`), audio check, and engine system verified in headless Chromium |
+| **Content Scope** | **45/45 Complete Levels (3 Chapters) + Daily Kalesh** | `Ch 1: 01–15`, `Ch 2: 16–30`, `Ch 3: 31–45` all live + UTC `Daily Kalesh` 3-stage gauntlet |
+| **Automated QA Suite** | **160+ Deterministic Bots & System Tests** | Every clear route (`winBot` / multi-archetype), trap failure (`failBot`), audio check, and engine system verified in headless Chromium |
 | **Static Bundle Weight** | **Pure Vanilla + Compressed Audio** | Compressed WebP comic panels + PNG icons, self-hosted `.woff2` fonts, normalized mono MP3 SFX & meme audio + Web Audio synths |
 | **Audio Architecture** | **Unified Meme MP3s + Procedural Synths** | Unconditional meme MP3s layered under frame-0 physical Web Audio feedback (`phys_*`, Chapter 3/4 synths) |
 
@@ -83,7 +83,7 @@ AI tooling was integrated into this codebase as a **disciplined engineering forc
 | --- | --- | --- |
 | **Chapter 1: Trust Nobody** | `LVL 01` – `LVL 15` | `sandbox` (**First Betrayal** overhead stamp + profiler hook), `free_trial`, `gaddari`, `sannata`, `robot`, `forward`, `rotate`, `pause`, `fine_print`, `bass_badla`, `office_hours`, `rage_quit`, `say_cheese`, `sharma_ji`, and 3-phase boss **`bhag_darwaza`**. |
 | **Chapter 2: Engine Betrayal** | `LVL 16` – `LVL 30` | `aadat_ka_aadhaar`, `jump_ka_emi`, `budget_khatam`, `darwaza_bhadak_gaya`, `chashma_laga_le`, `chhod_de_bhai`, `signal_gaya`, `rang_badalta_duniya`, `breaking_kalesh`, `aawaz_aa_gayi`, `chai_break`, `chori_checker`, `padosi_mouse`, `tota_jyotish`, and `ab_tu_troll`. |
-| **Chapter 3: OVERMIND.AI** | `LVL 31` – `LVL 45` | `report_card`, `sarkari_server`, `log_kya_kahenge`, `flash_sale_scam`, `director_cut`, **`baap_boss_finale`** live (`LVL 31–36`), plus upcoming `LVL 37–45` chambers. |
+| **Chapter 3: OVERMIND.AI** | `LVL 31` – `LVL 45` | `report_card`, `phantom_save`, `tomb_ladder`, `eye_exam`, `bahar_nikal`, `nakal_kaagaz`, `thief_trail`, `time_moves`, `mita_de`, `hud_campfire`, `long_shadow`, **`galat_sikha`**, **`heist_phase`**, **`bas_kar`**, and the multi-phase **`tu_kaun_hai` (`THE EDITOR`)** grand finale + **Final Proof of Kalesh** certificate. |
 
 ---
 

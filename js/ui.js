@@ -1,10 +1,12 @@
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
 import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
+import { generateDailyGauntlet, formatDailyDuration, buildDailyCardText, getUtcDateKey } from './systems/dailyKalesh.js';
 import { i18n } from './systems/i18n.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import {
   buildRoastShareText,
+  getDailyRecord,
   loadSettings,
   persistSettings,
   resetSaveData,
@@ -34,7 +36,7 @@ const SEASON2_TEASERS = Object.freeze([
 const SEASON3_TEASERS = Object.freeze([
   'Your Report Card',
   'Saved. (Probably.)',
-  'Do Not Die. (Please Die.)',
+  'The Last Step Was A Lie',
   'Eye Exam',
   'The Margin',
   'The Carbon Copy',
@@ -43,16 +45,16 @@ const SEASON3_TEASERS = Object.freeze([
   'The Eraser',
   'Burn the HUD',
   'Your Shadow Has a Job',
-  'Stopwatch Execution',
-  'Frame-1 Checkmate',
-  'Final Breakdown',
-  'Chaos Supreme',
+  'Train The Enemy',
+  'Phase 1: The Heist',
+  'Please Leave',
+  'The Last Prediction',
 ]);
 
 function getSeason3LockedRoast(idx) {
   return idx % 2 === 0
-    ? i18n.pick('LVL 42–45 coming soon to Chapter 3!', 'LVL 42–45 jald aa rahe hain Chapter 3 mein!')
-    : i18n.pick('OVERMIND.AI is still calibrating LVL 42–45 traps.', 'BAAP.AI abhi LVL 42–45 ke traps bana raha hai.');
+    ? i18n.pick('All 45 Chapter 3 chambers are now unlocked!', 'Chapter 3 ke saare 45 levels khul chuke hain!')
+    : i18n.pick('Clear the previous level first.', 'Pehle pichhla level paar kar le.');
 }
 
 export function isMobilePortraitViewport() {
@@ -81,6 +83,7 @@ export class UIManager {
     onEasyModeTap = null,
     onMenuAiQa = null,
     onStopAiDemo = null,
+    onStartDailyKalesh = null,
     onResetAiProfile = null,
     onUiClick = null,
     onSettingsChange = null,
@@ -99,6 +102,7 @@ export class UIManager {
     this.onEasyModeTap = onEasyModeTap;
     this.onMenuAiQa = onMenuAiQa;
     this.onStopAiDemo = onStopAiDemo;
+    this.onStartDailyKalesh = onStartDailyKalesh;
     this.onResetAiProfile = onResetAiProfile;
     this.onUiClick = onUiClick;
     this.onSettingsChange = onSettingsChange;
@@ -233,6 +237,8 @@ export class UIManager {
     this.settings = loadSettings();
     this._layoutState = { mode: 'desktop', showTouch: false, stageWidth: 960, stageHeight: 540 };
     this.btnStartGame = document.getElementById('btn-start-game');
+    this.btnMenuDaily = document.getElementById('btn-menu-daily');
+    this.menuDailyMetaEl = document.getElementById('menu-daily-meta');
     this.btnMenuLevels = document.getElementById('btn-menu-levels');
     this.btnMenuShare = document.getElementById('btn-menu-share');
     this.btnMenuIntro = document.getElementById('btn-menu-intro');
@@ -587,6 +593,16 @@ export class UIManager {
       });
     }
 
+    if (this.btnMenuDaily) {
+      this.btnMenuDaily.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.btnMenuDaily.blur();
+        this.audio.unlock();
+        this.audio.play('click');
+        this.onStartDailyKalesh?.();
+      });
+    }
+
     if (this.btnMenuShare) {
       this.btnMenuShare.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -934,6 +950,15 @@ export class UIManager {
     if (this.btnMenuLevels) {
       this.btnMenuLevels.textContent = `🗺 LEVELS (${summary.clearedCount} / ${summary.totalPlayable || BUILT_LEVEL_COUNT})`;
     }
+    if (this.menuDailyMetaEl) {
+      const todayKey = getUtcDateKey();
+      const rec = getDailyRecord(todayKey);
+      const gauntlet = generateDailyGauntlet(todayKey, this._levelsCache || []);
+      const modText = i18n.pick(gauntlet.modifierLabelEn, gauntlet.modifierLabelHi);
+      this.menuDailyMetaEl.textContent = rec
+        ? `${todayKey} · ✓ ${rec.bestDeaths}💀`
+        : `${todayKey} · ${modText}`;
+    }
     if (this.tabPage1MetaEl) {
       this.tabPage1MetaEl.textContent = '01–15';
     }
@@ -947,9 +972,7 @@ export class UIManager {
       this.tabPage3MetaEl.textContent = '31–45';
     }
     if (this.s3BannerBadgeEl) {
-      const s3Count = summary.s3TotalPlayable || Math.max(1, (this._levelsCache?.length || BUILT_LEVEL_COUNT) - 30);
-      const lastNum = 30 + Math.max(1, s3Count);
-      this.s3BannerBadgeEl.textContent = i18n.t('drawer_s3_badge', { last: lastNum });
+      this.s3BannerBadgeEl.textContent = i18n.t('drawer_s3_badge');
     }
     if (this.faqAboutEl) {
       const count = summary.totalPlayable || BUILT_LEVEL_COUNT;
@@ -1914,6 +1937,219 @@ export class UIManager {
     this._syncModalOpenClass();
   }
 
+  showGrandVictory({
+    levels = [],
+    deaths = 0,
+    ghosts = 0,
+    elapsedSec = 0,
+    predictionsBroken = 0,
+    archetype = 'AAM_AADMI',
+    assisted = false,
+    onStartDaily = null,
+    onReplay,
+    onReplayKalesh,
+    onOpenLevels,
+  }) {
+    const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
+    const paddedDeaths = String(Math.max(0, Number(summary.careerDeaths) || 0)).padStart(2, '0');
+    const campaignTimeSec = Math.max(Number(elapsedSec) || 0, Number(summary.totalCampaignTimeSec) || 0);
+    const formattedCampaignTime = this._formatProofTime(campaignTimeSec);
+    const totalBroken = Math.max(Number(predictionsBroken) || 0, Number(summary.totalPredictionsBroken) || 0);
+
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_victory');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.textContent = i18n.t('proof_assisted_badge');
+      this.proofAssistedTagEl.classList.toggle('hidden', !assisted);
+    }
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = '45 / 45';
+    }
+    this.bannerTitle.textContent = i18n.t('banner_title_victory');
+    this.bannerStats.textContent = `Campaign Deaths: ${paddedDeaths} | Time: ${formattedCampaignTime} | Archetype: ${archetype}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = formattedCampaignTime;
+    if (this.proofBrokenEl) this.proofBrokenEl.textContent = String(totalBroken).padStart(2, '0');
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = i18n.isHinglish() ? 'BAAP.AI' : 'OVERMIND.AI';
+    }
+    const signOff = i18n.isHinglish()
+      ? 'System hang ho gaya bhai. Tu sach mein unpredictable nikla — ab Daily Kalesh khel!'
+      : 'Model corrupted. Pattern unclassifiable. I cannot predict you anymore — go try Daily Kalesh.';
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent = signOff;
+    }
+
+    if (this.seasonCompleteBox) {
+      this.seasonCompleteBox.innerHTML = `
+        <div><strong>FINAL PROOF OF KALESH:</strong> ${summary.clearedCount} / ${summary.totalPlayable} Chambers</div>
+        <div><strong>Final Archetype:</strong> ${archetype} (${summary.rankTitle})</div>
+        <div><strong>LVL 45 Clear:</strong> ${deaths}💀 · ${this._formatProofTime(elapsedSec)} · Ghosts: ${ghosts}</div>
+      `;
+      this.seasonCompleteBox.classList.remove('hidden');
+    }
+
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_full_roast');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        const copyText = `FINAL PROOF OF KALESH (45/45) | 💀 ${summary.careerDeaths} Deaths | ⏱ ${formattedCampaignTime} | Archetype: ${archetype} | Predictions Broken: ${totalBroken} | "${signOff}" — https://kalesh-thegame.pages.dev`;
+        try {
+          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_roast_copied'), 2400);
+      };
+    }
+    if (this.btnBannerBp) {
+      this.btnBannerBp.classList.remove('hidden');
+      this.btnBannerBp.onclick = (e) => {
+        e.stopPropagation();
+        this.shareBpReport({ levelSlug: 'tu_kaun_hai' });
+      };
+    }
+    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
+    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
+    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        if (typeof onOpenLevels === 'function') onOpenLevels();
+        else this.setDrawerOpen(true);
+      };
+    }
+
+    this.btnBannerReplay.textContent = i18n.t('banner_replay');
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplay === 'function') onReplay();
+    };
+
+    if (this.btnBannerNext) {
+      this.btnBannerNext.classList.remove('hidden');
+      this._setNextBtnMarkup(i18n.t('btn_play_daily_kalesh'));
+      this.btnBannerNext.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this._setNextBtnMarkup(i18n.t('banner_next'));
+        if (typeof onStartDaily === 'function') onStartDaily();
+        else if (typeof onReplayKalesh === 'function') onReplayKalesh();
+      };
+    }
+
+    this.clearBanner.classList.remove('hidden');
+    this._syncModalOpenClass();
+  }
+
+  showDailyComplete({
+    dailyRun,
+    onReplayDaily,
+    onBackToCampaign,
+    onOpenLevels,
+  }) {
+    const d = dailyRun || {};
+    const paddedDeaths = String(Math.max(0, Number(d.totalDeaths) || 0)).padStart(2, '0');
+    const timeStr = formatDailyDuration(d.totalTimeSec || 0);
+    const modLabel = i18n.pick(d.modifierLabelEn || d.modifierId, d.modifierLabelHi || d.modifierId);
+    const copyCardStr = buildDailyCardText({
+      dateKey: d.dateKey,
+      modifierId: d.modifierId,
+      deaths: d.totalDeaths || 0,
+      elapsedSec: d.totalTimeSec || 0,
+      parMet: d.parMet,
+    });
+
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_daily');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.classList.add('hidden');
+    }
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = d.dateKey || 'DAILY';
+    }
+    this.bannerTitle.textContent = i18n.t('banner_title_daily');
+    this.bannerStats.textContent = `Daily Deaths: ${paddedDeaths} | Time: ${timeStr} | ${d.verdict || ''}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = timeStr;
+    if (this.proofBrokenEl) this.proofBrokenEl.textContent = '03';
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = modLabel;
+    }
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent =
+        d.verdict || (i18n.isHinglish() ? 'Aaj ka Daily Kalesh khatam!' : 'Daily gauntlet cleared!');
+    }
+
+    if (this.seasonCompleteBox) {
+      const best = d.savedDaily;
+      this.seasonCompleteBox.innerHTML = `
+        <div><strong>Gauntlet:</strong> ${(d.levelCodes || []).join(' → ')}</div>
+        <div><strong>Modifier:</strong> ${modLabel} (${d.verdict || 'CLEARED'})</div>
+        <div><strong>Today's Best:</strong> ${best ? `${best.bestDeaths}💀 · ${formatDailyDuration(best.bestTimeSec)}` : `${d.totalDeaths || 0}💀 · ${timeStr}`}</div>
+      `;
+      this.seasonCompleteBox.classList.remove('hidden');
+    }
+
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_daily_card');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        try {
+          navigator.clipboard?.writeText?.(copyCardStr)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_daily_copied'), 2400);
+      };
+    }
+    if (this.btnBannerBp) this.btnBannerBp.classList.add('hidden');
+    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
+    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
+    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        if (typeof onOpenLevels === 'function') onOpenLevels();
+        else this.setDrawerOpen(true);
+      };
+    }
+
+    this.btnBannerReplay.textContent = i18n.pick('Replay Daily', 'Phir Se Daily');
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplayDaily === 'function') onReplayDaily();
+    };
+
+    if (this.btnBannerNext) {
+      this.btnBannerNext.classList.remove('hidden');
+      this._setNextBtnMarkup(i18n.pick('CAMPAIGN →', 'CAMPAIGN →'));
+      this.btnBannerNext.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this._setNextBtnMarkup(i18n.t('banner_next'));
+        if (typeof onBackToCampaign === 'function') onBackToCampaign();
+      };
+    }
+
+    this.clearBanner.classList.remove('hidden');
+    this._syncModalOpenClass();
+  }
+
   showSeasonComplete({
     levels = [],
     deaths = 0,
@@ -2039,6 +2275,219 @@ export class UIManager {
           if (typeof onReplayKalesh === 'function') onReplayKalesh();
         };
       }
+    }
+
+    this.clearBanner.classList.remove('hidden');
+    this._syncModalOpenClass();
+  }
+
+  showGrandVictory({
+    levels = [],
+    deaths = 0,
+    ghosts = 0,
+    elapsedSec = 0,
+    predictionsBroken = 0,
+    archetype = 'AAM_AADMI',
+    assisted = false,
+    onStartDaily = null,
+    onReplay,
+    onReplayKalesh,
+    onOpenLevels,
+  }) {
+    const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
+    const paddedDeaths = String(Math.max(0, Number(summary.careerDeaths) || 0)).padStart(2, '0');
+    const campaignTimeSec = Math.max(Number(elapsedSec) || 0, Number(summary.totalCampaignTimeSec) || 0);
+    const formattedCampaignTime = this._formatProofTime(campaignTimeSec);
+    const totalBroken = Math.max(Number(predictionsBroken) || 0, Number(summary.totalPredictionsBroken) || 0);
+
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_victory');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.textContent = i18n.t('proof_assisted_badge');
+      this.proofAssistedTagEl.classList.toggle('hidden', !assisted);
+    }
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = '45 / 45';
+    }
+    this.bannerTitle.textContent = i18n.t('banner_title_victory');
+    this.bannerStats.textContent = `Campaign Deaths: ${paddedDeaths} | Time: ${formattedCampaignTime} | Archetype: ${archetype}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = formattedCampaignTime;
+    if (this.proofBrokenEl) this.proofBrokenEl.textContent = String(totalBroken).padStart(2, '0');
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = i18n.isHinglish() ? 'BAAP.AI' : 'OVERMIND.AI';
+    }
+    const signOff = i18n.isHinglish()
+      ? 'System hang ho gaya bhai. Tu sach mein unpredictable nikla — ab Daily Kalesh khel!'
+      : 'Model corrupted. Pattern unclassifiable. I cannot predict you anymore — go try Daily Kalesh.';
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent = signOff;
+    }
+
+    if (this.seasonCompleteBox) {
+      this.seasonCompleteBox.innerHTML = `
+        <div><strong>FINAL PROOF OF KALESH:</strong> ${summary.clearedCount} / ${summary.totalPlayable} Chambers</div>
+        <div><strong>Final Archetype:</strong> ${archetype} (${summary.rankTitle})</div>
+        <div><strong>LVL 45 Clear:</strong> ${deaths}💀 · ${this._formatProofTime(elapsedSec)} · Ghosts: ${ghosts}</div>
+      `;
+      this.seasonCompleteBox.classList.remove('hidden');
+    }
+
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_full_roast');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        const copyText = `FINAL PROOF OF KALESH (45/45) | 💀 ${summary.careerDeaths} Deaths | ⏱ ${formattedCampaignTime} | Archetype: ${archetype} | Predictions Broken: ${totalBroken} | "${signOff}" — https://kalesh-thegame.pages.dev`;
+        try {
+          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_roast_copied'), 2400);
+      };
+    }
+    if (this.btnBannerBp) {
+      this.btnBannerBp.classList.remove('hidden');
+      this.btnBannerBp.onclick = (e) => {
+        e.stopPropagation();
+        this.shareBpReport({ levelSlug: 'tu_kaun_hai' });
+      };
+    }
+    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
+    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
+    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        if (typeof onOpenLevels === 'function') onOpenLevels();
+        else this.setDrawerOpen(true);
+      };
+    }
+
+    this.btnBannerReplay.textContent = i18n.t('banner_replay');
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplay === 'function') onReplay();
+    };
+
+    if (this.btnBannerNext) {
+      this.btnBannerNext.classList.remove('hidden');
+      this._setNextBtnMarkup(i18n.t('btn_play_daily_kalesh'));
+      this.btnBannerNext.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this._setNextBtnMarkup(i18n.t('banner_next'));
+        if (typeof onStartDaily === 'function') onStartDaily();
+        else if (typeof onReplayKalesh === 'function') onReplayKalesh();
+      };
+    }
+
+    this.clearBanner.classList.remove('hidden');
+    this._syncModalOpenClass();
+  }
+
+  showDailyComplete({
+    dailyRun,
+    onReplayDaily,
+    onBackToCampaign,
+    onOpenLevels,
+  }) {
+    const d = dailyRun || {};
+    const paddedDeaths = String(Math.max(0, Number(d.totalDeaths) || 0)).padStart(2, '0');
+    const timeStr = formatDailyDuration(d.totalTimeSec || 0);
+    const modLabel = i18n.pick(d.modifierLabelEn || d.modifierId, d.modifierLabelHi || d.modifierId);
+    const copyCardStr = buildDailyCardText({
+      dateKey: d.dateKey,
+      modifierId: d.modifierId,
+      deaths: d.totalDeaths || 0,
+      elapsedSec: d.totalTimeSec || 0,
+      parMet: d.parMet,
+    });
+
+    if (this.bannerEyebrow) {
+      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_daily');
+    }
+    if (this.proofAssistedTagEl) {
+      this.proofAssistedTagEl.classList.add('hidden');
+    }
+    if (this.proofLevelTagEl) {
+      this.proofLevelTagEl.textContent = d.dateKey || 'DAILY';
+    }
+    this.bannerTitle.textContent = i18n.t('banner_title_daily');
+    this.bannerStats.textContent = `Daily Deaths: ${paddedDeaths} | Time: ${timeStr} | ${d.verdict || ''}`;
+    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
+    if (this.proofTimeEl) this.proofTimeEl.textContent = timeStr;
+    if (this.proofBrokenEl) this.proofBrokenEl.textContent = '03';
+    if (this.proofVerdictTagEl) {
+      this.proofVerdictTagEl.textContent = modLabel;
+    }
+    if (this.proofVerdictTextEl) {
+      this.proofVerdictTextEl.textContent =
+        d.verdict || (i18n.isHinglish() ? 'Aaj ka Daily Kalesh khatam!' : 'Daily gauntlet cleared!');
+    }
+
+    if (this.seasonCompleteBox) {
+      const best = d.savedDaily;
+      this.seasonCompleteBox.innerHTML = `
+        <div><strong>Gauntlet:</strong> ${(d.levelCodes || []).join(' → ')}</div>
+        <div><strong>Modifier:</strong> ${modLabel} (${d.verdict || 'CLEARED'})</div>
+        <div><strong>Today's Best:</strong> ${best ? `${best.bestDeaths}💀 · ${formatDailyDuration(best.bestTimeSec)}` : `${d.totalDeaths || 0}💀 · ${timeStr}`}</div>
+      `;
+      this.seasonCompleteBox.classList.remove('hidden');
+    }
+
+    if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_daily_card');
+      this.btnBannerCopyRoast.onclick = (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        try {
+          navigator.clipboard?.writeText?.(copyCardStr)?.catch?.(() => {});
+        } catch {}
+        this.showToast(i18n.t('toast_daily_copied'), 2400);
+      };
+    }
+    if (this.btnBannerBp) this.btnBannerBp.classList.add('hidden');
+    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
+    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
+    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
+    if (this.btnBannerLevels) {
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        if (typeof onOpenLevels === 'function') onOpenLevels();
+        else this.setDrawerOpen(true);
+      };
+    }
+
+    this.btnBannerReplay.textContent = i18n.pick('Replay Daily', 'Phir Se Daily');
+    this.btnBannerReplay.onclick = () => {
+      this.audio.unlock();
+      this.audio.play('click');
+      this.hideClearBanner();
+      if (typeof onReplayDaily === 'function') onReplayDaily();
+    };
+
+    if (this.btnBannerNext) {
+      this.btnBannerNext.classList.remove('hidden');
+      this._setNextBtnMarkup(i18n.pick('CAMPAIGN →', 'CAMPAIGN →'));
+      this.btnBannerNext.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this._setNextBtnMarkup(i18n.t('banner_next'));
+        if (typeof onBackToCampaign === 'function') onBackToCampaign();
+      };
     }
 
     this.clearBanner.classList.remove('hidden');

@@ -21,10 +21,12 @@ import {
   persistSaveData,
   recordCareerDeath,
   recordClueUsed,
+  recordDailyClear,
   recordLevelCleared,
   recordLevelStarted,
 } from '../storage.js';
 import { chaosDirector } from '../systems/chaosDirector.js';
+import { generateDailyGauntlet } from '../systems/dailyKalesh.js';
 import { i18n } from '../systems/i18n.js';
 import { playstyleProfiler, profiler } from '../systems/playstyleProfiler.js';
 import { telemetry } from '../systems/telemetry.js';
@@ -75,6 +77,10 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   mita_de: 38,
   hud_campfire: 39,
   long_shadow: 40,
+  galat_sikha: 41,
+  heist_phase: 42,
+  bas_kar: 43,
+  tu_kaun_hai: 44,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -119,6 +125,10 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [38, 'mita_de'],
   [39, 'hud_campfire'],
   [40, 'long_shadow'],
+  [41, 'galat_sikha'],
+  [42, 'heist_phase'],
+  [43, 'bas_kar'],
+  [44, 'tu_kaun_hai'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -206,6 +216,7 @@ export class LevelManager {
 
     // Deterministic frame-counted timers & timed narrator revert state
     this.timers = new TimerRegistry();
+    this.dailyRun = null;
     this._baseNarratorText = 'Good luck. You will need it.';
     this._narratorRevertFrames = 0;
 
@@ -379,10 +390,32 @@ export class LevelManager {
     this.load(idx);
   }
 
-  load(indexOrSlug) {
+  startDailyKalesh({ dateKey = null } = {}) {
+    if (!this.levels?.length) return null;
+    const gauntlet = generateDailyGauntlet(dateKey, this.levels);
+    if (!gauntlet.levelIndices?.length) return null;
+    this.dailyRun = {
+      ...gauntlet,
+      stageIdx: 0,
+      totalDeaths: 0,
+      totalTimeSec: 0,
+      active: true,
+    };
+    this.load(gauntlet.levelIndices[0]);
+    return this.dailyRun;
+  }
+
+  exitDailyKalesh() {
+    this.dailyRun = null;
+  }
+
+  load(indexOrSlug, opts = {}) {
     const index =
       typeof indexOrSlug === 'string' ? this.slugToIndex.get(indexOrSlug) : indexOrSlug;
     if (typeof index !== 'number' || index < 0 || index >= this.levels.length) return;
+    if (opts?.exitDaily) {
+      this.dailyRun = null;
+    }
 
     if (this.level) {
       if (!this.ui.isTitleScreenVisible?.() && !this.demoMode) {
@@ -434,8 +467,10 @@ export class LevelManager {
     this.ui.setRoastPopoverOpen?.(false);
     this.ui.hideSkipButton?.();
     this.ui.setFakeSkipPillVisible?.(false);
-    if (!this.demoMode) {
+    if (!this.demoMode && !this.dailyRun) {
       recordLevelStarted(this.activeIndex, this.levels.length);
+      telemetry.recordStart(this.level.slug);
+    } else if (!this.demoMode) {
       telemetry.recordStart(this.level.slug);
     }
 
@@ -459,11 +494,17 @@ export class LevelManager {
     this.ui.hideClearBanner();
     this.ui.setShameReplayVisible(false);
 
-    const intro = i18n.getLevelField(
+    const baseIntro = i18n.getLevelField(
       this.level.slug,
       'narratorIntro',
       this.level.narratorIntro || 'Good luck. You will need it.'
     );
+    const intro = this.dailyRun
+      ? `[DAILY ${this.dailyRun.stageIdx + 1}/${this.dailyRun.levelIndices.length} · ${i18n.pick(
+          this.dailyRun.modifierLabelEn,
+          this.dailyRun.modifierLabelHi
+        )}] ${baseIntro}`
+      : baseIntro;
     this._baseNarratorText = intro;
     this.ui.setHudMode({
       detached: false,
@@ -1378,13 +1419,23 @@ export class LevelManager {
     if (this.demoMode) {
       return;
     }
-    recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length);
+
+    const isDailyMode = Boolean(this.dailyRun);
+    if (!isDailyMode) {
+      recordLevelCleared(this.level, this.activeIndex, this.deaths, this.levels.length, {
+        elapsedSec: this.elapsed,
+        predictionsBroken: this.predictionsBroken,
+      });
+    }
     telemetry.recordClear(this.level?.slug, this.elapsed);
     this.ui.syncCareerUi?.();
 
     const clearToken = ++this._clearToken;
-    const hasNext = this.activeIndex < this.levels.length - 1;
-    const isSeason1Finale = this.level?.slug === 'bhag_darwaza';
+    const isGrandFinale = !isDailyMode && (this.level?.slug === 'tu_kaun_hai' || this.activeIndex === this.levels.length - 1);
+    const hasNext = isDailyMode
+      ? this.dailyRun.stageIdx < this.dailyRun.levelIndices.length - 1
+      : this.activeIndex < this.levels.length - 1;
+    const isSeason1Finale = !isDailyMode && this.level?.slug === 'bhag_darwaza';
     const clearTrack = this.deaths <= 1 ? 'alag_level' : 'win_gta';
 
     this._clearElapsed = 0;
@@ -1397,18 +1448,99 @@ export class LevelManager {
         loop: false,
         onEnded: () => {
           this.ui.hideSkipButton?.();
-          if (hasNext && !isSeason1Finale && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
+          if (hasNext && !isSeason1Finale && !isGrandFinale && !isDailyMode && this._clearToken === clearToken && this.state === GAME_STATE.LEVEL_CLEAR) {
             this._autoAdvanceNextLevel();
           }
         },
       });
-      if (hasNext && !isSeason1Finale && playRes?.started) {
+      if (hasNext && !isSeason1Finale && !isGrandFinale && !isDailyMode && playRes?.started) {
         const clipDur =
           playRes.duration ||
           (typeof this.audio.getDuration === 'function' ? this.audio.getDuration(clearTrack) : 2.0);
         this._clearCanAutoAdvance = true;
         this._clearSafetyDuration = clipDur + TIMING.SHAME_REPLAY_SAFETY_PAD_S;
       }
+    }
+
+    if (isDailyMode) {
+      this.dailyRun.totalDeaths += this.deaths;
+      this.dailyRun.totalTimeSec += this.elapsed;
+      const stageNum = this.dailyRun.stageIdx + 1;
+      const stageTotal = this.dailyRun.levelIndices.length;
+
+      if (hasNext) {
+        const nextIndex = this.dailyRun.levelIndices[stageNum];
+        this.ui.showClearBanner({
+          title: `DAILY ${stageNum}/${stageTotal} — ${this.level.code}`,
+          deaths: this.deaths,
+          ghosts: this.failedAttempts.length,
+          elapsedSec: this.elapsed,
+          predictionsBroken: this.predictionsBroken,
+          verdict: i18n.pick(
+            `Stage ${stageNum}/${stageTotal} cleared (${this.dailyRun.modifierLabelEn}). Keep running.`,
+            `Daily ${stageNum}/${stageTotal} paar! Aakhri stages baaki hain.`
+          ),
+          levelCode: `DAILY ${stageNum}/${stageTotal}`,
+          hasNext: true,
+          hasBpReport: false,
+          assisted: Boolean(this.profiler?.isAssisted?.()),
+          levelSlug: this.level?.slug || null,
+          onReplay: () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.load(this.activeIndex);
+          },
+          onNext: () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.dailyRun.stageIdx = stageNum;
+            this.load(nextIndex);
+          },
+        });
+      } else {
+        const parMet =
+          this.dailyRun.modifierId === 'SPEED_PAR'
+            ? this.dailyRun.totalTimeSec <= this.dailyRun.parTimeSec
+            : true;
+        const verdict =
+          this.dailyRun.modifierId === 'SPEED_PAR'
+            ? parMet
+              ? 'PAR MET ⚡'
+              : 'OVERTIME 🐢'
+            : this.dailyRun.totalDeaths === 0
+              ? 'FLAWLESS NO-HINT 🏆'
+              : 'NO-HINT SURVIVED ✓';
+        const savedDaily = recordDailyClear(this.dailyRun.dateKey, {
+          deaths: this.dailyRun.totalDeaths,
+          elapsedSec: this.dailyRun.totalTimeSec,
+          modifierId: this.dailyRun.modifierId,
+          parMet,
+          verdict,
+        });
+        const runSnap = { ...this.dailyRun, parMet, verdict, savedDaily };
+        this.ui.syncCareerUi?.();
+        this.ui.showDailyComplete?.({
+          dailyRun: runSnap,
+          onReplayDaily: () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.startDailyKalesh({ dateKey: runSnap.dateKey });
+          },
+          onBackToCampaign: () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.exitDailyKalesh();
+            this.load(0);
+          },
+          onOpenLevels: () => {
+            this.audio.fadeOut?.('theme', 120);
+            this.ui.hideSkipButton?.();
+            this.exitDailyKalesh();
+            this.ui.setDrawerOpen(true);
+          },
+        });
+      }
+      return;
     }
 
     if (isSeason1Finale && typeof this.level.onCampaignClear === 'function') {
@@ -1444,6 +1576,43 @@ export class LevelManager {
     }
 
     const assisted = Boolean(this.profiler?.isAssisted?.());
+    if (isGrandFinale && typeof this.ui.showGrandVictory === 'function') {
+      this.ui.showGrandVictory({
+        levels: this.levels,
+        deaths: this.deaths,
+        ghosts: this.failedAttempts.length,
+        elapsedSec: this.elapsed,
+        predictionsBroken: this.predictionsBroken,
+        archetype: this.profiler?.getArchetype?.()?.id || 'AAM_AADMI',
+        assisted,
+        onStartDaily: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.startDailyKalesh();
+        },
+        onReplay: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.profiler.onUiClick('restart');
+          if (this.state === GAME_STATE.PLAYING) {
+            this.profiler.endAttempt('restart');
+          }
+          this.load(this.activeIndex);
+        },
+        onReplayKalesh: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.load(0);
+        },
+        onOpenLevels: () => {
+          this.audio.fadeOut?.('theme', 120);
+          this.ui.hideSkipButton?.();
+          this.ui.setDrawerOpen(true);
+        },
+      });
+      return;
+    }
+
     if (isSeason1Finale && typeof this.ui.showSeasonComplete === 'function') {
       this.ui.showSeasonComplete({
         levels: this.levels,
@@ -1557,6 +1726,7 @@ export class LevelManager {
   }
 
   _getEffectiveClueConfig() {
+    if (this.dailyRun?.modifierId === 'NO_HINTS') return null;
     const slug = this.level?.slug;
     if (this.level?.clue) {
       return {
@@ -1632,6 +1802,7 @@ export class LevelManager {
   }
 
   activateClue({ bypassDeathGate = false } = {}) {
+    if (this.dailyRun?.modifierId === 'NO_HINTS') return false;
     const clueCfg = this._getEffectiveClueConfig();
     const minDeaths = clueCfg?.afterDeaths ?? 3;
     if (

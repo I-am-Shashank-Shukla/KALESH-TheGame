@@ -4,17 +4,18 @@
 
 ## Core Pages
 
-- [Play KALESH](https://kalesh-thegame.pages.dev/): Instant-play HTML5 Canvas browser game (PC keyboard + mobile portrait handheld and landscape touch controls, zero download or account required).
-- [About, Guide, Controls & FAQ](https://kalesh-thegame.pages.dev/about.html): Editorial overview covering controls, campaign structure, deterministic habit profiling, and player FAQ.
+- [Play KALESH](https://kalesh-thegame.pages.dev/): Instant-play HTML5 Canvas browser game (PC keyboard + mobile portrait handheld and landscape touch controls, Daily Kalesh mode, zero download or account required).
+- [About, Guide, Controls & FAQ](https://kalesh-thegame.pages.dev/about.html): Editorial overview covering controls, 3-chapter campaign structure, deterministic habit profiling, and player FAQ.
 
 ## Verified Game Facts
 
 - **Genre:** Free Browser Game, 2D Puzzle Platformer, Psychological Troll Game
 - **Platform:** Any modern PC or mobile web browser (vanilla ES6 modules + fixed 60Hz `960x540` HTML5 Canvas, zero runtime dependencies)
-- **Campaign Scope:** 3 chapters (`45` total stage slots):
+- **Campaign Scope:** Full 45-level campaign across 3 chapters:
   - Chapter 1 — *Trust Nobody* (`LVL 01–15`, playable)
   - Chapter 2 — *Engine Betrayal* (`LVL 16–30`, playable)
-  - Chapter 3 — *Against the Machine / OVERMIND.AI* (`LVL 31–41` playable live; `LVL 42–45` upcoming)
-- **Key Systems:** `playstyleProfiler` deterministic player-habit profiling, multi-era visual themes, fourth-wall HUD interaction, client-side BP Report Card PNG export, and interactive in-browser AI QA demo playback for stuck players.
+  - Chapter 3 — *Against the Machine / OVERMIND.AI* (`LVL 31–45` all playable live, ending with *The Last Prediction* finale + Final Proof of Kalesh certificate)
+- **Replayability:** **Daily Kalesh** UTC deterministic 3-stage challenge with daily modifier (`NO HINTS` / `SPEED PAR: 45s`) and clipboard card export.
+- **Key Systems:** `playstyleProfiler` deterministic player-habit profiling, `chaosDirector` fairness-enforced chaos events, multi-era visual themes, fourth-wall HUD interaction, client-side BP Report Card PNG export, and interactive in-browser AI QA demo playback for stuck players.
 - **Languages:** English (`en`, default with `OVERMIND.AI`) and Hinglish (`hinglish` toggle with `BAAP.AI`).
 - **Source Code:** https://github.com/I-am-Shashank-Shukla/KALESH-TheGame
