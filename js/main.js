@@ -48,6 +48,11 @@ import levelTombLadder from './levels/level_tomb_ladder.js';
 import levelEyeExam from './levels/level_eye_exam.js';
 import levelBaharNikal from './levels/level_bahar_nikal.js';
 import levelNakalKaagaz from './levels/level_nakal_kaagaz.js';
+import levelThiefTrail from './levels/level_thief_trail.js';
+import levelTimeMoves from './levels/level_time_moves.js';
+import levelMitaDe from './levels/level_mita_de.js';
+import levelHudCampfire from './levels/level_hud_campfire.js';
+import levelLongShadow from './levels/level_long_shadow.js';
 
 function applyQuerySafeAreaOverrides() {
   try {
@@ -400,6 +405,11 @@ function bootstrap() {
     levelEyeExam,
     levelBaharNikal,
     levelNakalKaagaz,
+    levelThiefTrail,
+    levelTimeMoves,
+    levelMitaDe,
+    levelHudCampfire,
+    levelLongShadow,
   ]);
   levelManager.load(0);
   syncPortraitGate();
@@ -424,7 +434,7 @@ function bootstrap() {
         levelManager.handleSkipInput();
       }
     }
-    if (input.restartJustPressed && !ui.isTitleScreenVisible()) {
+    if (input.restartJustPressed && !ui.isTitleScreenVisible() && !ui.isHudControlDisabled?.('restart')) {
       if (demoRunning) {
         stopAiBotDemo();
       } else {
@@ -439,7 +449,7 @@ function bootstrap() {
         }
       }
     }
-    if (input.muteJustPressed) {
+    if (input.muteJustPressed && (ui.isTitleScreenVisible() || !ui.isHudControlDisabled?.('sound'))) {
       userToggledMute = true;
       levelManager.profiler?.onUiClick?.('sound');
       const muted = audio.toggleMute();
@@ -448,7 +458,7 @@ function bootstrap() {
     if (input.debugToggleJustPressed) {
       levelManager.toggleDebugOverlay();
     }
-    if (input.clueJustPressed && !ui.isTitleScreenVisible()) {
+    if (input.clueJustPressed && !ui.isTitleScreenVisible() && !ui.isHudControlDisabled?.('clue')) {
       levelManager.activateClue();
     }
     input.consumeGlobalEdges();

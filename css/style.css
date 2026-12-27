@@ -3362,3 +3362,12 @@ body.is-intro-active #controls-hint {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+.ink-btn.is-hud-burned {
+  background: #D8D1C2 !important;
+  color: #6B6559 !important;
+  opacity: 0.55;
+  text-decoration: line-through;
+  cursor: not-allowed;
+  box-shadow: 1px 1px 0 var(--ink);
+}

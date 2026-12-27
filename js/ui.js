@@ -38,11 +38,11 @@ const SEASON3_TEASERS = Object.freeze([
   'Eye Exam',
   'The Margin',
   'The Carbon Copy',
-  'Schrödinger Floor',
-  'Unfair Advantage',
-  'Keyboard Roulette',
-  'Pixel-Perfect Trauma',
-  'Invisible Labyrinth',
+  'Stolen: Jump',
+  'Time Moves When You Do',
+  'The Eraser',
+  'Burn the HUD',
+  'Your Shadow Has a Job',
   'Stopwatch Execution',
   'Frame-1 Checkmate',
   'Final Breakdown',
@@ -51,8 +51,8 @@ const SEASON3_TEASERS = Object.freeze([
 
 function getSeason3LockedRoast(idx) {
   return idx % 2 === 0
-    ? i18n.pick('LVL 37–45 coming soon to Chapter 3!', 'LVL 37–45 jald aa rahe hain Chapter 3 mein!')
-    : i18n.pick('OVERMIND.AI is still calibrating LVL 37–45 traps.', 'BAAP.AI abhi LVL 37–45 ke traps bana raha hai.');
+    ? i18n.pick('LVL 42–45 coming soon to Chapter 3!', 'LVL 42–45 jald aa rahe hain Chapter 3 mein!')
+    : i18n.pick('OVERMIND.AI is still calibrating LVL 42–45 traps.', 'BAAP.AI abhi LVL 42–45 ke traps bana raha hai.');
 }
 
 export function isMobilePortraitViewport() {
@@ -275,6 +275,7 @@ export class UIManager {
 
     this._activeTraps = new Map();
     this._widgets = new Map();
+    this._burnedHud = { sound: false, pause: false, clue: false, restart: false };
     this._bindEvents();
     this._buildTeaserGrids();
     this.applySettings();
@@ -333,6 +334,7 @@ export class UIManager {
 
     if (this.btnRestart) {
       this.btnRestart.addEventListener('click', () => {
+        if (this.isHudControlDisabled('restart')) return;
         this.audio.unlock();
         this.audio.play('click');
         this.setSettingsOpen(false);
@@ -407,6 +409,7 @@ export class UIManager {
     }
 
     const openSettingsHandler = (e) => {
+      if (e?.currentTarget === this.btnSettings && this.isHudControlDisabled('pause')) return;
       e?.stopPropagation?.();
       this.audio.unlock();
       this.audio.play('click');
@@ -546,6 +549,7 @@ export class UIManager {
     if (this.btnHudMute) {
       this.btnHudMute.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this.isHudControlDisabled('sound')) return;
         this.audio.unlock();
         if (typeof this.onToggleMute === 'function') {
           this.onToggleMute();
@@ -2133,7 +2137,31 @@ export class UIManager {
     this._syncModalOpenClass();
   }
 
+  isHudControlDisabled(key) {
+    return Boolean(this._burnedHud?.[key]);
+  }
+
+  setBurnedHudControls(partial = {}) {
+    this._burnedHud = {
+      ...this._burnedHud,
+      ...(partial || {}),
+    };
+    const syncEl = (el, disabled) => {
+      if (!el) return;
+      el.disabled = Boolean(disabled);
+      el.classList.toggle('is-hud-burned', Boolean(disabled));
+      el.setAttribute('aria-disabled', String(Boolean(disabled)));
+    };
+    syncEl(this.btnHudMute, this._burnedHud.sound);
+    syncEl(this.btnSettings, this._burnedHud.pause);
+    syncEl(this.btnRestart, this._burnedHud.restart);
+    const clueBtn = this.clueSlotEl?.querySelector('#btn-clue');
+    syncEl(clueBtn, this._burnedHud.clue);
+  }
+
   clearLevelUi() {
+    this.setHudMode({ detached: false, flipped: false, hidden: false });
+    this.setBurnedHudControls({ sound: false, pause: false, clue: false, restart: false });
     this.clearTraps();
     this.clearWidgets();
     this.hideClueButton();
@@ -2161,8 +2189,12 @@ export class UIManager {
     btn.className = `ink-btn ink-btn--clue ${revealed ? 'is-revealed' : ''}`.trim();
     btn.textContent = keyHint ? `${label} (${keyHint})` : label;
     btn.title = 'Reveal Hint (H)';
+    btn.disabled = Boolean(this._burnedHud?.clue);
+    btn.classList.toggle('is-hud-burned', Boolean(this._burnedHud?.clue));
+    btn.setAttribute('aria-disabled', String(Boolean(this._burnedHud?.clue)));
     btn.onclick = (e) => {
       e.stopPropagation();
+      if (this.isHudControlDisabled('clue')) return;
       this.audio.unlock();
       btn.blur();
       if (typeof onTrigger === 'function') onTrigger();

@@ -614,6 +614,106 @@ const LEVEL_LOCALE = Object.freeze({
       hinglish: 'Act 1-2 mein chhote bumps pe mat kood warna neeche gaddha banega. Act 3 mein mid-step pe chal, sirf BLADE LANE pe EK jump maar taaki blade neeche gir jaaye, phir Exit paar kar!',
     },
   }),
+  thief_trail: Object.freeze({
+    name: { en: 'STOLEN: JUMP', hinglish: 'Chori Hua: Jump' },
+    clearTitle: { en: 'LVL 37 CLEARED — JUMP RECLAIMED!', hinglish: 'LVL 37 CLEARED — JUMP WAPAS MILA!' },
+    narratorIntro: {
+      en: 'Grab the Jump Upgrade in the booth ahead.',
+      hinglish: 'Aage booth se naya Jump Upgrade le le.',
+    },
+    narratorShame: {
+      en: 'Overtaking the thief or short-tapping Jump v2.0 ends the same way.',
+      hinglish: 'Chor se aage bhagna aur half-charge koodna dono bekaar gaye.',
+    },
+    narratorZeroDeath: {
+      en: 'Tailed the thief smoothly and charged Jump v2.0 right past the conveyor!',
+      hinglish: 'Chor ke pichhe chala aur Jump v2.0 full charge karke vault paar kar diya!',
+    },
+    clueText: {
+      en: 'When Jump is stolen in Act II, stay 0.5-2 tiles BEHIND the Thief so each ink plank draws before you step (sprint across the 90f FAST DRY plank!). In the Act III vault, HOLD jump >= 15 frames as you run off the conveyor.',
+      hinglish: 'Act II mein jump chori hone par Chor se 0.5-2 tile PEECHE reh taaki plank ban jaaye (FAST DRY pe tej bhaag!). Act III vault mein JUMP >= 15 frames hold karke chhod!',
+    },
+  }),
+  time_moves: Object.freeze({
+    name: { en: 'TIME MOVES WHEN YOU DO', hinglish: 'Jab Tu Chale, Tab Waqt Chale' },
+    clearTitle: { en: 'LVL 38 CLEARED — TIME OUTWITTED!', hinglish: 'LVL 38 CLEARED — WAQT KO HARA DIYA!' },
+    narratorIntro: {
+      en: 'Blue saws tick only while you move. Stop to read.',
+      hinglish: 'Jab tu rukta hai, aari bhi ruk jaati hai.',
+    },
+    narratorShame: {
+      en: 'Panicked into the blue saws — or waited still in the green drone lane.',
+      hinglish: 'Aari mein ghus gaya ya green drone ke saamne statue ban ke khada raha.',
+    },
+    narratorZeroDeath: {
+      en: 'Controlled the world clock, hopped every drone, and charged the Blue Gate cleanly!',
+      hinglish: 'Apni chaal se waqt roka, drone kooda, aur Blue Gate khol liya!',
+    },
+    clueText: {
+      en: 'Stop to freeze blue saws and shuffle-step cleanly under gaps. In Act II & III, stillness lets the real-time Green Drone hit you—hop over it! In Act III, shuffle in the pocket to charge 90 moving W-frames.',
+      hinglish: 'Rukne pe blue saws rukti hain. Act II-III mein Green Drone asli time mein aata hai, uspe kood! Act III mein pocket mein shuffle karke Blue Gate ke 90 W-frames charge kar.',
+    },
+  }),
+  mita_de: Object.freeze({
+    name: { en: 'THE ERASER', hinglish: 'Mita De' },
+    clearTitle: { en: 'LVL 39 CLEARED — ERASED THE TRAP!', hinglish: 'LVL 39 CLEARED — TRAP MITA DIYA!' },
+    narratorIntro: {
+      en: 'Watch the black ink vanish into bare paper.',
+      hinglish: 'Dekh kaise kaali syahi safed kaagaz ban jaati hai.',
+    },
+    narratorShame: {
+      en: 'Trusted vanished front ink or stood inside the red lock box too long.',
+      hinglish: 'Miti hui zameen pe bharosa kiya ya red lock mein atka raha.',
+    },
+    narratorZeroDeath: {
+      en: 'Read the emerald underlayer and weaponized my own Eraser against all 3 chains!',
+      hinglish: 'Emerald underlayer padh liya aur mera hi Eraser chains pe chala diya!',
+    },
+    clueText: {
+      en: 'Let the Act I Eraser wipe the black barrier. In Act II climb to the right dead end, let the Eraser reveal the emerald underlayer behind you, drop down and walk under. In Act III bait the locked Eraser onto all 3 chains!',
+      hinglish: 'Act I mein Eraser ko deewar mitaane de. Act II mein upar jaa, pichhe mitne pe neeche emerald rasta dekh ke nikal. Act III mein teeno chains ke neeche bait deke cut karwa!',
+    },
+  }),
+  hud_campfire: Object.freeze({
+    name: { en: 'BURN THE HUD', hinglish: 'HUD Jalao' },
+    clearTitle: { en: 'LVL 40 CLEARED — ASHES & MEMORIES!', hinglish: 'LVL 40 CLEARED — HUD BHI JALAYA!' },
+    narratorIntro: {
+      en: 'Burn any 2 HUD cards to power the campfire lift.',
+      hinglish: 'Lift chalu karne ke liye koi 2 HUD cards aag mein daal.',
+    },
+    narratorShame: {
+      en: 'Every HUD button you threw into the campfire waited for you upstairs.',
+      hinglish: 'Jo jo button tu ne jalaya, upar badla lene baitha tha.',
+    },
+    narratorZeroDeath: {
+      en: 'Sacrificed two controls, ignored the FREE FUEL trap, and cleared every hazard!',
+      hinglish: 'Do buttons jalaye, FREE FUEL se bacha, aur upar ke saare traps nikal liye!',
+    },
+    clueText: {
+      en: 'Burn any TWO of SOUND, PAUSE, or CLUE (tap them or jump underneath). NEVER burn RESTART (it adds a hidden 3s respawn penalty). Upstairs, dodge every hazard matching what you burned!',
+      hinglish: 'SOUND, PAUSE, ya CLUE mein se koi DO jala (tap kar ya neeche se kood). RESTART bilkul mat jalana warna 3s respawn saza milegi! Upar jalaye huye buttons ke traps se bach!',
+    },
+  }),
+  long_shadow: Object.freeze({
+    name: { en: 'YOUR SHADOW HAS A JOB', hinglish: 'Parchhai Ka Kaam' },
+    clearTitle: { en: 'LVL 41 CLEARED — SHADOW MASTERED!', hinglish: 'LVL 41 CLEARED — PARCHHAI PRO!' },
+    narratorIntro: {
+      en: 'Stand before the lamp. Make your shadow press the green plate.',
+      hinglish: 'Lamp ke aage khada ho aur parchhai se green button daba.',
+    },
+    narratorShame: {
+      en: 'Followed the painted SAFE SPOT or dawdled after unlatching the door.',
+      hinglish: 'Paint ke dhokhe mein aaya ya gate khulne pe slow pad gaya.',
+    },
+    narratorZeroDeath: {
+      en: 'Ignored every painted lie, tracked true light geometry, and cleared the gate in time!',
+      hinglish: 'Har jhootha paint ignore kiya aur parchhai ki geometry se nikal liya!',
+    },
+    clueText: {
+      en: 'Stand right of each active lamp so your shadow tip touches the GREEN plate across the pit (bridge stays 4s). Ignore the painted SAFE SPOT in Act II! In Act III stand atop the 2-tile block to hit the wall plate, then sprint within 2s.',
+      hinglish: 'Lamp ke right khada hoke parchhai ko GREEN plate pe rakh. Act II ka SAFE SPOT paint jhootha hai! Act III mein 2-tile stone pe chadh ke wall plate daba, phir 2s mein bhaag!',
+    },
+  }),
 });
 
 export class I18nManager {

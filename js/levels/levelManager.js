@@ -70,6 +70,11 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   eye_exam: 33,
   bahar_nikal: 34,
   nakal_kaagaz: 35,
+  thief_trail: 36,
+  time_moves: 37,
+  mita_de: 38,
+  hud_campfire: 39,
+  long_shadow: 40,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -109,6 +114,11 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [33, 'eye_exam'],
   [34, 'bahar_nikal'],
   [35, 'nakal_kaagaz'],
+  [36, 'thief_trail'],
+  [37, 'time_moves'],
+  [38, 'mita_de'],
+  [39, 'hud_campfire'],
+  [40, 'long_shadow'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -576,7 +586,18 @@ export class LevelManager {
     this._syncClueUi();
   }
 
+  getEffectiveRespawnFrames() {
+    const custom =
+      typeof this.level?.getRespawnDelayFrames === 'function'
+        ? this.level.getRespawnDelayFrames()
+        : this.level?.respawnDelayFrames;
+    const numeric = Number(custom) || 0;
+    return Math.max(TIMING.DEATH_TOTAL_FRAMES, numeric);
+  }
+
   canSkipDeathSpotlight() {
+    const targetFrames = this.getEffectiveRespawnFrames();
+    if (targetFrames > TIMING.DEATH_TOTAL_FRAMES) return false;
     return Boolean(
       (this.state === GAME_STATE.HIT_STOP || this.state === GAME_STATE.RESPAWNING) &&
       this.deathFrame >= TIMING.DEATH_RETRY_MIN_FRAME
@@ -729,8 +750,11 @@ export class LevelManager {
     if (!this.input.left) this._heldLeftAtDeath = false;
     if (!this.input.right) this._heldRightAtDeath = false;
 
+    const targetRespawnFrames = this.getEffectiveRespawnFrames();
+    const canEarlySkip = targetRespawnFrames <= TIMING.DEATH_TOTAL_FRAMES;
+
     // Enable intentional retry input from Frame 3 onward (never auto-trigger on held dead jump)
-    if (!this.demoMode && this.deathFrame >= TIMING.DEATH_RETRY_MIN_FRAME) {
+    if (!this.demoMode && canEarlySkip && this.deathFrame >= TIMING.DEATH_RETRY_MIN_FRAME) {
       const freshJumpRetry =
         this.input.jumpJustPressed || (this.input.jumpHeld && !this._heldJumpAtDeath);
       const freshMoveRetry =
@@ -750,8 +774,8 @@ export class LevelManager {
       }
     }
 
-    // Never wait for meme audio: hard 14-frame (~233ms) automatic respawn ceiling
-    if (this.deathFrame >= TIMING.DEATH_TOTAL_FRAMES) {
+    // Never wait for meme audio: wait until effective respawn frame ceiling (14f normal, 180f if RESTART burned)
+    if (this.deathFrame >= targetRespawnFrames) {
       if (this.input.jumpHeld || this._heldJumpAtDeath) {
         this.input.suppressJumpUntilRelease?.();
       }
@@ -1614,6 +1638,7 @@ export class LevelManager {
       !clueCfg ||
       this.demoMode ||
       this.state !== GAME_STATE.PLAYING ||
+      this.ui.isHudControlDisabled?.('clue') ||
       (!bypassDeathGate && this.deaths < minDeaths)
     ) {
       return false;
@@ -1821,6 +1846,7 @@ export class LevelManager {
       spawnTrapPopup: (cfg) => manager.ui.spawnTrapPopup(cfg),
       removeTrap: (id) => manager.ui.removeTrap(id),
       clearTraps: () => manager.ui.clearTraps(),
+      setBurnedHudControls: (cfg) => manager.ui.setBurnedHudControls?.(cfg),
       setNarrator: (text, ms) => manager._sayNarrator(text, ms),
     };
     const worldFacade = {

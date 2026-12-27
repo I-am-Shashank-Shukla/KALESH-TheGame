@@ -40,6 +40,9 @@ export class InputManager {
     this.jumpHeld = false;
     this.jumpJustPressed = false;
     this.jumpJustReleased = false;
+    this.rawJumpHeld = false;
+    this.rawJumpJustPressed = false;
+    this.rawJumpJustReleased = false;
 
     // Input lock hooks for fourth-wall UI traps
     this.jumpLocked = false;
@@ -124,6 +127,9 @@ export class InputManager {
     this.jumpHeld = false;
     this.jumpJustPressed = false;
     this.jumpJustReleased = wasJump;
+    this.rawJumpHeld = false;
+    this.rawJumpJustPressed = false;
+    this.rawJumpJustReleased = false;
     this.lockedJumpJustPressed = false;
     this._rawJumpPrev = false;
     this._suppressSpaceJump = false;
@@ -158,6 +164,8 @@ export class InputManager {
   consumeStepEdges() {
     this.jumpJustPressed = false;
     this.jumpJustReleased = false;
+    this.rawJumpJustPressed = false;
+    this.rawJumpJustReleased = false;
     this.lockedJumpJustPressed = false;
     this.leftJustPressed = false;
     this.rightJustPressed = false;
@@ -329,8 +337,13 @@ export class InputManager {
   }
 
   _applyCommittedState(nextState) {
-    const freshRawJump = nextState.jump && !this._rawJumpPrev;
+    const prevRawJump = Boolean(this._rawJumpPrev);
+    const freshRawJump = nextState.jump && !prevRawJump;
+    const releasedRawJump = !nextState.jump && prevRawJump;
     this._rawJumpPrev = nextState.jump;
+    this.rawJumpHeld = Boolean(nextState.jump);
+    if (freshRawJump) this.rawJumpJustPressed = true;
+    if (releasedRawJump) this.rawJumpJustReleased = true;
 
     if (nextState.left && !this.left) {
       this.leftJustPressed = true;
