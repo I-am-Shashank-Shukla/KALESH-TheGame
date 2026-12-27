@@ -45,10 +45,10 @@ const SEASON3_TEASERS = Object.freeze([
   'The Eraser',
   'Burn the HUD',
   'Your Shadow Has a Job',
-  'Train The Enemy',
-  'Phase 1: The Heist',
-  'Please Leave',
-  'The Last Prediction',
+  "WAIT... IT'S 3D?!",
+  'TURN THE PAGE',
+  'INTO THE SCREEN',
+  'THE 3D OVERMIND',
 ]);
 
 function getSeason3LockedRoast(idx) {
@@ -113,6 +113,7 @@ export class UIManager {
     this.stageArea = document.getElementById('stage-area');
     this.stageWrapper = document.getElementById('stage-wrapper');
     this.touchControlsEl = document.getElementById('touch-controls');
+    this.btnAction3d = document.getElementById('btn-action-3d');
     this.topHud = document.getElementById('top-hud');
     this.hudRightEl = this.topHud?.querySelector('.hud-right') || null;
     this.btnHome = document.getElementById('btn-home');
@@ -2007,7 +2008,7 @@ export class UIManager {
       this.btnBannerBp.classList.remove('hidden');
       this.btnBannerBp.onclick = (e) => {
         e.stopPropagation();
-        this.shareBpReport({ levelSlug: 'tu_kaun_hai' });
+        this.shareBpReport({ levelSlug: 'origami_overmind' });
       };
     }
     if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
@@ -2351,7 +2352,7 @@ export class UIManager {
       this.btnBannerBp.classList.remove('hidden');
       this.btnBannerBp.onclick = (e) => {
         e.stopPropagation();
-        this.shareBpReport({ levelSlug: 'tu_kaun_hai' });
+        this.shareBpReport({ levelSlug: 'origami_overmind' });
       };
     }
     if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
@@ -2619,6 +2620,26 @@ export class UIManager {
     this.setDeathSharePillVisible(false);
     this.setDeathCounterGlitch(null);
     this.setEasyModeBaitState({ visible: false });
+    this.setAction3dButton('none');
+  }
+
+  setAction3dButton(mode = 'none') {
+    const btn = this.btnAction3d;
+    if (!btn) return;
+    btn.classList.remove('is-mode-zshift', 'is-mode-rotate', 'is-pressed');
+    if (mode === 'zshift') {
+      btn.textContent = '⇄ 3D';
+      btn.setAttribute('aria-label', i18n.pick('Shift Z-Lane (S / Down / Shift)', 'Lane Badal (S / Down / Shift)'));
+      btn.classList.add('is-mode-zshift');
+      btn.classList.remove('hidden');
+    } else if (mode === 'rotate') {
+      btn.textContent = '↻ 90°';
+      btn.setAttribute('aria-label', i18n.pick('Rotate World 90 degrees (Q / E)', 'Duniya 90° Ghumaa (Q / E)'));
+      btn.classList.add('is-mode-rotate');
+      btn.classList.remove('hidden');
+    } else {
+      btn.classList.add('hidden');
+    }
   }
 
   // =========================================================

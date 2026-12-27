@@ -731,84 +731,84 @@ const LEVEL_LOCALE = Object.freeze({
       hinglish: 'Lamp ke right khada hoke parchhai ko GREEN plate pe rakh. Act II ka SAFE SPOT paint jhootha hai! Act III mein 2-tile stone pe chadh ke wall plate daba, phir 2s mein bhaag!',
     },
   }),
-  galat_sikha: Object.freeze({
-    name: { en: 'TRAIN THE ENEMY', hinglish: 'Galat Sikha' },
-    clearTitle: { en: 'LVL 42 CLEARED — PATTERN WEAPONIZED!', hinglish: 'LVL 42 CLEARED — ENEMY USE HO GAYA!' },
+  z_axis_scam: Object.freeze({
+    name: { en: "WAIT... IT'S 3D?!", hinglish: 'Abe... Ye 3D Hai?!' },
+    clearTitle: { en: 'LVL 42 CLEARED — Z-AXIS SCAM BROKEN!', hinglish: 'LVL 42 CLEARED — 3D RASTA NIKAL LIYA!' },
     narratorIntro: {
-      en: 'Jump cleanly onto the target lane so OVERMIND locks onto your pattern.',
-      hinglish: 'Target zone mein 3 baar kood, taaki BAAP.AI tera pattern lock kare.',
+      en: 'Dead end? Or are you missing a dimension?',
+      hinglish: 'Rasta band hai... ya ek dimension kam pad raha hai?',
     },
     narratorShame: {
-      en: 'OVERMIND learned your favorite spot... and smashed you with it.',
-      hinglish: 'Teri pasandida jagah pe hi punch maar diya.',
+      en: 'Stuck in 2D thinking again.',
+      hinglish: 'Abhi bhi 2D soch mein atka hua hai.',
     },
     narratorZeroDeath: {
-      en: 'You taught the machine to demolish its own shields.',
-      hinglish: 'Machine ko usi ki deewarein todna sikha diya!',
+      en: 'Found the hidden Z-axis and strolled straight around the scam.',
+      hinglish: 'Chhupa Z-axis pakad ke seedha 3D scam ke aage nikal gaya!',
     },
     clueText: {
-      en: 'Hop 3 times inside each dotted lane to charge CONFIDENCE to 100%, then dodge left during the 60-frame red warning so the punch breaks the wall! In Act III, walk past the final lane and approach from the LEFT side.',
-      hinglish: 'Har dotted zone mein 3 baar kood ke CONFIDENCE 100% kar, phir 60-frame red warning pe left hat jaa! Act III mein aakhri zone ke aage jaake LEFT side se bait kar.',
+      en: 'Press S / Down / Shift (or tap [⇄ 3D] on mobile) to shift depth lanes! Walk behind the wall in Back lane, step Front -> Mid on the real bridge slabs, and weave Mid -> Front -> Back past the cutters.',
+      hinglish: 'Depth lane badalne ke liye S / Down / Shift (ya mobile pe [⇄ 3D]) daba! Back lane se deewar paar kar, Front -> Mid bridge pe chal, aur cutters se Mid -> Front -> Back bach ke nikal.',
     },
   }),
-  heist_phase: Object.freeze({
-    name: { en: 'PHASE 1: THE HEIST', hinglish: 'Pehla Daur: Chori' },
-    clearTitle: { en: 'LVL 43 CLEARED — BOSS EYE CRACKED!', hinglish: 'LVL 43 CLEARED — AANKH PHOD DI!' },
+  fez_kalesh: Object.freeze({
+    name: { en: 'TURN THE PAGE', hinglish: 'Panna Palat' },
+    clearTitle: { en: 'LVL 43 CLEARED — WHO LEFT THE BACK OPEN?!', hinglish: 'LVL 43 CLEARED — PEECHE KA DARWAZA KHULA THA!' },
     narratorIntro: {
-      en: 'Reclaim CLUE and DEATHS to shut down boss patterns. Do not bump RESTART.',
-      hinglish: 'CLUE aur DEATHS wapas pakad. RESTART ko side se mat chhoona!',
+      en: 'Press Q / E (or [↻ 90°] on mobile) to turn the 3D tower!',
+      hinglish: 'Q / E (ya mobile pe [↻ 90°]) daba ke 3D tower ghumaa!',
     },
     narratorShame: {
-      en: 'You literally clicked your own Restart icon.',
-      hinglish: 'Apna Restart khud daba diya bhai.',
+      en: 'Forgot to turn the page before jumping.',
+      hinglish: 'Koodne se pehle duniya ghumana bhool gaya.',
     },
     narratorZeroDeath: {
-      en: 'Reclaimed every HUD piece and launched Restart straight back into OVERMINDs eye.',
-      hinglish: 'Apne HUD buttons chheen ke BAAP.AI ki aankh mein maare!',
+      en: 'Turned the tower and walked straight through the unlocked back door.',
+      hinglish: 'Tower ghumaya aur khule back door se chupchaap nikal gaya!',
     },
     clueText: {
-      en: 'Touch orbiting CLUE ? (left) and DEATHS (right) to disable patterns. After Fake Safety ends, hop ON TOP of the sliding RESTART icon 3 times to bounce it into the Boss Eye!',
-      hinglish: 'Upar ghumte CLUE ? aur DEATHS ko touch kar. Fake Safety khatam hone ke baad neeche ghumte RESTART ke UPAR se 3 baar kood ke Boss Eye tod!',
+      en: 'Press Q/E (or tap [↻ 90°]) at the start chasm to rotate 90° so the green side bridge connects across! When OVERMIND counter-spins at the yellow perch, rotate away from spikes—then rotate to Face 2 (Back Door) at the summit!',
+      hinglish: 'Shuru ke chasm pe Q/E (ya [↻ 90°]) daba ke 90° ghumaa taaki green bridge jud jaaye! Yellow perch pe OVERMIND ghumaye toh wapas ghumaa—phir upar Face 2 ke BACK DOOR se nikal!',
     },
   }),
-  bas_kar: Object.freeze({
-    name: { en: 'PLEASE LEAVE', hinglish: 'Bas Kar, Bhai' },
-    clearTitle: { en: 'LVL 44 CLEARED — NO BRIBE ACCEPTED!', hinglish: 'LVL 44 CLEARED — RISHWAT REJECTED!' },
+  paper_tunnel: Object.freeze({
+    name: { en: 'INTO THE SCREEN', hinglish: 'Screen Ke Andar' },
+    clearTitle: { en: 'LVL 44 CLEARED — NO CARDBOARD CUTOUTS!', hinglish: 'LVL 44 CLEARED — GATTE KA GATE TOD DIYA!' },
     narratorIntro: {
-      en: 'Look! A big shiny win door right in front of you. Just take it and go.',
-      hinglish: 'Dekh, itna bada WIN darwaza hai. Bas touch kar aur ghar jaa.',
+      en: 'Use Left / Right to weave lanes and Space to jump into the screen!',
+      hinglish: 'Left / Right se lane badal aur Space se screen ke andar kood!',
     },
     narratorShame: {
-      en: 'Chased down by a desperate exit door.',
-      hinglish: 'Nakli jeet ke chakkar mein darwaze se mar gaya.',
+      en: 'Fell for the cardboard finish prop.',
+      hinglish: 'Gatte ke nakli finish gate se ullu ban gaya.',
     },
     narratorZeroDeath: {
-      en: 'Refused the bribe, jumped the panicking exit, and made it smash the final seam.',
-      hinglish: 'Rishwat thukra di aur bhaagte darwaze se hi aakhri deewar tudwa di!',
+      en: 'Dodged cardboard lies, out-baited the stamps, and launched cleanly through the portal!',
+      hinglish: 'Nakli finish, stamps aur khali lanes sab tod ke seedha portal mein ud gaya!',
     },
     clueText: {
-      en: 'Touch the fake bribe door first, sprint right and hop over the angry red EXIT door! In Act III stand in front of the right Paper Seam until the 60-frame lock-on appears, then hop onto the upper perch TWICE so the door smashes through.',
-      hinglish: 'Pehle nakli win door ko touch kar, phir right daud ke laal EXIT darwaze ke upar se kood! Act III mein Seam ke aage khada ho ke lock-on aane par upar perch pe 2 baar kood!',
+      en: 'Tap Left/Right to weave 3 lanes and Space/Jump over red hurdles! Before the glowing FINISH arch, dodge LEFT to avoid the spikes behind the cardboard prop. Bait one lane then cut clear during Beat 3 red stamp telegraphs!',
+      hinglish: 'Left/Right dabaa ke 3 lanes badal aur laal hurdles ke upar Space se kood! FINISH gate ke paas LEFT lane mein kat jaa taaki spikes se bache, aur Beat 3 mein red stamp warning pe side hat!',
     },
   }),
-  tu_kaun_hai: Object.freeze({
-    name: { en: 'THE LAST PREDICTION', hinglish: 'Tu Kaun Hai?' },
+  origami_overmind: Object.freeze({
+    name: { en: 'THE 3D OVERMIND', hinglish: '3D Baap Ka Kalesh' },
     clearTitle: { en: 'FINAL PROOF OF KALESH — ALL 45 CHAMBERS SURVIVED!', hinglish: 'FINAL PROOF OF KALESH — SAARE 45 LEVELS PAAR!' },
     narratorIntro: {
-      en: 'Your profile is locked in. Let us watch you do what you always do.',
-      hinglish: 'Teri kundli lock hai. Ab dekh wahi purani galti karega tu.',
+      en: 'Dodging its stamp is only half the trick—climb it to strike the eye!',
+      hinglish: 'Stamp se bachna kaafi nahi—uske upar chadh ke aankh phod!',
     },
     narratorShame: {
-      en: 'Predicted down to the exact frame.',
-      hinglish: 'Ek-ek frame pehle se pata tha.',
+      en: 'Stamped out of existence by 3D paperwork.',
+      hinglish: '3D kagazi stamp ke neeche papad ban gaya.',
     },
     narratorZeroDeath: {
-      en: 'Model corrupted. Unclassifiable.',
-      hinglish: 'System fail. Tu sach mein unpredictable nikla.',
+      en: 'Climbed the stamp, spun behind the shield, broke the final prediction, and left in 2D.',
+      hinglish: 'Stamp pe chadha, shield ke peeche ghuma, aakhri prediction todi, aur seedha 2D mein jeet gaya!',
     },
     clueText: {
-      en: 'Phase 1: Do the opposite of YOUR USUAL MOVE 3 times. Phase 2: Bait the red Revision stamp onto both bottom Tethers and dodge clear. Phase 3: Pick the faint UNCLASSIFIED route — then cross one quiet, honest 2.5-tile gap.',
-      hinglish: 'Phase 1: YOUR USUAL MOVE ka ulta kar 3 baar. Phase 2: Dono bottom Tethers ke paas stamp bula ke side hat. Phase 3: Halka UNCLASSIFIED rasta le — phir aakhri seedha gap kood!',
+      en: 'Hit 1: Z-shift [S/▼/⇄ 3D] off the red stamp shadow, then hop ONTO the stuck stamp to bonk the Eye! Hit 2: Press [Q/E/↻ 90°] to flip behind Front Shield, then climb the yellow side steps! Hit 3: Shift into the green UNCLASSIFIED lane and run up the ramp!',
+      hinglish: 'Hit 1: Red stamp shadow se hat ke stuck stamp pe chadh aur aankh phod! Hit 2: [Q/E/↻ 90°] se Shield ke peeche ghumaa aur steps chadh! Hit 3: Green UNCLASSIFIED lane mein jaa ke ramp se Prism tod!',
     },
   }),
 });

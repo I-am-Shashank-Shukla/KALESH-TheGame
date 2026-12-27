@@ -77,10 +77,10 @@ export const LEVEL_SLOT_MAP = Object.freeze({
   mita_de: 38,
   hud_campfire: 39,
   long_shadow: 40,
-  galat_sikha: 41,
-  heist_phase: 42,
-  bas_kar: 43,
-  tu_kaun_hai: 44,
+  z_axis_scam: 41,
+  fez_kalesh: 42,
+  paper_tunnel: 43,
+  origami_overmind: 44,
 });
 
 const DEFAULT_SLUG_BY_ID = new Map([
@@ -125,10 +125,10 @@ const DEFAULT_SLUG_BY_ID = new Map([
   [38, 'mita_de'],
   [39, 'hud_campfire'],
   [40, 'long_shadow'],
-  [41, 'galat_sikha'],
-  [42, 'heist_phase'],
-  [43, 'bas_kar'],
-  [44, 'tu_kaun_hai'],
+  [41, 'z_axis_scam'],
+  [42, 'fez_kalesh'],
+  [43, 'paper_tunnel'],
+  [44, 'origami_overmind'],
 ]);
 
 const RAGE_LADDER_SOUNDS = new Map([
@@ -547,6 +547,7 @@ export class LevelManager {
     if (typeof this.level.onLoad === 'function') {
       this.level.onLoad(this.api);
     }
+    this.ui.setAction3dButton?.(this.level?.action3dMode || 'none');
     this._syncClueUi();
     this.audio.play('chalo');
   }
@@ -621,6 +622,7 @@ export class LevelManager {
     if (typeof this.level.onReset === 'function') {
       this.level.onReset(this.api);
     }
+    this.ui.setAction3dButton?.(this.level?.action3dMode || 'none');
     if (this.chaosDirector.armed) {
       this.chaosDirector.notifyRespawn(this.ctxAdapter);
     }
@@ -1431,7 +1433,7 @@ export class LevelManager {
     this.ui.syncCareerUi?.();
 
     const clearToken = ++this._clearToken;
-    const isGrandFinale = !isDailyMode && (this.level?.slug === 'tu_kaun_hai' || this.activeIndex === this.levels.length - 1);
+    const isGrandFinale = !isDailyMode && (this.level?.slug === 'origami_overmind' || this.activeIndex === this.levels.length - 1);
     const hasNext = isDailyMode
       ? this.dailyRun.stageIdx < this.dailyRun.levelIndices.length - 1
       : this.activeIndex < this.levels.length - 1;
@@ -2018,6 +2020,7 @@ export class LevelManager {
       removeTrap: (id) => manager.ui.removeTrap(id),
       clearTraps: () => manager.ui.clearTraps(),
       setBurnedHudControls: (cfg) => manager.ui.setBurnedHudControls?.(cfg),
+      setAction3dButton: (mode) => manager.ui.setAction3dButton?.(mode),
       setNarrator: (text, ms) => manager._sayNarrator(text, ms),
     };
     const worldFacade = {

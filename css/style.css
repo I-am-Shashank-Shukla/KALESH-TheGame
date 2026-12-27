@@ -1229,12 +1229,40 @@ a:focus-visible,
   -webkit-tap-highlight-color: transparent;
 }
 
-.touch-group-left,
-.touch-group-right {
+.touch-group-left {
   display: flex;
   gap: 12px;
   touch-action: none;
   align-items: flex-end;
+}
+
+.touch-group-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  touch-action: none;
+  align-items: flex-end;
+}
+
+.touch-btn--action3d {
+  width: 76px;
+  height: 40px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  background: rgba(255, 214, 10, 0.94);
+  color: var(--ink);
+  transform: translateY(-12px);
+}
+
+.touch-btn--action3d.is-mode-rotate {
+  background: rgba(16, 185, 129, 0.94);
+  color: #FFFFFF;
+}
+
+.touch-btn--action3d.is-pressed {
+  transform: translateY(-12px) scale(0.94);
 }
 
 .touch-btn {
@@ -2773,10 +2801,26 @@ body.is-left-handed .touch-controls {
     padding: 10px 14px;
   }
 
-  .touch-group-left,
-  .touch-group-right {
+  .touch-group-left {
     align-items: center;
     gap: 12px;
+  }
+
+  .touch-group-right {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .touch-btn--action3d {
+    width: clamp(90px, 25vw, 118px);
+    height: 40px;
+    font-size: 0.82rem;
+    transform: none;
+  }
+
+  .touch-btn--action3d.is-pressed {
+    transform: translate(3px, 3px);
   }
 
   .touch-btn {
@@ -3274,10 +3318,27 @@ body.is-left-handed .touch-controls {
     pointer-events: none;
   }
 
-  .touch-group-left,
-  .touch-group-right {
+  .touch-group-left {
     pointer-events: auto;
     gap: 8px;
+  }
+
+  .touch-group-right {
+    pointer-events: auto;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .touch-btn--action3d {
+    width: 68px;
+    height: 36px;
+    font-size: 0.72rem;
+    transform: none;
+  }
+
+  .touch-btn--action3d.is-pressed {
+    transform: translate(2px, 2px);
   }
 
   .touch-btn {

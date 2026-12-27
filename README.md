@@ -83,7 +83,7 @@ AI tooling was integrated into this codebase as a **disciplined engineering forc
 | --- | --- | --- |
 | **Chapter 1: Trust Nobody** | `LVL 01` – `LVL 15` | `sandbox` (**First Betrayal** overhead stamp + profiler hook), `free_trial`, `gaddari`, `sannata`, `robot`, `forward`, `rotate`, `pause`, `fine_print`, `bass_badla`, `office_hours`, `rage_quit`, `say_cheese`, `sharma_ji`, and 3-phase boss **`bhag_darwaza`**. |
 | **Chapter 2: Engine Betrayal** | `LVL 16` – `LVL 30` | `aadat_ka_aadhaar`, `jump_ka_emi`, `budget_khatam`, `darwaza_bhadak_gaya`, `chashma_laga_le`, `chhod_de_bhai`, `signal_gaya`, `rang_badalta_duniya`, `breaking_kalesh`, `aawaz_aa_gayi`, `chai_break`, `chori_checker`, `padosi_mouse`, `tota_jyotish`, and `ab_tu_troll`. |
-| **Chapter 3: OVERMIND.AI** | `LVL 31` – `LVL 45` | `report_card`, `phantom_save`, `tomb_ladder`, `eye_exam`, `bahar_nikal`, `nakal_kaagaz`, `thief_trail`, `time_moves`, `mita_de`, `hud_campfire`, `long_shadow`, **`galat_sikha`**, **`heist_phase`**, **`bas_kar`**, and the multi-phase **`tu_kaun_hai` (`THE EDITOR`)** grand finale + **Final Proof of Kalesh** certificate. |
+| **Chapter 3: OVERMIND.AI** | `LVL 31` – `LVL 45` | `report_card`, `phantom_save`, `tomb_ladder`, `eye_exam`, `bahar_nikal`, `nakal_kaagaz`, `thief_trail`, `time_moves`, `mita_de`, `hud_campfire`, `long_shadow`, plus the 4-level **3D Dimension Break Grand Finale**: `z_axis_scam`, `fez_kalesh`, `paper_tunnel`, and `origami_overmind` (`THE 3D OVERMIND`) + **Final Proof of Kalesh** certificate. |
 
 ---
 

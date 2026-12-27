@@ -14,7 +14,7 @@
 - **Campaign Scope:** Full 45-level campaign across 3 chapters:
   - Chapter 1 — *Trust Nobody* (`LVL 01–15`, playable)
   - Chapter 2 — *Engine Betrayal* (`LVL 16–30`, playable)
-  - Chapter 3 — *Against the Machine / OVERMIND.AI* (`LVL 31–45` all playable live, ending with *The Last Prediction* finale + Final Proof of Kalesh certificate)
+  - Chapter 3 — *Against the Machine / OVERMIND.AI* (`LVL 31–45` all playable live, culminating in the 4-level 3D Paper-Ink Dimension Break Finale: *Wait... It's 3D?!*, *Turn the Page*, *Into the Screen*, and *The 3D Overmind* + Final Proof of Kalesh certificate)
 - **Replayability:** **Daily Kalesh** UTC deterministic 3-stage challenge with daily modifier (`NO HINTS` / `SPEED PAR: 45s`) and clipboard card export.
 - **Key Systems:** `playstyleProfiler` deterministic player-habit profiling, `chaosDirector` fairness-enforced chaos events, multi-era visual themes, fourth-wall HUD interaction, client-side BP Report Card PNG export, and interactive in-browser AI QA demo playback for stuck players.
 - **Languages:** English (`en`, default with `OVERMIND.AI`) and Hinglish (`hinglish` toggle with `BAAP.AI`).

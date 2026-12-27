@@ -340,23 +340,29 @@ export class Renderer {
       }
     }
 
+    const hide2dScars = Boolean(level?.hide2dScars);
+    const hide2dHero =
+      typeof level?.shouldHide2dHero === 'function'
+        ? Boolean(level.shouldHide2dHero(ctxAdapter))
+        : Boolean(level?.customHeroRender);
+
     // 3-Fade Cause-Specific Death Scars + Dissolving Checkmarks
-    if (scars && scars.length > 0) {
+    if (scars && scars.length > 0 && !hide2dScars) {
       this._drawDeathScars(ctx, scars);
     }
 
     // Shame Replay ghosts
-    if (state === GAME_STATE.SHAME_REPLAY && ghosts.length > 0) {
+    if (state === GAME_STATE.SHAME_REPLAY && ghosts.length > 0 && !hide2dHero) {
       this._drawShameGhosts(ctx, ghosts);
     }
 
-    const mercy = state === GAME_STATE.PLAYING ? profiler?.getMercyState?.() : null;
+    const mercy = state === GAME_STATE.PLAYING && !hide2dHero ? profiler?.getMercyState?.() : null;
     if (mercy) {
       this._drawMercyWorldOverlay(ctx, { mercy, player, level, attemptFrame });
     }
 
     // Player & particles
-    if (player) {
+    if (player && !hide2dHero) {
       player.render(ctx);
       player.renderParticles(ctx);
     }

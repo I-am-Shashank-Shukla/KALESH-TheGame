@@ -8,6 +8,12 @@ const KEY_ACTION_MAP = new Map([
   ['ArrowUp', 'jump'],
   ['KeyW', 'jump'],
   ['Space', 'jump'],
+  ['ArrowDown', 'zShift'],
+  ['KeyS', 'zShift'],
+  ['ShiftLeft', 'zShift'],
+  ['ShiftRight', 'zShift'],
+  ['KeyQ', 'rotateLeft'],
+  ['KeyE', 'rotateRight'],
 ]);
 
 export class InputManager {
@@ -25,10 +31,19 @@ export class InputManager {
       left: new Set(),
       right: new Set(),
       jump: new Set(),
+      action3d: new Set(),
     };
     this._dpadPointers = new Map();
 
-    this._rawState = { left: false, right: false, jump: false };
+    this._rawState = {
+      left: false,
+      right: false,
+      jump: false,
+      zShift: false,
+      rotateLeft: false,
+      rotateRight: false,
+      action3d: false,
+    };
     this._delayedQueue = [];
     this._frameDelayQueue = [];
 
@@ -43,6 +58,14 @@ export class InputManager {
     this.rawJumpHeld = false;
     this.rawJumpJustPressed = false;
     this.rawJumpJustReleased = false;
+    this.zShiftHeld = false;
+    this.zShiftJustPressed = false;
+    this.rotateLeftHeld = false;
+    this.rotateLeftJustPressed = false;
+    this.rotateRightHeld = false;
+    this.rotateRightJustPressed = false;
+    this.action3dHeld = false;
+    this.action3dJustPressed = false;
 
     // Input lock hooks for fourth-wall UI traps
     this.jumpLocked = false;
@@ -108,6 +131,7 @@ export class InputManager {
     this._touchPointers.left.clear();
     this._touchPointers.right.clear();
     this._touchPointers.jump.clear();
+    this._touchPointers.action3d.clear();
     this._dpadPointers.clear();
     this._delayedQueue.length = 0;
     this._frameDelayQueue.length = 0;
@@ -120,6 +144,10 @@ export class InputManager {
     this._rawState.left = false;
     this._rawState.right = false;
     this._rawState.jump = false;
+    this._rawState.zShift = false;
+    this._rawState.rotateLeft = false;
+    this._rawState.rotateRight = false;
+    this._rawState.action3d = false;
     this.left = false;
     this.right = false;
     this.leftJustPressed = false;
@@ -130,6 +158,14 @@ export class InputManager {
     this.rawJumpHeld = false;
     this.rawJumpJustPressed = false;
     this.rawJumpJustReleased = false;
+    this.zShiftHeld = false;
+    this.zShiftJustPressed = false;
+    this.rotateLeftHeld = false;
+    this.rotateLeftJustPressed = false;
+    this.rotateRightHeld = false;
+    this.rotateRightJustPressed = false;
+    this.action3dHeld = false;
+    this.action3dJustPressed = false;
     this.lockedJumpJustPressed = false;
     this._rawJumpPrev = false;
     this._suppressSpaceJump = false;
@@ -142,6 +178,10 @@ export class InputManager {
         left: this._rawState.left,
         right: this._rawState.right,
         jump: this._rawState.jump,
+        zShift: this._rawState.zShift,
+        rotateLeft: this._rawState.rotateLeft,
+        rotateRight: this._rawState.rotateRight,
+        action3d: this._rawState.action3d,
       });
       if (this._frameDelayQueue.length > this.inputDelayFrames) {
         const delayed = this._frameDelayQueue.shift();
@@ -169,6 +209,10 @@ export class InputManager {
     this.lockedJumpJustPressed = false;
     this.leftJustPressed = false;
     this.rightJustPressed = false;
+    this.zShiftJustPressed = false;
+    this.rotateLeftJustPressed = false;
+    this.rotateRightJustPressed = false;
+    this.action3dJustPressed = false;
   }
 
   consumeGlobalEdges() {
@@ -206,11 +250,19 @@ export class InputManager {
     return false;
   }
 
-  /** Set active bot/virtual actions ('left' | 'right' | 'jump'). */
+  /** Set active bot/virtual actions ('left' | 'right' | 'jump' | 'zShift' | 'rotateLeft' | 'rotateRight' | 'action3d'). */
   setVirtualKeys(actions = []) {
     this._virtualKeys.clear();
     for (const a of actions) {
-      if (a === 'left' || a === 'right' || a === 'jump') {
+      if (
+        a === 'left' ||
+        a === 'right' ||
+        a === 'jump' ||
+        a === 'zShift' ||
+        a === 'rotateLeft' ||
+        a === 'rotateRight' ||
+        a === 'action3d'
+      ) {
         this._virtualKeys.add(a);
       }
     }
@@ -311,16 +363,33 @@ export class InputManager {
     const nextJump =
       !this._suppressJumpUntilRelease &&
       (this._hasActionKey('jump') || this._touchPointers.jump.size > 0);
+    const nextZShift = this._hasActionKey('zShift');
+    const nextRotateLeft = this._hasActionKey('rotateLeft');
+    const nextRotateRight = this._hasActionKey('rotateRight');
+    const nextAction3d =
+      this._hasActionKey('action3d') || this._touchPointers.action3d.size > 0;
 
     if (
       nextLeft === this._rawState.left &&
       nextRight === this._rawState.right &&
-      nextJump === this._rawState.jump
+      nextJump === this._rawState.jump &&
+      nextZShift === this._rawState.zShift &&
+      nextRotateLeft === this._rawState.rotateLeft &&
+      nextRotateRight === this._rawState.rotateRight &&
+      nextAction3d === this._rawState.action3d
     ) {
       return;
     }
 
-    this._rawState = { left: nextLeft, right: nextRight, jump: nextJump };
+    this._rawState = {
+      left: nextLeft,
+      right: nextRight,
+      jump: nextJump,
+      zShift: nextZShift,
+      rotateLeft: nextRotateLeft,
+      rotateRight: nextRotateRight,
+      action3d: nextAction3d,
+    };
 
     if (this.inputDelayFrames > 0) {
       return;
@@ -351,6 +420,18 @@ export class InputManager {
     if (nextState.right && !this.right) {
       this.rightJustPressed = true;
     }
+    const zShiftNow = Boolean(nextState.zShift);
+    const rotLeftNow = Boolean(nextState.rotateLeft);
+    const rotRightNow = Boolean(nextState.rotateRight);
+    const act3dNow = Boolean(nextState.action3d);
+    if (zShiftNow && !this.zShiftHeld) this.zShiftJustPressed = true;
+    if (rotLeftNow && !this.rotateLeftHeld) this.rotateLeftJustPressed = true;
+    if (rotRightNow && !this.rotateRightHeld) this.rotateRightJustPressed = true;
+    if (act3dNow && !this.action3dHeld) this.action3dJustPressed = true;
+    this.zShiftHeld = zShiftNow;
+    this.rotateLeftHeld = rotLeftNow;
+    this.rotateRightHeld = rotRightNow;
+    this.action3dHeld = act3dNow;
 
     if (this.jumpLocked) {
       if (freshRawJump) {
@@ -457,7 +538,7 @@ export class InputManager {
         this._syncDpadPointers();
         changed = true;
       }
-      for (const action of ['left', 'right', 'jump']) {
+      for (const action of ['left', 'right', 'jump', 'action3d']) {
         const set = this._touchPointers[action];
         if (set && set.delete(e.pointerId)) {
           if (set.size === 0 && this.touchButtons[action]) {
@@ -490,6 +571,9 @@ export class InputManager {
     }
     if (this.touchButtons.jump) {
       this._bindTouchButton('jump', this.touchButtons.jump);
+    }
+    if (this.touchButtons.action3d) {
+      this._bindTouchButton('action3d', this.touchButtons.action3d);
     }
   }
 
