@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+  />
+  <title>About KALESH — Guide, Controls &amp; FAQ | Free 2D Browser Platformer</title>
+  <meta
+    name="description"
+    content="Read the official guide for KALESH, a free no-download 2D psychological troll browser game for PC and mobile. Learn how OVERMIND.AI / BAAP.AI tracks your habits across 3 chapters."
+  />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="theme-color" content="#F2EEE4" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=2" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/images/icon-32.png?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/images/icon-180.png?v=2" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="alternate" type="text/plain" title="LLMs Context" href="/llms.txt" />
+  <link rel="canonical" href="https://kalesh-thegame.pages.dev/about.html" />
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="KALESH The Game" />
+  <meta property="og:title" content="About KALESH — Guide, Controls &amp; FAQ | Free 2D Browser Platformer" />
+  <meta
+    property="og:description"
+    content="Everything you need to know about KALESH The Game: no-download PC &amp; mobile controls, the 3-chapter campaign, and how the psychological AI narrator reads your habits."
+  />
+  <meta property="og:url" content="https://kalesh-thegame.pages.dev/about.html" />
+  <meta property="og:image" content="https://kalesh-thegame.pages.dev/assets/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="en_IN" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="About KALESH — Free 2D Browser Platformer Guide &amp; FAQ" />
+  <meta
+    name="twitter:description"
+    content="Controls, 3-chapter campaign breakdown, AI habit profiling overview, and FAQ for KALESH The Game."
+  />
+  <meta name="twitter:image" content="https://kalesh-thegame.pages.dev/assets/og-preview.png" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "KALESH The Game",
+              "item": "https://kalesh-thegame.pages.dev/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "About & Guide",
+              "item": "https://kalesh-thegame.pages.dev/about.html"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Is KALESH free to play in a browser without downloading?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. KALESH is a 100% free, no-download 2D browser platformer. Open the homepage and click Play to start immediately in HTML5 Canvas with no installer, no account sign-up, and automatic local browser save progress."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I play KALESH on my phone or only on PC?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "You can play KALESH smoothly on both PC and mobile web browsers. Desktop supports Arrow keys, WASD, and Spacebar, while phones feature dedicated Portrait Handheld controls (with zero thumbs blocking the canvas) and adaptive Landscape touch buttons, plus a left-handed toggle in Settings."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How is KALESH different from other 2D troll browser games like Level Devil?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Beyond deceptive spikes and moving exits, KALESH pairs tactile Paper-Ink comic zine art with a habit-reading psychological AI narrator that gaslights your HUD buttons, switches visual eras mid-campaign, escalates into multi-act boss encounters, and even lets stuck players watch the built-in deterministic QA bot clear a room."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How does the AI narrator (OVERMIND.AI / BAAP.AI) adapt to how I play?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "KALESH runs a deterministic client-side playstyle profiler that measures how fast you rush exits, whether you hesitate near traps, how often you double-jump early, and how many retries a mechanic takes. Later chambers use that profile to customize warnings, personal report cards, and bait timing while keeping every level mathematically fair and deterministic."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does KALESH support both English and Hinglish?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. KALESH launches in English by default with OVERMIND.AI narrating, and includes a one-tap EN / HINGLISH toggle on the main menu that switches UI labels, level titles, clues, and narrator voice personality to BAAP.AI in Hinglish."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
+
+  <link rel="stylesheet" href="css/fonts.css?v=4" />
+  <style>
+    :root {
+      --bg-paper: #F2EEE4;
+      --paper-tan: #E5DFD0;
+      --ink: #111111;
+      --ink-muted: #4A463F;
+      --vermilion: #F04438;
+      --amber: #F2A33A;
+      --emerald: #10B981;
+      --blue: #38BDF8;
+      --card-white: #FFFDF8;
+      --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg-paper);
+      background-image:
+        linear-gradient(to right, rgba(17, 17, 17, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(17, 17, 17, 0.055) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--ink);
+      font-family: var(--font-display);
+      line-height: 1.55;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(36px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+    }
+
+    .page-wrap {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--card-white);
+      border: 3px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--ink);
+      padding: 12px 16px;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-badge {
+      background: var(--amber);
+      border: 2.5px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      padding: 4px 12px;
+      font-size: 1.15rem;
+      line-height: 1;
+      transform: rotate(-1.5deg);
+    }
+
+    .topbar-nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .topbar-nav a:not(.cta-btn) {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      padding: 4px 6px;
+    }
+
+    .topbar-nav a:not(.cta-btn):hover {
+      color: var(--vermilion);
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--vermilion);
+      color: #FFFFFF;
+      text-decoration: none;
+      border: 3px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      padding: 10px 18px;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.9rem;
+      letter-spacing: 0.04em;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .cta-btn--lg {
+      font-size: 1.02rem;
+      padding: 13px 24px;
+      box-shadow: 6px 6px 0 var(--ink);
+    }
+
+    .cta-btn:hover {
+      transform: translate(-1px, -1px);
+    }
+
+    .cta-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .card {
+      background: var(--card-white);
+      border: 3px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: clamp(18px, 3vw, 28px);
+    }
+
+    .hero-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+      gap: 22px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--paper-tan);
+      border: 2px solid var(--ink);
+      padding: 3px 9px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.65rem, 3.6vw, 2.45rem);
+      line-height: 1.12;
+      letter-spacing: -0.01em;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: clamp(1.25rem, 2.5vw, 1.6rem);
+      line-height: 1.2;
+      display: inline-block;
+      background: var(--amber);
+      border: 2.5px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      padding: 4px 12px;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 0 0 12px;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .secondary-pill {
+      display: inline-flex;
+      align-items: center;
+      border: 2.5px solid var(--ink);
+      background: var(--paper-tan);
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .hero-visual {
+      border: 3px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--ink);
+      background: var(--bg-paper);
+      overflow: hidden;
+    }
+
+    .hero-visual img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .subcard {
+      background: var(--bg-paper);
+      border: 2.5px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      padding: 16px;
+    }
+
+    .chapter-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border: 2px solid var(--ink);
+      margin-bottom: 8px;
+      background: var(--emerald);
+      color: #FFFFFF;
+    }
+
+    .chapter-tag--ch2 {
+      background: var(--blue);
+      color: var(--ink);
+    }
+
+    .chapter-tag--ch3 {
+      background: var(--vermilion);
+      color: #FFFFFF;
+    }
+
+    .spec-list {
+      margin: 0;
+      padding-left: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    code {
+      background: var(--paper-tan);
+      border: 1.5px solid var(--ink);
+      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.85em;
+    }
+
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .faq-item {
+      background: var(--bg-paper);
+      border: 2.5px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      padding: 14px 16px;
+    }
+
+    .faq-item h3 {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      color: var(--ink);
+    }
+
+    .faq-item p {
+      font-size: 0.86rem;
+      color: #262420;
+    }
+
+    .footer-cta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      background: var(--ink);
+      color: var(--card-white);
+      border: 3px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--vermilion);
+      padding: 20px 24px;
+    }
+
+    .footer-cta h2 {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      margin: 0 0 4px;
+      color: var(--card-white);
+      display: block;
+    }
+
+    .footer-cta p {
+      color: #DCD6C7;
+      font-size: 0.84rem;
+    }
+
+    .meta-footer {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+    }
+
+    .meta-footer a {
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    @media (max-width: 780px) {
+      .hero-card,
+      .grid-2,
+      .grid-3 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .topbar {
+        padding: 10px 12px;
+      }
+
+      .cta-btn--lg {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="topbar">
+      <a href="/" class="brand-link" aria-label="Return to KALESH Game">
+        <span class="brand-badge">KALESH</span>
+        <span>Free 2D Browser Platformer</span>
+      </a>
+      <nav class="topbar-nav" aria-label="Page sections">
+        <a href="#difference">Why KALESH</a>
+        <a href="#chapters">3 Chapters</a>
+        <a href="#controls">Controls</a>
+        <a href="#faq">FAQ</a>
+        <a href="/" class="cta-btn">[ PLAY KALESH NOW → ]</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="card hero-card">
+        <div>
+          <span class="eyebrow">NO-DOWNLOAD PC &amp; MOBILE WEB GAME</span>
+          <h1>KALESH — Free 2D Psychological Troll Browser Game</h1>
+          <p>
+            <strong>KALESH The Game</strong> is a free, no-download 2D browser platformer built in Paper-Ink comic style. Step through deceptively simple exit rooms on desktop or mobile while the game watches how you jump, hesitate, and panic — then flips the rules on your next attempt.
+          </p>
+          <div class="hero-actions">
+            <a href="/" class="cta-btn cta-btn--lg">[ PLAY KALESH NOW → ]</a>
+            <span class="secondary-pill">Zero Installs · Instant Play · EN / Hinglish</span>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <img
+            src="assets/og-preview.png"
+            alt="KALESH The Game Paper-Ink preview showing Guddu, spikes, exit door, and OVERMIND.AI warning"
+            width="1200"
+            height="630"
+          />
+        </div>
+      </section>
+
+      <section id="difference" class="card">
+        <h2>What Makes KALESH Different</h2>
+        <div class="grid-2">
+          <article class="subcard">
+            <h3>Psychological Rivalry: OVERMIND.AI &amp; BAAP.AI</h3>
+            <p>
+              Most rage games stop at surprise floor spikes. KALESH pits you directly against an opinionated AI narrator — <strong>OVERMIND.AI</strong> in English and <strong>BAAP.AI</strong> in Hinglish — that comments on mistakes, plants lying banners, locks HUD controls, and turns exits into moving targets.
+            </p>
+          </article>
+          <article class="subcard">
+            <h3>Deterministic Habit Profiling</h3>
+            <p>
+              Behind the scenes, KALESH runs <code>playstyleProfiler</code> cleanly inside its 60Hz Canvas simulation. It measures whether you rush blind, stall before pits, or overuse early jumps — turning your own instincts into tailored traps and end-of-level roasts without random unfairness.
+            </p>
+          </article>
+          <article class="subcard">
+            <h3>Tactile Paper-Ink Visual Identity</h3>
+            <p>
+              Hand-tuned ink outlines, cropped registration-mark tells before hazards, graph-paper rooms, and dramatic era shifts keep every trap readable at a glance. Every level is mathematically checked for fairness and paired with an interactive <strong>🤖 AI QA Demo</strong> when you get stuck.
+            </p>
+          </article>
+          <article class="subcard">
+            <h3>Zero-Download Instant Play on PC &amp; Mobile</h3>
+            <p>
+              No installers, no account wall, and no cloud login required. Load KALESH on any modern desktop or mobile web browser and start running Chapter 1 in under a second, with automatic local save progress stored in your browser.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="chapters" class="card">
+        <h2>The 3-Chapter Campaign (45 Levels)</h2>
+        <p>
+          KALESH is structured into three escalating acts totaling <strong>45 chapter slots</strong>, with <strong>41 full levels playable right now</strong> in your browser and the final four Chapter 3 finale stages up next.
+        </p>
+        <div class="grid-3">
+          <article class="subcard">
+            <span class="chapter-tag">CHAPTER 1 · LVL 01–15</span>
+            <h3>Trust Nobody</h3>
+            <p>
+              Learn not to trust floors, clues, or buttons. Features sliding platforms, fourth-wall pause scams, upside-down gravity flips, fake skip traps, and a three-phase exit door boss fight.
+            </p>
+          </article>
+          <article class="subcard">
+            <span class="chapter-tag chapter-tag--ch2">CHAPTER 2 · LVL 16–30</span>
+            <h3>Engine Betrayal</h3>
+            <p>
+              The engine breaks character across SketchPad and broken CRT TV visual eras: jumping costs stamina, volume sliders fight back, incoming phone calls block the screen, and the narrator actively misleads you.
+            </p>
+          </article>
+          <article class="subcard">
+            <span class="chapter-tag chapter-tag--ch3">CHAPTER 3 · LVL 31–45</span>
+            <h3>Against the Machine</h3>
+            <p>
+              Multi-act 3-stage gauntlets (<strong>LVL 31–41 playable live</strong>, <strong>42–45 upcoming</strong>) where the game saves lying checkpoints, steals your jump key mid-run, freezes time unless you move, and lets you burn your own HUD controls for power.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="controls" class="card">
+        <h2>Controls &amp; Technical Specs</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <h3>Desktop &amp; Mobile Controls</h3>
+            <ul class="spec-list">
+              <li><strong>Move Left / Right:</strong> <code>A</code> / <code>D</code> or <code>←</code> / <code>→</code> (Slide-friendly Left/Right pad on mobile touch).</li>
+              <li><strong>Jump (Variable Height):</strong> <code>Space</code>, <code>W</code>, <code>↑</code>, or mobile <code>JUMP</code> button (tap low or hold full arc).</li>
+              <li><strong>Quick Actions:</strong> <code>R</code> to restart room, <code>M</code> to mute audio, <code>H</code> for a hint after 3 deaths.</li>
+              <li><strong>Mobile Ergonomics:</strong> Dedicated Portrait Handheld layout (unobstructed 16:9 screen) + Landscape Auto/Outside/Overlay + Left-Handed swap in Settings.</li>
+            </ul>
+          </div>
+          <div class="subcard">
+            <h3>Browser Game Specs</h3>
+            <ul class="spec-list">
+              <li><strong>Engine:</strong> Pure Vanilla ES6 modules on a fixed <code>60Hz</code> HTML5 Canvas (<code>960×540</code> logical resolution).</li>
+              <li><strong>Audio:</strong> Web Audio procedural synth feedback layered with comic sound cues.</li>
+              <li><strong>Shareables:</strong> Generate a client-side Blood Pressure Diagnostic Card PNG after milestone clears.</li>
+              <li><strong>Requirements:</strong> Any modern desktop or mobile browser with JavaScript enabled. Zero download, zero sign-up.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="card">
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>Is KALESH free to play in a browser without downloading?</h3>
+            <p>
+              Yes. KALESH is a 100% free, no-download 2D browser platformer. Open the homepage and click Play to start immediately in HTML5 Canvas with no installer, no account sign-up, and automatic local browser save progress.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>Can I play KALESH on my phone or only on PC?</h3>
+            <p>
+              You can play KALESH smoothly on both PC and mobile web browsers. Desktop supports Arrow keys, WASD, and Spacebar, while phones feature dedicated Portrait Handheld controls (with zero thumbs blocking the canvas) and adaptive Landscape touch buttons, plus a left-handed toggle in Settings.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>How is KALESH different from other 2D troll browser games like Level Devil?</h3>
+            <p>
+              Beyond deceptive spikes and moving exits, KALESH pairs tactile Paper-Ink comic zine art with a habit-reading psychological AI narrator that gaslights your HUD buttons, switches visual eras mid-campaign, escalates into multi-act boss encounters, and even lets stuck players watch the built-in deterministic QA bot clear a room.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>How does the AI narrator (OVERMIND.AI / BAAP.AI) adapt to how I play?</h3>
+            <p>
+              KALESH runs a deterministic client-side playstyle profiler that measures how fast you rush exits, whether you hesitate near traps, how often you double-jump early, and how many retries a mechanic takes. Later chambers use that profile to customize warnings, personal report cards, and bait timing while keeping every level mathematically fair and deterministic.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>Does KALESH support both English and Hinglish?</h3>
+            <p>
+              Yes. KALESH launches in English by default with OVERMIND.AI narrating, and includes a one-tap EN / HINGLISH toggle on the main menu that switches UI labels, level titles, clues, and narrator voice personality to BAAP.AI in Hinglish.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="footer-cta" aria-label="Ready to play KALESH">
+        <div>
+          <h2>Think You Won't Fall For Level 1?</h2>
+          <p>Launch KALESH directly in your browser — no download, no sign-up, zero mercy.</p>
+        </div>
+        <a href="/" class="cta-btn cta-btn--lg">[ PLAY KALESH NOW → ]</a>
+      </section>
+    </main>
+
+    <footer class="meta-footer">
+      <p>
+        KALESH The Game by <a href="https://github.com/I-am-Shashank-Shukla" rel="noopener noreferrer" target="_blank">Shashank Shukla</a> ·
+        <a href="https://github.com/I-am-Shashank-Shukla/KALESH-TheGame" rel="noopener noreferrer" target="_blank">GitHub Repository</a> ·
+        <a href="/llms.txt">llms.txt</a> ·
+        <a href="/">Back to Game</a>
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

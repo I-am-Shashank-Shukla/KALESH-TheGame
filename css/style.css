@@ -1997,8 +1997,8 @@ a:focus-visible,
   border-top: 2px dashed rgba(17, 17, 17, 0.24);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px 12px;
   flex-wrap: wrap;
 }
 
@@ -2057,6 +2057,10 @@ a:focus-visible,
 
 .report-bug-link:hover {
   color: var(--vermilion);
+}
+
+.menu-about-link {
+  white-space: nowrap;
 }
 
 .menu-ai-qa-btn {
@@ -2525,6 +2529,19 @@ body.is-left-handed .touch-controls {
   padding: 24px;
   text-align: center;
   font-family: var(--font-mono);
+}
+
+.noscript-fallback p {
+  max-width: 560px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+
+.noscript-fallback a {
+  color: #111111;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @keyframes toastPop {

@@ -1,9 +1,20 @@
-# KALESH
-> Trust Nobody — 100% Honest Troll Platformer
+# KALESH — Free 2D Psychological Troll Browser Game
 
-- Canonical URL: https://kalesh-thegame.pages.dev/
-- Repository: https://github.com/I-am-Shashank-Shukla/KALESH-TheGame
-- Language: en
-- Type: Free HTML5 Canvas Browser Game (2D Puzzle / Troll Platformer)
-- Tech Stack: Vanilla ES6 modules, 960x540 deterministic 60Hz Canvas simulation, Web Audio API procedural synth + 11 royalty-free MP3 clips, no frameworks.
-- Playable Content: 36 handcrafted troll-puzzle chambers across 3 chapters (CH 1: LVL 01–15, CH 2: LVL 16–30, CH 3: LVL 31–36 live + 37–45 upcoming), EN/Hinglish toggle, desktop keyboard controls, responsive mobile portrait handheld & landscape touch controls, BP Share Card PNG export, and local-first static assets.
+> KALESH The Game is a free, no-download 2D Paper-Ink puzzle platformer for desktop and mobile web browsers where an adaptive AI narrator (`OVERMIND.AI` in English, `BAAP.AI` in Hinglish) learns player habits and flips platformer rules mid-run.
+
+## Core Pages
+
+- [Play KALESH](https://kalesh-thegame.pages.dev/): Instant-play HTML5 Canvas browser game (PC keyboard + mobile portrait handheld and landscape touch controls, zero download or account required).
+- [About, Guide, Controls & FAQ](https://kalesh-thegame.pages.dev/about.html): Editorial overview covering controls, campaign structure, deterministic habit profiling, and player FAQ.
+
+## Verified Game Facts
+
+- **Genre:** Free Browser Game, 2D Puzzle Platformer, Psychological Troll Game
+- **Platform:** Any modern PC or mobile web browser (vanilla ES6 modules + fixed 60Hz `960x540` HTML5 Canvas, zero runtime dependencies)
+- **Campaign Scope:** 3 chapters (`45` total stage slots):
+  - Chapter 1 — *Trust Nobody* (`LVL 01–15`, playable)
+  - Chapter 2 — *Engine Betrayal* (`LVL 16–30`, playable)
+  - Chapter 3 — *Against the Machine / OVERMIND.AI* (`LVL 31–41` playable live; `LVL 42–45` upcoming)
+- **Key Systems:** `playstyleProfiler` deterministic player-habit profiling, multi-era visual themes, fourth-wall HUD interaction, client-side BP Report Card PNG export, and interactive in-browser AI QA demo playback for stuck players.
+- **Languages:** English (`en`, default with `OVERMIND.AI`) and Hinglish (`hinglish` toggle with `BAAP.AI`).
+- **Source Code:** https://github.com/I-am-Shashank-Shukla/KALESH-TheGame

@@ -1,7 +1,13 @@
+/*
+  X-Robots-Tag: index, follow
+
 /
   Cache-Control: no-cache, must-revalidate
 
 /index.html
+  Cache-Control: no-cache, must-revalidate
+
+/about.html
   Cache-Control: no-cache, must-revalidate
 
 /css/*
@@ -9,3 +15,18 @@
 
 /js/*
   Cache-Control: no-cache, must-revalidate
+
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/a5a3b08f325799bc8e711632a3a32e1a.txt
+  Content-Type: text/plain; charset=utf-8
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+
+/manifest.json
+  Content-Type: application/json; charset=utf-8

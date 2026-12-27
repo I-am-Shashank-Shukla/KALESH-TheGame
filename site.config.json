@@ -1,10 +1,10 @@
 {
-  "siteName": "KALESH",
-  "title": "KALESH — Free Paper-Ink Rage-Bait Platformer",
+  "siteName": "KALESH The Game",
+  "title": "KALESH — Free 2D Psychological Troll Browser Game (No Download)",
   "baseUrl": "https://kalesh-thegame.pages.dev",
   "canonicalUrl": "https://kalesh-thegame.pages.dev/",
-  "ogImageUrl": "https://kalesh-thegame.pages.dev/assets/images/og-cover.png",
+  "ogImageUrl": "https://kalesh-thegame.pages.dev/assets/og-preview.png",
   "sitemapUrl": "https://kalesh-thegame.pages.dev/sitemap.xml",
-  "contactEmail": "hello@kalesh.example.com",
-  "builtLevelCount": 36
+  "aboutUrl": "https://kalesh-thegame.pages.dev/about.html",
+  "builtLevelCount": 41
 }

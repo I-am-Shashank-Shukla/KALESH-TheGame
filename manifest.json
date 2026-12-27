@@ -1,15 +1,15 @@
 {
-  "name": "KALESH — Trust Nobody",
+  "name": "KALESH — Free 2D Psychological Troll Browser Game",
   "short_name": "KALESH",
-  "description": "Free 36-chamber Paper-Ink rage-bait puzzle platformer across 3 chapters. Built with pure HTML5 Canvas and zero mercy.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Free no-download Paper-Ink 2D browser platformer across 3 chapters where OVERMIND.AI / BAAP.AI learns how you play.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#F2EEE4",
   "theme_color": "#F2EEE4",
-  "lang": "en-IN",
-  "categories": ["games", "puzzle"],
+  "lang": "en",
+  "categories": ["games"],
   "icons": [
     {
       "src": "assets/images/icon-192.png",
