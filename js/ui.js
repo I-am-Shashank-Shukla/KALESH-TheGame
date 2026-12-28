@@ -2,6 +2,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './config.js';
 import { BUILT_LEVEL_COUNT } from './levels/levelManager.js';
 import { generateDailyGauntlet, formatDailyDuration, buildDailyCardText, getUtcDateKey } from './systems/dailyKalesh.js';
 import { i18n } from './systems/i18n.js';
+import { isMobileTouchDevice } from './systems/orientationGate.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import {
@@ -126,6 +127,8 @@ export class UIManager {
     this.narratorTagEl = this.narratorBoxEl?.querySelector('.narrator-tag') || null;
     this.narratorTextEl = document.getElementById('hud-narrator-text');
     this.btnNarratorAiDemo = document.getElementById('btn-narrator-ai-demo');
+    this.btnHudLang = document.getElementById('btn-hud-lang');
+    this.btnHudRestart = document.getElementById('btn-hud-restart');
     this.btnHudMute = document.getElementById('btn-hud-mute');
     this._baseNarratorLine = this.narratorTextEl?.textContent || '';
     this._tickerRevertTimer = null;
@@ -155,6 +158,9 @@ export class UIManager {
 
     this.btnRestart = document.getElementById('btn-restart');
     this.btnSettings = document.getElementById('btn-settings');
+    this.btnPauseResume = document.getElementById('btn-pause-resume');
+    this.btnPauseMute = document.getElementById('btn-pause-mute');
+    this.pauseAdvancedPrefs = document.getElementById('pause-advanced-prefs');
     this.btnRoastPill = document.getElementById('btn-roast-pill');
     this.roastPopover = document.getElementById('roast-popover');
     this.btnCloseRoast = document.getElementById('btn-close-roast');
@@ -177,9 +183,11 @@ export class UIManager {
     this.btnDismissRotateHint = document.getElementById('btn-dismiss-rotate-hint');
 
     this.clearBanner = document.getElementById('clear-banner');
+    this.bannerCard = document.getElementById('banner-card');
     this.bannerEyebrow = document.getElementById('banner-eyebrow');
     this.bannerTitle = document.getElementById('banner-title');
     this.bannerStats = document.getElementById('banner-stats');
+    this.clearInlinePill = document.getElementById('clear-inline-pill');
     this.proofAssistedTagEl = document.getElementById('proof-assisted-tag');
     this.proofLevelTagEl = document.getElementById('proof-level-tag');
     this.proofLabelDeathsEl = document.getElementById('proof-label-deaths');
@@ -353,6 +361,40 @@ export class UIManager {
       this.btnMenuMute.addEventListener('click', () => {
         this.audio.unlock();
         if (typeof this.onToggleMute === 'function') this.onToggleMute();
+      });
+    }
+    if (this.btnPauseResume) {
+      this.btnPauseResume.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.setSettingsOpen(false);
+      });
+    }
+    if (this.btnPauseMute) {
+      this.btnPauseMute.addEventListener('click', () => {
+        this.audio.unlock();
+        if (typeof this.onToggleMute === 'function') this.onToggleMute();
+      });
+    }
+    if (this.btnHudRestart) {
+      this.btnHudRestart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.isHudControlDisabled('restart')) return;
+        this.audio.unlock();
+        this.audio.play('click');
+        this.btnHudRestart.blur();
+        if (typeof this.onRestart === 'function') this.onRestart();
+      });
+    }
+    if (this.btnHudLang) {
+      this.btnHudLang.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.unlock();
+        this.audio.play('click');
+        this.btnHudLang.blur();
+        const next = i18n.toggleLang();
+        this.applyLocale();
+        this.showToast(next === 'hinglish' ? 'Hinglish Mode ON 🇮🇳' : 'English Mode ON 🌐', 1600);
       });
     }
 
@@ -546,6 +588,14 @@ export class UIManager {
       this.syncResponsiveHints();
     });
     window.addEventListener('orientationchange', () => {
+      this.syncStageLayout();
+      this.syncResponsiveHints();
+    });
+    window.screen?.orientation?.addEventListener?.('change', () => {
+      this.syncStageLayout();
+      this.syncResponsiveHints();
+    });
+    window.visualViewport?.addEventListener?.('resize', () => {
       this.syncStageLayout();
       this.syncResponsiveHints();
     });
@@ -833,6 +883,13 @@ export class UIManager {
         span.classList.toggle('is-active', span.dataset.lang === activeLang);
       }
     }
+    if (this.btnHudLang) {
+      this.btnHudLang.textContent = activeLang === 'hinglish' ? 'HI' : 'EN';
+    }
+    if (this.btnPauseResume) {
+      this.btnPauseResume.textContent = i18n.t('pause_resume');
+    }
+    this.setMutedState(Boolean(this.audio?.muted));
     if (this.menuTickerEl) {
       const key = MENU_TICKER_KEYS[this._tickerIndex % MENU_TICKER_KEYS.length];
       this.menuTickerEl.textContent = i18n.t(key);
@@ -1088,7 +1145,7 @@ export class UIManager {
 
   showToast(message, durationMs = 2600) {
     if (
-      this._layoutState?.mode === 'portrait' &&
+      (this._layoutState?.mode === 'portrait' || this._layoutState?.mode === 'landscape-centered') &&
       !this.isTitleScreenVisible() &&
       this.narratorBoxEl &&
       this.narratorTextEl
@@ -1096,6 +1153,7 @@ export class UIManager {
       clearTimeout(this._tickerRevertTimer);
       if (this.narratorTagEl) this.narratorTagEl.textContent = 'ROAST:';
       this.narratorTextEl.textContent = message;
+      this.narratorBoxEl.classList.remove('is-empty', 'narrator-box--clue');
       this.narratorBoxEl.classList.add('narrator-box--roast');
       this.narratorBoxEl.classList.remove('narrator-pop');
       void this.narratorBoxEl.offsetWidth;
@@ -1210,13 +1268,19 @@ export class UIManager {
   }
 
   syncPortraitLock() {
-    this._portraitLocked = false;
-    document.body.classList.remove('is-portrait-locked');
+    return Boolean(this._portraitLocked);
+  }
+
+  setPortraitLocked(locked) {
+    const next = Boolean(locked);
+    const changed = next !== this._portraitLocked;
+    this._portraitLocked = next;
+    document.body.classList.toggle('is-portrait-locked', next);
     this._syncModalOpenClass();
-    if (typeof this.onPortraitLockChange === 'function') {
-      this.onPortraitLockChange(false);
+    if (changed && typeof this.onPortraitLockChange === 'function') {
+      this.onPortraitLockChange(next);
     }
-    return false;
+    return next;
   }
 
   setRoastPopoverOpen(open) {
@@ -1228,6 +1292,7 @@ export class UIManager {
   }
 
   triggerTitleStart() {
+    if (this.isPortraitLocked()) return false;
     if (!this.isTitleScreenVisible()) return false;
     const summary = summarizeProgress(this._levelsCache, this._activeIndexCache);
     const targetIdx = summary.hasProgress ? summary.continueIndex : 0;
@@ -1469,7 +1534,8 @@ export class UIManager {
           : 0;
     const shortCode = raw || `LVL ${String(idx + 1).padStart(2, '0')}`;
     if (this.levelCodeEl) {
-      this.levelCodeEl.textContent = `${shortCode} / 45`;
+      const compactMob = Boolean(document.body?.classList?.contains('is-landscape-touch'));
+      this.levelCodeEl.textContent = compactMob ? shortCode : `${shortCode} / 45`;
     }
     if (this.chapterPillEl) {
       this.chapterPillEl.textContent = idx >= 30 ? 'CH 3' : idx >= 15 ? 'CH 2' : 'CH 1';
@@ -1570,6 +1636,11 @@ export class UIManager {
     if (!this.settingsModal) return;
     if (open) {
       this.syncCareerUi();
+      if (this.pauseAdvancedPrefs) {
+        const compactLandscape = window.innerHeight <= 520;
+        this.pauseAdvancedPrefs.open = !compactLandscape;
+      }
+      this.setMutedState(Boolean(this.audio?.muted));
     }
     this.settingsModal.classList.toggle('hidden', !open);
     if (this.btnSettings) {
@@ -1633,11 +1704,12 @@ export class UIManager {
 
     const coarsePrimary = window.matchMedia?.('(pointer: coarse)')?.matches;
     const finePrimary = window.matchMedia?.('(pointer: fine)')?.matches;
+    const mobileDevice = isMobileTouchDevice();
     const isPortrait = vh >= vw;
     const isShortLandscape = !isPortrait && vh <= 540;
     const isPhoneSize = vw <= 900 || isShortLandscape;
     const showTouch = Boolean(
-      coarsePrimary || (!finePrimary && isPhoneSize) || isShortLandscape || (isPortrait && vw <= 900)
+      mobileDevice || (coarsePrimary && !finePrimary) || (!finePrimary && isPhoneSize)
     );
 
     document.body.classList.toggle('is-touch-enabled', showTouch);
@@ -1762,6 +1834,7 @@ export class UIManager {
     clearTimeout(this._tickerRevertTimer);
     if (this.narratorTagEl) this.narratorTagEl.textContent = 'NARRATOR:';
     this.narratorBoxEl?.classList.remove('narrator-box--roast', 'narrator-box--clue');
+    this.narratorBoxEl?.classList.toggle('is-empty', !this._baseNarratorLine);
     if (this.narratorTextEl.textContent === text) return;
     this.narratorTextEl.textContent = text;
     this.narratorBoxEl.classList.remove('narrator-pop');
@@ -1778,6 +1851,10 @@ export class UIManager {
     if (this.btnHudMute) {
       this.btnHudMute.textContent = icon;
       this.btnHudMute.setAttribute('aria-pressed', String(muted));
+    }
+    if (this.btnPauseMute) {
+      this.btnPauseMute.textContent = i18n.t(muted ? 'pause_sound_off' : 'pause_sound_on');
+      this.btnPauseMute.setAttribute('aria-pressed', String(muted));
     }
   }
 
@@ -1827,6 +1904,10 @@ export class UIManager {
         ? 'Paar toh kar liya, par agla kamra itna seedha nahi hai.'
         : 'Survived. Next chamber already learned your rhythm.');
 
+    if (this.bannerCard) {
+      this.bannerCard.classList.add('is-compact-clear');
+      this.bannerCard.classList.remove('is-certificate-clear');
+    }
     if (this.bannerEyebrow) {
       this.bannerEyebrow.textContent = i18n.t('stage_clear_eyebrow');
     }
@@ -1841,6 +1922,13 @@ export class UIManager {
     this.bannerStats.textContent = `Deaths: ${paddedDeaths} | Time: ${formattedTime} | Shame Ghosts: ${String(
       ghosts
     ).padStart(2, '0')}`;
+    if (this.clearInlinePill) {
+      const nDeaths = Math.max(0, Number(deaths) || 0);
+      const secStr = `${Math.max(0, Number(elapsedSec) || 0).toFixed(1)}s`;
+      const unit = i18n.isHinglish() ? 'Maut' : nDeaths === 1 ? 'Death' : 'Deaths';
+      this.clearInlinePill.textContent = `💀 ${nDeaths} ${unit}  ·  ⏱ ${secStr}`;
+      this.clearInlinePill.classList.remove('hidden');
+    }
     if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
     if (this.proofTimeEl) this.proofTimeEl.textContent = formattedTime;
     if (this.proofBrokenEl) this.proofBrokenEl.textContent = brokenStr;
@@ -1856,29 +1944,12 @@ export class UIManager {
       this.seasonCompleteBox.innerHTML = '';
     }
     if (this.btnBannerCopyRoast) {
-      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_roast');
-      this.btnBannerCopyRoast.onclick = (e) => {
-        e.stopPropagation();
-        this.audio.unlock();
-        this.audio.play('click');
-        const copyText = `PROOF OF KALESH [${tagCode}] — ${title} | 💀 ${paddedDeaths} | ⏱ ${formattedTime} | "${verdictText}" — Play KALESH: https://kalesh-thegame.pages.dev`;
-        try {
-          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
-        } catch {}
-        this.showToast(i18n.t('toast_roast_copied'), 2200);
-      };
+      this.btnBannerCopyRoast.classList.add('hidden');
+      this.btnBannerCopyRoast.onclick = null;
     }
     if (this.btnBannerBp) {
-      if (hasBpReport) {
-        this.btnBannerBp.classList.remove('hidden');
-        this.btnBannerBp.onclick = (e) => {
-          e.stopPropagation();
-          this.shareBpReport({ levelSlug });
-        };
-      } else {
-        this.btnBannerBp.classList.add('hidden');
-        this.btnBannerBp.onclick = null;
-      }
+      this.btnBannerBp.classList.add('hidden');
+      this.btnBannerBp.onclick = null;
     }
     if (this.btnBannerShare) {
       this.btnBannerShare.classList.add('hidden');
@@ -1889,37 +1960,24 @@ export class UIManager {
       this.btnBannerReceipt.onclick = null;
     }
     if (this.btnBannerStory) {
-      if (typeof onWatchStory === 'function') {
-        this.btnBannerStory.classList.remove('hidden');
-        this.btnBannerStory.onclick = (e) => {
-          e.stopPropagation();
-          this.audio.unlock();
-          this.audio.play('click');
-          this.hideClearBanner();
-          onWatchStory();
-        };
-      } else {
-        this.btnBannerStory.classList.add('hidden');
-        this.btnBannerStory.onclick = null;
-      }
+      this.btnBannerStory.classList.add('hidden');
+      this.btnBannerStory.onclick = null;
+      void onWatchStory;
     }
     if (this.btnBannerLevels) {
-      if (!hasNext) {
-        this.btnBannerLevels.classList.remove('hidden');
-        this.btnBannerLevels.onclick = () => {
-          this.audio.unlock();
-          this.audio.play('click');
-          this.hideClearBanner();
-          this.setDrawerOpen(true);
-        };
-      } else {
-        this.btnBannerLevels.classList.add('hidden');
-      }
+      this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.textContent = '☰';
+      this.btnBannerLevels.onclick = () => {
+        this.audio.unlock();
+        this.audio.play('click');
+        this.hideClearBanner();
+        this.setDrawerOpen(true);
+      };
     }
 
-    this.btnBannerReplay.textContent = i18n.t('banner_replay');
+    this.btnBannerReplay.textContent = '↺';
     this.btnBannerNext.classList.toggle('hidden', !hasNext);
-    this._setNextBtnMarkup(i18n.t('banner_next'));
+    this._setNextBtnMarkup(i18n.t('banner_next_level'));
 
     this.btnBannerReplay.onclick = () => {
       this.audio.unlock();
@@ -1938,219 +1996,6 @@ export class UIManager {
     this._syncModalOpenClass();
   }
 
-  showGrandVictory({
-    levels = [],
-    deaths = 0,
-    ghosts = 0,
-    elapsedSec = 0,
-    predictionsBroken = 0,
-    archetype = 'AAM_AADMI',
-    assisted = false,
-    onStartDaily = null,
-    onReplay,
-    onReplayKalesh,
-    onOpenLevels,
-  }) {
-    const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
-    const paddedDeaths = String(Math.max(0, Number(summary.careerDeaths) || 0)).padStart(2, '0');
-    const campaignTimeSec = Math.max(Number(elapsedSec) || 0, Number(summary.totalCampaignTimeSec) || 0);
-    const formattedCampaignTime = this._formatProofTime(campaignTimeSec);
-    const totalBroken = Math.max(Number(predictionsBroken) || 0, Number(summary.totalPredictionsBroken) || 0);
-
-    if (this.bannerEyebrow) {
-      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_victory');
-    }
-    if (this.proofAssistedTagEl) {
-      this.proofAssistedTagEl.textContent = i18n.t('proof_assisted_badge');
-      this.proofAssistedTagEl.classList.toggle('hidden', !assisted);
-    }
-    if (this.proofLevelTagEl) {
-      this.proofLevelTagEl.textContent = '45 / 45';
-    }
-    this.bannerTitle.textContent = i18n.t('banner_title_victory');
-    this.bannerStats.textContent = `Campaign Deaths: ${paddedDeaths} | Time: ${formattedCampaignTime} | Archetype: ${archetype}`;
-    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
-    if (this.proofTimeEl) this.proofTimeEl.textContent = formattedCampaignTime;
-    if (this.proofBrokenEl) this.proofBrokenEl.textContent = String(totalBroken).padStart(2, '0');
-    if (this.proofVerdictTagEl) {
-      this.proofVerdictTagEl.textContent = i18n.isHinglish() ? 'BAAP.AI' : 'OVERMIND.AI';
-    }
-    const signOff = i18n.isHinglish()
-      ? 'System hang ho gaya bhai. Tu sach mein unpredictable nikla — ab Daily Kalesh khel!'
-      : 'Model corrupted. Pattern unclassifiable. I cannot predict you anymore — go try Daily Kalesh.';
-    if (this.proofVerdictTextEl) {
-      this.proofVerdictTextEl.textContent = signOff;
-    }
-
-    if (this.seasonCompleteBox) {
-      this.seasonCompleteBox.innerHTML = `
-        <div><strong>FINAL PROOF OF KALESH:</strong> ${summary.clearedCount} / ${summary.totalPlayable} Chambers</div>
-        <div><strong>Final Archetype:</strong> ${archetype} (${summary.rankTitle})</div>
-        <div><strong>LVL 45 Clear:</strong> ${deaths}💀 · ${this._formatProofTime(elapsedSec)} · Ghosts: ${ghosts}</div>
-      `;
-      this.seasonCompleteBox.classList.remove('hidden');
-    }
-
-    if (this.btnBannerCopyRoast) {
-      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_full_roast');
-      this.btnBannerCopyRoast.onclick = (e) => {
-        e.stopPropagation();
-        this.audio.unlock();
-        this.audio.play('click');
-        const copyText = `FINAL PROOF OF KALESH (45/45) | 💀 ${summary.careerDeaths} Deaths | ⏱ ${formattedCampaignTime} | Archetype: ${archetype} | Predictions Broken: ${totalBroken} | "${signOff}" — https://kalesh-thegame.pages.dev`;
-        try {
-          navigator.clipboard?.writeText?.(copyText)?.catch?.(() => {});
-        } catch {}
-        this.showToast(i18n.t('toast_roast_copied'), 2400);
-      };
-    }
-    if (this.btnBannerBp) {
-      this.btnBannerBp.classList.remove('hidden');
-      this.btnBannerBp.onclick = (e) => {
-        e.stopPropagation();
-        this.shareBpReport({ levelSlug: 'origami_overmind' });
-      };
-    }
-    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
-    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
-    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
-    if (this.btnBannerLevels) {
-      this.btnBannerLevels.classList.remove('hidden');
-      this.btnBannerLevels.onclick = () => {
-        this.audio.unlock();
-        this.audio.play('click');
-        this.hideClearBanner();
-        if (typeof onOpenLevels === 'function') onOpenLevels();
-        else this.setDrawerOpen(true);
-      };
-    }
-
-    this.btnBannerReplay.textContent = i18n.t('banner_replay');
-    this.btnBannerReplay.onclick = () => {
-      this.audio.unlock();
-      this.audio.play('click');
-      this.hideClearBanner();
-      if (typeof onReplay === 'function') onReplay();
-    };
-
-    if (this.btnBannerNext) {
-      this.btnBannerNext.classList.remove('hidden');
-      this._setNextBtnMarkup(i18n.t('btn_play_daily_kalesh'));
-      this.btnBannerNext.onclick = () => {
-        this.audio.unlock();
-        this.audio.play('click');
-        this.hideClearBanner();
-        this._setNextBtnMarkup(i18n.t('banner_next'));
-        if (typeof onStartDaily === 'function') onStartDaily();
-        else if (typeof onReplayKalesh === 'function') onReplayKalesh();
-      };
-    }
-
-    this.clearBanner.classList.remove('hidden');
-    this._syncModalOpenClass();
-  }
-
-  showDailyComplete({
-    dailyRun,
-    onReplayDaily,
-    onBackToCampaign,
-    onOpenLevels,
-  }) {
-    const d = dailyRun || {};
-    const paddedDeaths = String(Math.max(0, Number(d.totalDeaths) || 0)).padStart(2, '0');
-    const timeStr = formatDailyDuration(d.totalTimeSec || 0);
-    const modLabel = i18n.pick(d.modifierLabelEn || d.modifierId, d.modifierLabelHi || d.modifierId);
-    const copyCardStr = buildDailyCardText({
-      dateKey: d.dateKey,
-      modifierId: d.modifierId,
-      deaths: d.totalDeaths || 0,
-      elapsedSec: d.totalTimeSec || 0,
-      parMet: d.parMet,
-    });
-
-    if (this.bannerEyebrow) {
-      this.bannerEyebrow.textContent = i18n.t('banner_eyebrow_daily');
-    }
-    if (this.proofAssistedTagEl) {
-      this.proofAssistedTagEl.classList.add('hidden');
-    }
-    if (this.proofLevelTagEl) {
-      this.proofLevelTagEl.textContent = d.dateKey || 'DAILY';
-    }
-    this.bannerTitle.textContent = i18n.t('banner_title_daily');
-    this.bannerStats.textContent = `Daily Deaths: ${paddedDeaths} | Time: ${timeStr} | ${d.verdict || ''}`;
-    if (this.proofDeathsEl) this.proofDeathsEl.textContent = paddedDeaths;
-    if (this.proofTimeEl) this.proofTimeEl.textContent = timeStr;
-    if (this.proofBrokenEl) this.proofBrokenEl.textContent = '03';
-    if (this.proofVerdictTagEl) {
-      this.proofVerdictTagEl.textContent = modLabel;
-    }
-    if (this.proofVerdictTextEl) {
-      this.proofVerdictTextEl.textContent =
-        d.verdict || (i18n.isHinglish() ? 'Aaj ka Daily Kalesh khatam!' : 'Daily gauntlet cleared!');
-    }
-
-    if (this.seasonCompleteBox) {
-      const best = d.savedDaily;
-      this.seasonCompleteBox.innerHTML = `
-        <div><strong>Gauntlet:</strong> ${(d.levelCodes || []).join(' → ')}</div>
-        <div><strong>Modifier:</strong> ${modLabel} (${d.verdict || 'CLEARED'})</div>
-        <div><strong>Today's Best:</strong> ${best ? `${best.bestDeaths}💀 · ${formatDailyDuration(best.bestTimeSec)}` : `${d.totalDeaths || 0}💀 · ${timeStr}`}</div>
-      `;
-      this.seasonCompleteBox.classList.remove('hidden');
-    }
-
-    if (this.btnBannerCopyRoast) {
-      this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_daily_card');
-      this.btnBannerCopyRoast.onclick = (e) => {
-        e.stopPropagation();
-        this.audio.unlock();
-        this.audio.play('click');
-        try {
-          navigator.clipboard?.writeText?.(copyCardStr)?.catch?.(() => {});
-        } catch {}
-        this.showToast(i18n.t('toast_daily_copied'), 2400);
-      };
-    }
-    if (this.btnBannerBp) this.btnBannerBp.classList.add('hidden');
-    if (this.btnBannerShare) this.btnBannerShare.classList.add('hidden');
-    if (this.btnBannerReceipt) this.btnBannerReceipt.classList.add('hidden');
-    if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
-    if (this.btnBannerLevels) {
-      this.btnBannerLevels.classList.remove('hidden');
-      this.btnBannerLevels.onclick = () => {
-        this.audio.unlock();
-        this.audio.play('click');
-        this.hideClearBanner();
-        if (typeof onOpenLevels === 'function') onOpenLevels();
-        else this.setDrawerOpen(true);
-      };
-    }
-
-    this.btnBannerReplay.textContent = i18n.pick('Replay Daily', 'Phir Se Daily');
-    this.btnBannerReplay.onclick = () => {
-      this.audio.unlock();
-      this.audio.play('click');
-      this.hideClearBanner();
-      if (typeof onReplayDaily === 'function') onReplayDaily();
-    };
-
-    if (this.btnBannerNext) {
-      this.btnBannerNext.classList.remove('hidden');
-      this._setNextBtnMarkup(i18n.pick('CAMPAIGN →', 'CAMPAIGN →'));
-      this.btnBannerNext.onclick = () => {
-        this.audio.unlock();
-        this.audio.play('click');
-        this.hideClearBanner();
-        this._setNextBtnMarkup(i18n.t('banner_next'));
-        if (typeof onBackToCampaign === 'function') onBackToCampaign();
-      };
-    }
-
-    this.clearBanner.classList.remove('hidden');
-    this._syncModalOpenClass();
-  }
-
   showSeasonComplete({
     levels = [],
     deaths = 0,
@@ -2164,6 +2009,11 @@ export class UIManager {
     onReplayKalesh,
     onOpenLevels,
   }) {
+    if (this.bannerCard) {
+      this.bannerCard.classList.remove('is-compact-clear');
+      this.bannerCard.classList.add('is-certificate-clear');
+    }
+    if (this.clearInlinePill) this.clearInlinePill.classList.add('hidden');
     const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
     const paddedDeaths = String(Math.max(0, Number(deaths) || 0)).padStart(2, '0');
     const formattedTime = this._formatProofTime(elapsedSec);
@@ -2205,6 +2055,7 @@ export class UIManager {
     }
 
     if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.classList.remove('hidden');
       this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_roast');
       this.btnBannerCopyRoast.onclick = (e) => {
         e.stopPropagation();
@@ -2234,6 +2085,7 @@ export class UIManager {
     }
     if (this.btnBannerLevels) {
       this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.textContent = '🗺 LEVELS';
       this.btnBannerLevels.onclick = () => {
         this.audio.unlock();
         this.audio.play('click');
@@ -2295,6 +2147,11 @@ export class UIManager {
     onReplayKalesh,
     onOpenLevels,
   }) {
+    if (this.bannerCard) {
+      this.bannerCard.classList.remove('is-compact-clear');
+      this.bannerCard.classList.add('is-certificate-clear');
+    }
+    if (this.clearInlinePill) this.clearInlinePill.classList.add('hidden');
     const summary = summarizeProgress(levels, Math.max(0, levels.length - 1));
     const paddedDeaths = String(Math.max(0, Number(summary.careerDeaths) || 0)).padStart(2, '0');
     const campaignTimeSec = Math.max(Number(elapsedSec) || 0, Number(summary.totalCampaignTimeSec) || 0);
@@ -2336,6 +2193,7 @@ export class UIManager {
     }
 
     if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.classList.remove('hidden');
       this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_full_roast');
       this.btnBannerCopyRoast.onclick = (e) => {
         e.stopPropagation();
@@ -2360,6 +2218,7 @@ export class UIManager {
     if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
     if (this.btnBannerLevels) {
       this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.textContent = '🗺 LEVELS';
       this.btnBannerLevels.onclick = () => {
         this.audio.unlock();
         this.audio.play('click');
@@ -2400,6 +2259,11 @@ export class UIManager {
     onBackToCampaign,
     onOpenLevels,
   }) {
+    if (this.bannerCard) {
+      this.bannerCard.classList.remove('is-compact-clear');
+      this.bannerCard.classList.add('is-certificate-clear');
+    }
+    if (this.clearInlinePill) this.clearInlinePill.classList.add('hidden');
     const d = dailyRun || {};
     const paddedDeaths = String(Math.max(0, Number(d.totalDeaths) || 0)).padStart(2, '0');
     const timeStr = formatDailyDuration(d.totalTimeSec || 0);
@@ -2445,6 +2309,7 @@ export class UIManager {
     }
 
     if (this.btnBannerCopyRoast) {
+      this.btnBannerCopyRoast.classList.remove('hidden');
       this.btnBannerCopyRoast.textContent = i18n.t('btn_copy_daily_card');
       this.btnBannerCopyRoast.onclick = (e) => {
         e.stopPropagation();
@@ -2462,6 +2327,7 @@ export class UIManager {
     if (this.btnBannerStory) this.btnBannerStory.classList.add('hidden');
     if (this.btnBannerLevels) {
       this.btnBannerLevels.classList.remove('hidden');
+      this.btnBannerLevels.textContent = '🗺 LEVELS';
       this.btnBannerLevels.onclick = () => {
         this.audio.unlock();
         this.audio.play('click');
@@ -2603,8 +2469,10 @@ export class UIManager {
       el.setAttribute('aria-disabled', String(Boolean(disabled)));
     };
     syncEl(this.btnHudMute, this._burnedHud.sound);
+    syncEl(this.btnPauseMute, this._burnedHud.sound);
     syncEl(this.btnSettings, this._burnedHud.pause);
     syncEl(this.btnRestart, this._burnedHud.restart);
+    syncEl(this.btnHudRestart, this._burnedHud.restart);
     const clueBtn = this.clueSlotEl?.querySelector('#btn-clue');
     syncEl(clueBtn, this._burnedHud.clue);
   }

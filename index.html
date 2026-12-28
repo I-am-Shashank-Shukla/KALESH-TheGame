@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta
     name="viewport"
-    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
   <title>KALESH — Free 2D Psychological Troll Browser Game (No Download)</title>
   <meta
@@ -154,6 +154,24 @@
             <span id="hud-death-count">00</span>
           </div>
         </div>
+        <button
+          id="btn-hud-lang"
+          class="ink-btn ink-btn--icon hud-lang-btn"
+          type="button"
+          title="Switch Language: EN / HINGLISH"
+          aria-label="Switch Language"
+        >
+          EN
+        </button>
+        <button
+          id="btn-hud-restart"
+          class="ink-btn ink-btn--icon hud-restart-btn"
+          type="button"
+          title="Restart Level (R)"
+          aria-label="Restart Level"
+        >
+          ↺
+        </button>
         <button
           id="btn-hud-mute"
           class="ink-btn ink-btn--icon hud-mute-btn"
@@ -353,9 +371,14 @@
         <div id="ink-flash-overlay" class="ink-flash-overlay hidden" aria-hidden="true"></div>
         <div id="paper-wipe-overlay" class="paper-wipe-overlay hidden" aria-hidden="true"></div>
 
+        <!-- 400ms Calm Grace Resume Stamp ("READY!") when rotating back to Landscape mid-level -->
+        <div id="resume-grace-pill" class="resume-grace-pill hidden" role="status" aria-live="polite">
+          <span id="resume-grace-title">READY!</span>
+        </div>
+
         <!-- Proof of Kalesh Zine Stage Clear / Chapter Complete Card -->
         <div id="clear-banner" class="stage-banner hidden" role="dialog" aria-modal="false">
-          <div id="banner-card" class="banner-card proof-card">
+          <div id="banner-card" class="banner-card proof-card is-compact-clear">
             <div class="proof-head">
               <span class="proof-stamp" aria-hidden="true">KALESH</span>
               <span id="banner-eyebrow" class="banner-eyebrow">STAGE CLEAR</span>
@@ -366,33 +389,43 @@
             </div>
             <h2 id="banner-title">Sandbox Cleared — Ready for Real Levels</h2>
             <p id="banner-stats" class="banner-stats sr-only">Deaths: 00 | Shame Ghosts: 00</p>
-            <div id="proof-metrics-grid" class="proof-metrics-grid">
-              <div class="proof-metric-cell">
-                <span id="proof-label-deaths" class="proof-metric-label">DEATHS</span>
-                <strong id="proof-deaths" class="proof-metric-val">00</strong>
+            <div id="clear-inline-pill" class="clear-inline-pill hidden" aria-live="polite">
+              💀 0 Deaths · ⏱ 0.0s
+            </div>
+            <div class="proof-body-cols">
+              <div class="proof-col-stats">
+                <div id="proof-metrics-grid" class="proof-metrics-grid">
+                  <div class="proof-metric-cell">
+                    <span id="proof-label-deaths" class="proof-metric-label">DEATHS</span>
+                    <strong id="proof-deaths" class="proof-metric-val">00</strong>
+                  </div>
+                  <div class="proof-metric-cell">
+                    <span id="proof-label-time" class="proof-metric-label">TIME</span>
+                    <strong id="proof-time" class="proof-metric-val">00:00.0</strong>
+                  </div>
+                  <div class="proof-metric-cell">
+                    <span id="proof-label-broken" class="proof-metric-label">TRAPS DODGED</span>
+                    <strong id="proof-broken" class="proof-metric-val">00</strong>
+                  </div>
+                </div>
+                <div id="season-complete-box" class="season-complete-box hidden"></div>
               </div>
-              <div class="proof-metric-cell">
-                <span id="proof-label-time" class="proof-metric-label">TIME</span>
-                <strong id="proof-time" class="proof-metric-val">00:00.0</strong>
-              </div>
-              <div class="proof-metric-cell">
-                <span id="proof-label-broken" class="proof-metric-label">TRAPS DODGED</span>
-                <strong id="proof-broken" class="proof-metric-val">00</strong>
+              <div id="proof-verdict-box" class="proof-verdict-box">
+                <span id="proof-verdict-tag" class="proof-verdict-tag">OVERMIND.AI</span>
+                <p id="proof-verdict-text" class="proof-verdict-text">Barely survived. Next room won't be this polite.</p>
               </div>
             </div>
-            <div id="proof-verdict-box" class="proof-verdict-box">
-              <span id="proof-verdict-tag" class="proof-verdict-tag">OVERMIND.AI</span>
-              <p id="proof-verdict-text" class="proof-verdict-text">Barely survived. Next room won't be this polite.</p>
-            </div>
-            <div id="season-complete-box" class="season-complete-box hidden"></div>
             <div class="banner-actions">
               <button id="btn-banner-next" class="ink-btn ink-btn--emerald proof-next-btn" type="button">
-                NEXT → <span class="next-key-badge">SPACE</span>
+                NEXT LEVEL → <span class="next-key-badge">SPACE</span>
               </button>
-              <button id="btn-banner-replay" class="ink-btn ink-btn--yellow" type="button">
-                Replay
+              <button id="btn-banner-replay" class="ink-btn ink-btn--yellow banner-icon-btn" type="button" title="Replay Level" aria-label="Replay Level">
+                ↺
               </button>
-              <button id="btn-banner-copy-roast" class="ink-btn ink-btn--white" type="button">
+              <button id="btn-banner-levels" class="ink-btn ink-btn--white banner-icon-btn" type="button" title="Open Chapters / Levels" aria-label="Open Levels">
+                ☰
+              </button>
+              <button id="btn-banner-copy-roast" class="ink-btn ink-btn--white hidden" type="button">
                 📋 COPY ROAST
               </button>
               <button id="btn-banner-bp" class="ink-btn ink-btn--amber hidden" type="button">
@@ -403,9 +436,6 @@
               </button>
               <button id="btn-banner-receipt" class="ink-btn ink-btn--white hidden" type="button">
                 🧾 RECEIPT
-              </button>
-              <button id="btn-banner-levels" class="ink-btn hidden" type="button">
-                🗺 LEVELS
               </button>
               <button id="btn-banner-story" class="ink-btn ink-btn--white hidden" type="button">
                 🎬 Origin Story
@@ -469,104 +499,111 @@
       </div>
 
       <div id="main-menu-card" class="title-card main-menu-card">
-        <div class="hero-masthead">
-          <!-- Animated Peeking Paper-Ink Blue Hero -->
-          <div class="peeking-hero-wrap" aria-hidden="true">
-            <svg class="peeking-hero-svg" viewBox="0 0 88 48" width="88" height="48">
-              <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#111111" stroke-width="3.5" />
-              <path d="M33 17 L41 20 M55 17 L47 20" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
-              <g class="peeking-eyes">
-                <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
-                <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
-                <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#111111" />
-                <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#111111" />
-              </g>
-              <path d="M38 32 Q44 35 50 31" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" />
-              <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
-              <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
-            </svg>
+        <div class="menu-col-brand">
+          <div class="hero-masthead">
+            <!-- Animated Peeking Paper-Ink Blue Hero -->
+            <div class="peeking-hero-wrap" aria-hidden="true">
+              <svg class="peeking-hero-svg" viewBox="0 0 88 48" width="88" height="48">
+                <rect x="26" y="7" width="36" height="34" rx="5" fill="#38BDF8" stroke="#111111" stroke-width="3.5" />
+                <path d="M33 17 L41 20 M55 17 L47 20" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+                <g class="peeking-eyes">
+                  <circle cx="37" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                  <circle cx="51" cy="23" r="4.6" fill="#FFFFFF" stroke="#111111" stroke-width="2.2" />
+                  <circle class="peeking-pupil" cx="38" cy="23" r="2.1" fill="#111111" />
+                  <circle class="peeking-pupil" cx="52" cy="23" r="2.1" fill="#111111" />
+                </g>
+                <path d="M38 32 Q44 35 50 31" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" />
+                <rect x="16" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
+                <rect x="60" y="34" width="12" height="10" rx="3" fill="#38BDF8" stroke="#111111" stroke-width="3" />
+              </svg>
+            </div>
+            <h1 class="title-logo">KALESH</h1>
           </div>
-          <h1 class="title-logo">KALESH</h1>
+
+          <div class="menu-ticker-box" aria-live="polite">
+            <p id="menu-ticker-text" class="menu-ticker-text">100% Honest Game. Promise.</p>
+          </div>
         </div>
 
-        <div class="menu-ticker-box" aria-live="polite">
-          <p id="menu-ticker-text" class="menu-ticker-text">100% Honest Game. Promise.</p>
-        </div>
-
-        <div class="menu-primary-actions">
-          <button id="btn-start-game" class="ink-btn ink-btn--vermilion title-cta" type="button">
-            ▶ PLAY
-          </button>
-          <div class="menu-secondary-row">
-            <button id="btn-menu-levels" class="ink-btn ink-btn--white menu-sec-btn" type="button">
-              🗺 LEVELS
+        <div class="menu-col-actions">
+          <div class="menu-primary-actions">
+            <button id="btn-start-game" class="ink-btn ink-btn--vermilion title-cta" type="button">
+              ▶ PLAY
             </button>
-            <button id="btn-menu-intro" class="ink-btn ink-btn--white menu-sec-btn menu-intro-btn" type="button" title="Watch Origin Story">
-              🎬 STORY
+            <div class="menu-secondary-row">
+              <button id="btn-menu-levels" class="ink-btn ink-btn--white menu-sec-btn" type="button">
+                🗺 LEVELS
+              </button>
+              <button id="btn-menu-intro" class="ink-btn ink-btn--white menu-sec-btn menu-intro-btn" type="button" title="Watch Origin Story">
+                🎬 STORY
+              </button>
+              <button
+                id="btn-lang-toggle"
+                class="ink-btn ink-btn--white menu-lang-btn"
+                type="button"
+                title="Switch Language: English / Hinglish"
+                aria-label="Switch Language"
+              >
+                🌐 <span class="lang-opt is-active" data-lang="en">EN</span><span aria-hidden="true">/</span><span class="lang-opt" data-lang="hinglish">HI</span>
+              </button>
+              <button
+                id="btn-menu-mute"
+                class="ink-btn ink-btn--icon menu-mini-btn menu-sec-mute"
+                type="button"
+                title="Toggle Audio"
+                aria-label="Toggle Mute"
+              >
+                🔊
+              </button>
+            </div>
+            <button
+              id="btn-menu-daily"
+              class="ink-btn ink-btn--amber menu-daily-btn"
+              type="button"
+              title="Play today's 3-level deterministic UTC Daily Kalesh gauntlet"
+            >
+              <span>📅 DAILY KALESH</span>
+              <span id="menu-daily-meta" class="menu-daily-meta">3 STAGES</span>
+            </button>
+            <a href="/about.html" class="ink-btn ink-btn--white menu-landscape-about-btn">
+              📖 ABOUT
+            </a>
+          </div>
+
+          <div class="menu-troll-footer">
+            <button id="btn-menu-share" class="report-bug-link menu-share-chip" type="button">
+              📲 SEND TO A FRIEND
             </button>
             <button
-              id="btn-lang-toggle"
-              class="ink-btn ink-btn--white menu-lang-btn"
+              id="btn-easy-mode"
+              class="easy-mode-switch"
               type="button"
-              title="Switch Language: English / Hinglish"
-              aria-label="Switch Language"
+              aria-pressed="false"
+              title="Toggle Easy Mode"
             >
-              🌐 <span class="lang-opt is-active" data-lang="en">EN</span><span aria-hidden="true">/</span><span class="lang-opt" data-lang="hinglish">HINGLISH</span>
+              <span id="easy-mode-label" class="easy-mode-label">EASY MODE</span>
+              <span class="easy-mode-track">
+                <span class="easy-mode-thumb">OFF</span>
+              </span>
             </button>
+
             <button
-              id="btn-menu-mute"
-              class="ink-btn ink-btn--icon menu-mini-btn menu-sec-mute"
+              id="btn-menu-ai-qa"
+              class="report-bug-link menu-ai-qa-btn"
               type="button"
-              title="Toggle Audio"
-              aria-label="Toggle Mute"
+              title="Watch Deterministic QA Bot Clear Active Level"
             >
-              🔊
+              🤖 AI QA
             </button>
+
+            <button id="btn-report-bug" class="report-bug-link" type="button">
+              REPORT BUG
+            </button>
+
+            <a href="/about.html" class="report-bug-link menu-about-link">
+              About &amp; Guide
+            </a>
           </div>
-          <button
-            id="btn-menu-daily"
-            class="ink-btn ink-btn--amber menu-daily-btn"
-            type="button"
-            title="Play today's 3-level deterministic UTC Daily Kalesh gauntlet"
-          >
-            <span>📅 DAILY KALESH</span>
-            <span id="menu-daily-meta" class="menu-daily-meta">3 STAGES</span>
-          </button>
-        </div>
-
-        <div class="menu-troll-footer">
-          <button id="btn-menu-share" class="report-bug-link menu-share-chip" type="button">
-            📲 SEND TO A FRIEND
-          </button>
-          <button
-            id="btn-easy-mode"
-            class="easy-mode-switch"
-            type="button"
-            aria-pressed="false"
-            title="Toggle Easy Mode"
-          >
-            <span id="easy-mode-label" class="easy-mode-label">EASY MODE</span>
-            <span class="easy-mode-track">
-              <span class="easy-mode-thumb">OFF</span>
-            </span>
-          </button>
-
-          <button
-            id="btn-menu-ai-qa"
-            class="report-bug-link menu-ai-qa-btn"
-            type="button"
-            title="Watch Deterministic QA Bot Clear Active Level"
-          >
-            🤖 AI QA
-          </button>
-
-          <button id="btn-report-bug" class="report-bug-link" type="button">
-            REPORT BUG
-          </button>
-
-          <a href="/about.html" class="report-bug-link menu-about-link">
-            About &amp; Guide
-          </a>
         </div>
       </div>
 
@@ -597,7 +634,7 @@
       <div class="settings-card">
         <div class="settings-head">
           <div>
-            <span class="settings-eyebrow">PAUSED · CAREER STATS &amp; PREFS</span>
+            <span class="settings-eyebrow">PAUSED</span>
             <h2 id="settings-modal-title">PAUSE &amp; STATS</h2>
           </div>
           <button id="btn-close-settings" class="ink-btn ink-btn--icon modal-close-btn" type="button" aria-label="Close Pause and Settings">
@@ -605,66 +642,80 @@
           </button>
         </div>
 
-        <div class="pause-stats-card">
-          <div class="roast-popover-rank">
-            <span class="rank-skull-pill">☠ <strong id="popover-career-deaths">0</strong></span>
-            <span id="popover-rank-title" class="rank-title-chip">FRESH TARGET</span>
-            <div id="hud-bp-pill" class="bp-pill bp-normal" title="Live Blood Pressure Monitor" aria-live="polite">
-              <span class="bp-ekg" aria-hidden="true">〰️</span>
-              <span id="hud-bp-text">120/80 NORMAL</span>
+        <div id="pause-core-actions" class="pause-core-actions">
+          <button id="btn-pause-resume" class="ink-btn ink-btn--emerald pause-core-btn" type="button">
+            ▶ RESUME
+          </button>
+          <button id="btn-restart" class="ink-btn ink-btn--vermilion pause-core-btn" type="button" title="Restart Level (R)">
+            ↺ RESTART
+          </button>
+          <button id="btn-popover-levels" class="ink-btn ink-btn--white pause-core-btn" type="button">
+            🗺 LEVELS
+          </button>
+          <button id="btn-pause-mute" class="ink-btn ink-btn--yellow pause-core-btn" type="button">
+            🔊 SOUND: ON
+          </button>
+        </div>
+
+        <details id="pause-advanced-prefs" class="pause-prefs-details">
+          <summary class="pause-prefs-summary">Stats, Touch Controls &amp; AI Data ▾</summary>
+          <div class="pause-prefs-body">
+            <div class="pause-stats-card">
+              <div class="roast-popover-rank">
+                <span class="rank-skull-pill">☠ <strong id="popover-career-deaths">0</strong></span>
+                <span id="popover-rank-title" class="rank-title-chip">FRESH TARGET</span>
+                <div id="hud-bp-pill" class="bp-pill bp-normal" title="Live Blood Pressure Monitor" aria-live="polite">
+                  <span class="bp-ekg" aria-hidden="true">〰️</span>
+                  <span id="hud-bp-text">120/80 NORMAL</span>
+                </div>
+              </div>
+              <div class="pause-quick-actions">
+                <button id="btn-popover-bp" class="ink-btn ink-btn--amber" type="button">
+                  📤 BP REPORT
+                </button>
+                <button id="btn-popover-share" class="ink-btn ink-btn--yellow" type="button">
+                  📲 CHALLENGE
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-row-info">
+                <span class="settings-label">LANDSCAPE TOUCH LAYOUT</span>
+                <small class="settings-sub">Auto places buttons outside 16:9 when >=85% canvas fits</small>
+              </div>
+              <div class="segmented-control" role="radiogroup" aria-label="Landscape Touch Layout">
+                <button id="btn-ctrl-auto" class="ink-btn seg-btn is-selected" type="button" data-control-mode="auto" aria-pressed="true">AUTO</button>
+                <button id="btn-ctrl-outside" class="ink-btn seg-btn" type="button" data-control-mode="outside" aria-pressed="false">OUTSIDE</button>
+                <button id="btn-ctrl-overlay" class="ink-btn seg-btn" type="button" data-control-mode="overlay" aria-pressed="false">OVERLAY</button>
+              </div>
+            </div>
+
+            <div class="settings-toggle-row">
+              <div class="settings-row-info">
+                <span class="settings-label">LEFT-HANDED CONTROLS</span>
+                <small class="settings-sub">Swap Jump to Left &amp; Arrows to Right</small>
+              </div>
+              <button id="btn-left-handed" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
+            </div>
+
+            <div class="settings-toggle-row">
+              <div class="settings-row-info">
+                <span class="settings-label">REDUCED FLASH / MOTION</span>
+                <small class="settings-sub">Calms pulses &amp; subtle UI animations</small>
+              </div>
+              <button id="btn-reduced-motion" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
+            </div>
+
+            <div class="settings-toggle-row">
+              <div class="settings-row-info">
+                <span id="reset-ai-label" class="settings-label">AI HABIT PROFILE</span>
+                <small id="reset-ai-sub" class="settings-sub">Clears tracked playstyle traits &amp; level memory</small>
+              </div>
+              <button id="btn-reset-ai-profile" class="ink-btn ink-btn--amber settings-toggle-btn" type="button">Reset AI Profile</button>
             </div>
           </div>
-          <div class="pause-quick-actions">
-            <button id="btn-restart" class="ink-btn ink-btn--vermilion" type="button" title="Restart Level (R)">
-              ↺ RESTART (R)
-            </button>
-            <button id="btn-popover-levels" class="ink-btn ink-btn--white" type="button">
-              🗺 3 CHAPTERS
-            </button>
-            <button id="btn-popover-bp" class="ink-btn ink-btn--amber" type="button">
-              📤 BP REPORT
-            </button>
-            <button id="btn-popover-share" class="ink-btn ink-btn--yellow" type="button">
-              📲 CHALLENGE
-            </button>
-          </div>
-        </div>
-
-        <div class="settings-group">
-          <div class="settings-row-info">
-            <span class="settings-label">LANDSCAPE TOUCH LAYOUT</span>
-            <small class="settings-sub">Auto places buttons outside 16:9 when >=85% canvas fits</small>
-          </div>
-          <div class="segmented-control" role="radiogroup" aria-label="Landscape Touch Layout">
-            <button id="btn-ctrl-auto" class="ink-btn seg-btn is-selected" type="button" data-control-mode="auto" aria-pressed="true">AUTO</button>
-            <button id="btn-ctrl-outside" class="ink-btn seg-btn" type="button" data-control-mode="outside" aria-pressed="false">OUTSIDE</button>
-            <button id="btn-ctrl-overlay" class="ink-btn seg-btn" type="button" data-control-mode="overlay" aria-pressed="false">OVERLAY</button>
-          </div>
-        </div>
-
-        <div class="settings-toggle-row">
-          <div class="settings-row-info">
-            <span class="settings-label">LEFT-HANDED CONTROLS</span>
-            <small class="settings-sub">Swap Jump to Left &amp; Arrows to Right</small>
-          </div>
-          <button id="btn-left-handed" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
-        </div>
-
-        <div class="settings-toggle-row">
-          <div class="settings-row-info">
-            <span class="settings-label">REDUCED FLASH / MOTION</span>
-            <small class="settings-sub">Calms pulses &amp; subtle UI animations</small>
-          </div>
-          <button id="btn-reduced-motion" class="ink-btn settings-toggle-btn" type="button" aria-pressed="false">OFF</button>
-        </div>
-
-        <div class="settings-toggle-row">
-          <div class="settings-row-info">
-            <span id="reset-ai-label" class="settings-label">AI HABIT PROFILE</span>
-            <small id="reset-ai-sub" class="settings-sub">Clears tracked playstyle traits &amp; level memory</small>
-          </div>
-          <button id="btn-reset-ai-profile" class="ink-btn ink-btn--amber settings-toggle-btn" type="button">Reset AI Profile</button>
-        </div>
+        </details>
       </div>
     </div>
 
@@ -696,6 +747,48 @@
 
     <!-- Global Crisp Roast / Share / Alert Toast -->
     <div id="kalesh-toast" class="kalesh-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Hard Mobile Landscape Rotation Gate (Touch Portrait Block) -->
+  <div id="portrait-gate" class="portrait-gate hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="gate-stamp">
+    <div class="gate-top-row">
+      <span class="gate-brand-badge">KALESH</span>
+      <button id="btn-gate-lang" class="ink-btn ink-btn--white gate-lang-btn" type="button" aria-label="Switch Language">
+        🌐 <span class="lang-opt is-active" data-lang="en">EN</span><span aria-hidden="true">/</span><span class="lang-opt" data-lang="hinglish">HI</span>
+      </button>
+    </div>
+
+    <div class="gate-card">
+      <div class="gate-phone-stage" aria-hidden="true">
+        <div class="gate-phone-shell">
+          <div class="gate-phone-notch"></div>
+          <div class="gate-phone-screen">
+            <div class="gate-guddu-slider">
+              <div class="gate-guddu-eyes">
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="gate-turn-arrow" aria-hidden="true">↻</span>
+      </div>
+
+      <h2 id="gate-stamp" class="gate-stamp">TURN PHONE SIDEWAYS</h2>
+
+      <div class="gate-roast-box">
+        <span id="gate-roast-tag" class="gate-roast-tag">OVERMIND.AI</span>
+        <p id="gate-roast-text" class="gate-roast-text">Playing vertical? What is this, Reels? Rotate your phone.</p>
+      </div>
+
+      <button id="btn-gate-fullscreen" class="ink-btn ink-btn--emerald gate-action-btn" type="button">
+        ⛶ FLIP &amp; GO FULLSCREEN
+      </button>
+
+      <p id="gate-helper-text" class="gate-helper-text">
+        Landscape gives full-width Paper-Ink view &amp; crisp arcade controls.
+      </p>
+    </div>
   </div>
 
   <noscript>

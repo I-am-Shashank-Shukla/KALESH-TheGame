@@ -9,6 +9,7 @@ import { RoastDirector } from './systems/roastDirector.js';
 import { feverMetaTrolls } from './systems/feverMetaTrolls.js';
 import * as dailyKalesh from './systems/dailyKalesh.js';
 import { i18n } from './systems/i18n.js';
+import { OrientationGate } from './systems/orientationGate.js';
 import { shareCard } from './systems/shareCard.js';
 import { telemetry } from './systems/telemetry.js';
 import { BotHarness, registerDefaultBots } from './utils/bots.js';
@@ -123,6 +124,16 @@ function bootstrap() {
   const introCutscene = new IntroCutscene({ audio });
 
   let ui = null;
+  let orientationGate = null;
+
+  const isActiveGameplaySession = () => Boolean(
+    levelManager &&
+    ui &&
+    !ui.isTitleScreenVisible() &&
+    !ui.isDrawerOpen?.() &&
+    !ui.isSettingsOpen?.() &&
+    (introCutscene.active || levelManager.state === GAME_STATE.PLAYING)
+  );
 
   const finishIntroPlayback = (wasSkipped) => {
     markIntroSeen();
@@ -142,6 +153,7 @@ function bootstrap() {
   };
 
   const startIntroCutscene = (targetIndex = 0) => {
+    if (orientationGate?.isPortraitBlocked) return false;
     audio.unlock();
     audio.stopMeme?.();
     audio.stopTheme?.();
@@ -163,11 +175,13 @@ function bootstrap() {
   };
 
   const handlePlayStart = (targetIndex = 0) => {
+    if (orientationGate?.isPortraitBlocked) return false;
     audio.unlock();
     input.suppressSpaceJumpUntilRelease?.();
     levelManager.exitDailyKalesh?.();
     levelManager.load(targetIndex ?? 0);
     roastDirector.resetLevel(levelManager.level?.slug);
+    return true;
   };
 
   const stopAiBotDemo = ({ silent = false, skipReload = false } = {}) => {
@@ -182,8 +196,8 @@ function bootstrap() {
   };
 
   const startAiBotDemo = async ({ fromMenu = false, slug = null } = {}) => {
-    if (!bots || demoRunning || bots._running) {
-      return { started: false, reason: 'busy' };
+    if (!bots || demoRunning || bots._running || orientationGate?.isPortraitBlocked) {
+      return { started: false, reason: orientationGate?.isPortraitBlocked ? 'portrait_blocked' : 'busy' };
     }
 
     let targetIndex = levelManager.activeIndex;
@@ -269,8 +283,14 @@ function bootstrap() {
   };
 
   const syncPortraitGate = () => {
-    portraitPaused = false;
-    return false;
+    if (!orientationGate) {
+      portraitPaused = false;
+      return false;
+    }
+    const blocked = orientationGate.sync({ isPlaying: isActiveGameplaySession() });
+    portraitPaused = Boolean(blocked || orientationGate.isGraceActive);
+    ui?.setPortraitLocked?.(blocked);
+    return blocked;
   };
 
   ui = new UIManager({
@@ -312,6 +332,7 @@ function bootstrap() {
     },
     onStopAiDemo: () => stopAiBotDemo(),
     onStartDailyKalesh: () => {
+      if (orientationGate?.isPortraitBlocked) return;
       stopAiBotDemo({ silent: true, skipReload: true });
       audio.unlock();
       input.suppressSpaceJumpUntilRelease?.();
@@ -435,6 +456,34 @@ function bootstrap() {
     levelOrigamiOvermind,
   ]);
   levelManager.load(0);
+  orientationGate = new OrientationGate({
+    i18n,
+    audio,
+    onLockChange: (blocked) => {
+      ui?.setPortraitLocked?.(blocked);
+      if (blocked) {
+        input.clearAll();
+        audio.stopMeme?.();
+        audio.stopTheme?.();
+        audio.setChannelGain?.('meme', 0);
+        audio.setChannelGain?.('sfx', 0);
+        audio.setChannelGain?.('theme', 0);
+        stopAiBotDemo({ silent: true, skipReload: true });
+      } else {
+        audio.resetChannelGains?.();
+        lastTime = performance.now();
+        accumulator = 0;
+        renderer.syncSize();
+        ui.syncStageLayout();
+      }
+      portraitPaused = Boolean(blocked || orientationGate?.isGraceActive);
+    },
+    onGraceComplete: () => {
+      portraitPaused = Boolean(orientationGate?.isPortraitBlocked);
+      lastTime = performance.now();
+      accumulator = 0;
+    },
+  });
   syncPortraitGate();
   ui.showTitleScreen({
     onStart: (targetIndex) => handlePlayStart(targetIndex),
@@ -518,6 +567,7 @@ function bootstrap() {
   i18n.onChange(() => {
     ui.applyLocale?.();
     levelManager.applyLocale?.();
+    orientationGate?.applyLocale?.();
   });
 
   window.__bots = bots;
@@ -528,6 +578,7 @@ function bootstrap() {
     audio,
     ui,
     renderer,
+    orientationGate,
     introCutscene,
     roastDirector,
     feverMetaTrolls,
@@ -543,6 +594,7 @@ function bootstrap() {
     profiler: levelManager.profiler,
     chaosDirector: levelManager.chaosDirector,
     isPortraitPaused: () => portraitPaused,
+    isPortraitBlocked: () => Boolean(orientationGate?.isPortraitBlocked),
     tryForceLandscape,
   };
 
@@ -674,21 +726,23 @@ function bootstrap() {
     }
   });
 
-  // Debounced visualViewport & window resize layout synchronization (iOS/Android Safari)
+  // Immediate orientation gate check + debounced visualViewport resize layout sync
   let viewportSyncTimer = null;
   const scheduleViewportSync = () => {
+    syncPortraitGate();
     clearTimeout(viewportSyncTimer);
     viewportSyncTimer = setTimeout(() => {
       syncPortraitGate();
       renderer.syncSize();
       ui.syncStageLayout();
       ui.syncResponsiveHints();
-    }, 60);
+    }, 32);
   };
   window.visualViewport?.addEventListener('resize', scheduleViewportSync);
   window.visualViewport?.addEventListener('scroll', scheduleViewportSync);
   window.addEventListener('resize', scheduleViewportSync);
   window.addEventListener('orientationchange', scheduleViewportSync);
+  window.screen?.orientation?.addEventListener?.('change', scheduleViewportSync);
 
   // Tab-Switch Roast: fires once per attempt upon returning mid-level
   let leftMidLevel = false;
@@ -729,9 +783,30 @@ function bootstrap() {
       return;
     }
 
-    if (portraitPaused || ui.isPortraitLocked?.()) {
+    const gateBlocked = Boolean(orientationGate?.isPortraitBlocked);
+    const gateGrace = !gateBlocked && Boolean(orientationGate?.isGraceActive);
+    const modalPaused = Boolean(ui.isSettingsOpen?.());
+    portraitPaused = gateBlocked || gateGrace || ui.isPortraitLocked?.();
+
+    if (gateBlocked || modalPaused) {
       lastTime = now;
       accumulator = 0;
+      input.consumeGlobalEdges();
+      input.consumeStepEdges();
+      levelManager.render();
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (gateGrace) {
+      const rawDt = Math.max(0, (now - lastTime) / 1000);
+      lastTime = now;
+      accumulator += Math.min(rawDt, MAX_FRAME_DT);
+      while (accumulator >= FIXED_DT && orientationGate?.isGraceActive) {
+        orientationGate.stepGraceFrame();
+        accumulator -= FIXED_DT;
+      }
+      portraitPaused = Boolean(orientationGate?.isGraceActive);
       input.consumeGlobalEdges();
       input.consumeStepEdges();
       levelManager.render();

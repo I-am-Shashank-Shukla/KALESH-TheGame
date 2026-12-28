@@ -20,6 +20,12 @@
   --vv-height: 100vh;
 }
 
+@supports (height: 100svh) {
+  :root {
+    --vv-height: 100svh;
+  }
+}
+
 @supports (height: 100dvh) {
   :root {
     --vv-height: 100dvh;
@@ -38,6 +44,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100vh;
+  height: 100svh;
   height: 100dvh;
   height: var(--vv-height, 100dvh);
   overflow: hidden;
@@ -65,6 +72,7 @@ body {
 #stage {
   width: 100%;
   height: 100vh;
+  height: 100svh;
   height: 100dvh;
   height: var(--vv-height, 100dvh);
   max-width: 1180px;
@@ -147,6 +155,14 @@ body {
 
 .hud-pause-btn {
   font-size: 0.86rem;
+}
+
+.hud-lang-btn,
+.hud-restart-btn {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 900;
 }
 
 .hud-home-btn {
@@ -971,29 +987,90 @@ a:focus-visible,
 }
 
 .stage-banner {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 49;
-  background: rgba(30, 29, 26, 0.42);
+  z-index: 82;
+  background: rgba(17, 17, 17, 0.48);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding:
+    max(10px, var(--safe-top))
+    max(12px, var(--safe-right))
+    max(10px, var(--safe-bottom))
+    max(12px, var(--safe-left));
 }
 
 .banner-card {
   background: var(--card-white);
   border: 3px solid var(--ink);
   box-shadow: 7px 7px 0 var(--ink);
-  padding: clamp(12px, 2.4cqw, 20px) clamp(14px, 3cqw, 24px);
-  max-width: min(94%, 520px);
-  max-height: 94%;
+  padding: clamp(12px, 2vw, 18px) clamp(14px, 2.5vw, 22px);
+  max-width: min(92vw, 440px);
+  max-height: 82dvh;
   width: 100%;
   text-align: center;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.banner-card.is-certificate-clear {
+  max-width: min(94vw, 560px);
+  max-height: 88dvh;
+}
+
+.banner-card.is-compact-clear .proof-col-stats {
+  display: none;
+}
+
+.banner-card.is-compact-clear .proof-body-cols {
+  display: block;
+}
+
+.clear-inline-pill {
+  align-self: center;
+  background: var(--bg-paper);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.proof-body-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proof-col-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.banner-icon-btn {
+  min-width: 44px;
+  padding: 6px 10px;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.banner-card.is-compact-clear .proof-next-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 0.94rem;
+}
+
+.banner-card.is-compact-clear .proof-verdict-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .proof-head {
@@ -1977,6 +2054,19 @@ a:focus-visible,
   gap: 9px;
 }
 
+.menu-col-brand,
+.menu-col-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.4vh, 12px);
+}
+
+.menu-landscape-about-btn {
+  display: none;
+}
+
 @keyframes ctaStampBounce {
   0%, 72%, 100% { transform: translateY(0) scale(1); }
   80% { transform: translateY(-2px) scale(1.015); }
@@ -2407,6 +2497,46 @@ body.is-modal-open .skip-meme-btn {
   border: 2.5px solid var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
   padding: 10px;
+}
+
+.pause-core-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pause-core-btn {
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.pause-prefs-details {
+  border-top: 2px dashed rgba(17, 17, 17, 0.25);
+  padding-top: 8px;
+}
+
+.pause-prefs-summary {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #4A463F;
+  cursor: pointer;
+  list-style: none;
+  text-align: center;
+  padding: 4px 0;
+}
+
+.pause-prefs-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pause-prefs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
 }
 
 .pause-quick-actions {
@@ -3081,389 +3211,744 @@ body.is-left-handed .touch-controls {
   }
 }
 
-/* Mobile Landscape (844x390, 667x375 and short/coarse-pointer landscape phones):
-   Full-height centered 16:9 canvas + translucent Paper-Ink corner pads in safe margins */
-@media (max-height: 540px) and (orientation: landscape),
-       (pointer: coarse) and (orientation: landscape) {
-  .hud-brand-badge,
-  .death-label,
-  .controls-hint,
-  .rotate-hint-pill,
-  .skip-key-tag,
-  #hud-narrator-box,
-  #btn-hud-mute,
-  #btn-roast-pill {
-    display: none !important;
-  }
-
-  .clue-hint-pill {
-    top: 4px;
-    left: 6px;
-    right: 6px;
-    justify-content: flex-start;
-  }
-
-  .clue-hint-card {
-    max-width: 62%;
-    font-size: clamp(7.5px, 2.1vw, 10px);
-    padding: 4px 6px;
-    gap: 5px;
-    border-width: 2px;
-    box-shadow: 2px 2px 0 var(--ink);
-  }
-
-  #stage {
-    position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100dvh;
-    height: var(--vv-height, 100dvh);
-    max-width: none;
-    margin: 0;
-    padding:
-      var(--safe-top)
-      var(--safe-right)
-      var(--safe-bottom)
-      var(--safe-left);
-    gap: 0;
-    align-items: center;
-    justify-content: center;
-  }
-
-  #stage-area {
-    width: 100%;
-    height: 100%;
-    padding: 0 !important;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  #stage-wrapper {
-    position: relative;
-    aspect-ratio: 16 / 9;
-    max-width: 100%;
-    max-height: 100%;
-    border-top: none;
-    border-bottom: none;
-    border-left: 3px solid var(--ink);
-    border-right: 3px solid var(--ink);
-    box-shadow: none;
-    overflow: hidden;
-  }
-
-  #game-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  #top-hud {
-    position: fixed;
-    top: max(8px, env(safe-area-inset-top), var(--safe-top));
-    left: max(10px, env(safe-area-inset-left), var(--safe-left));
-    right: max(10px, env(safe-area-inset-right), var(--safe-right));
-    z-index: 40;
-    pointer-events: none;
-    display: grid;
-    grid-template-columns: auto auto 1fr 78px;
-    grid-template-rows: auto auto;
-    column-gap: 6px;
-    row-gap: 4px;
-    align-items: start;
-  }
-
-  .hud-left,
-  .hud-right {
-    display: contents;
-  }
-
-  #btn-home {
-    grid-column: 1;
-    grid-row: 1;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0;
-  }
-
-  #btn-settings {
-    grid-column: 2;
-    grid-row: 1;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0;
-    pointer-events: auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 250, 240, 0.72);
-    border: 2.5px solid rgba(17, 17, 17, 0.85);
-    box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.65);
-  }
-
-  #btn-level-select {
-    grid-column: 1 / span 2;
-    grid-row: 2;
-    justify-self: start;
-    padding: 3px 8px;
-    font-size: 0.68rem;
-    min-height: 24px;
-    background: rgba(255, 232, 83, 0.78);
-    border: 2.5px solid rgba(17, 17, 17, 0.88);
-    box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.72);
-    pointer-events: auto;
-  }
-
-  .hud-telemetry-group {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: center;
-    align-self: center;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    pointer-events: none;
-  }
-
-  #hud-timer-pill,
-  #hud-death-pill {
-    padding: 4px 8px;
-    font-size: 0.72rem;
-    background: rgba(255, 250, 240, 0.7);
-    border: 2.5px solid rgba(17, 17, 17, 0.85);
-    box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.58);
-  }
-
-  #hud-clue-slot {
-    grid-column: 3;
-    grid-row: 2;
-    justify-self: center;
-    pointer-events: auto;
-  }
-
-  .easy-mode-bait {
-    position: fixed;
-    top: calc(max(8px, env(safe-area-inset-top), var(--safe-top)) + 70px);
-    left: max(10px, env(safe-area-inset-left), var(--safe-left));
-    min-height: 26px;
-    padding: 3px 8px;
-    font-size: 0.68rem;
-  }
-
-  #btn-home,
-  #btn-settings {
-    pointer-events: auto;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.95rem;
-    background: rgba(255, 250, 240, 0.72);
-    border: 2.5px solid rgba(17, 17, 17, 0.85);
-    box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.65);
-  }
-
-  #btn-home:active,
-  #btn-settings:active {
-    background: rgba(255, 214, 10, 0.92);
-    box-shadow: 1px 1px 0 var(--ink);
-  }
-
-  .skip-meme-btn {
-    position: fixed;
-    top: max(8px, env(safe-area-inset-top), var(--safe-top));
-    right: max(10px, env(safe-area-inset-right), var(--safe-right));
-    bottom: auto;
-    left: auto;
-    transform: none;
-    z-index: 42;
-    min-height: 30px;
-    padding: 4px 10px;
-    font-size: 0.72rem;
-    box-shadow: 3px 3px 0 var(--ink);
-  }
-
-  .skip-meme-btn:hover {
-    transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--ink);
-  }
-
-  .skip-meme-btn:active {
-    transform: translate(2px, 2px);
-    box-shadow: 1px 1px 0 var(--ink);
-  }
-
-  .touch-controls {
-    display: flex;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: max(10px, env(safe-area-inset-bottom), var(--safe-bottom));
-    padding:
-      0
-      max(10px, env(safe-area-inset-right), var(--safe-right))
-      0
-      max(10px, env(safe-area-inset-left), var(--safe-left));
-    z-index: 40;
-    pointer-events: none;
-    align-items: flex-end;
-    justify-content: space-between;
-  }
-
-  body.is-modal-open .touch-controls {
-    opacity: 0.22;
-    pointer-events: none;
-  }
-
-  .touch-group-left {
-    pointer-events: auto;
-    gap: 8px;
-  }
-
-  .touch-group-right {
-    pointer-events: auto;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-  }
-
-  .touch-btn--action3d {
-    width: 68px;
-    height: 36px;
-    font-size: 0.72rem;
-    transform: none;
-  }
-
-  .touch-btn--action3d.is-pressed {
-    transform: translate(2px, 2px);
-  }
-
-  .touch-btn {
-    width: 60px;
-    height: 60px;
-    opacity: 1 !important;
-    background: rgba(255, 253, 248, 0.72);
-    border: 2.5px solid #111111;
-    box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.72);
-    color: #111111;
-    font-size: 1.15rem;
-  }
-
-  .touch-btn--jump {
-    width: 68px;
-    height: 68px;
-    background: rgba(240, 68, 56, 0.78);
-    color: #FFFFFF;
-    transform: none;
-  }
-
-  .touch-btn:active,
-  .touch-btn.is-pressed {
-    background: rgba(255, 214, 10, 0.94);
-    border-color: var(--ink);
-    color: var(--ink);
-    box-shadow: 1px 1px 0 var(--ink);
-    transform: translate(2px, 2px);
-  }
-
-  .touch-btn--jump:active,
-  .touch-btn--jump.is-pressed {
-    transform: translate(2px, 2px);
-    background: rgba(16, 185, 129, 0.94);
-    color: #FFFFFF;
-  }
-
-  .level-drawer {
-    padding: 10px 12px;
-    gap: 6px;
-  }
-
-  .level-item {
-    min-height: 66px;
-  }
-
-  /* Compact Main Menu for 390px-tall Landscape phones */
-  .main-menu-screen {
-    justify-content: flex-start;
-    gap: 6px;
-    padding-top: max(6px, var(--safe-top));
-    padding-bottom: max(6px, var(--safe-bottom));
-  }
-
-  .main-menu-card {
-    width: min(96%, 680px);
-    padding: 10px 18px;
-    gap: 8px;
-  }
-
-  .peeking-hero-wrap {
-    margin-bottom: -9px;
-  }
-
-  .peeking-hero-svg {
-    width: 56px;
-  }
-
-  .title-logo {
-    font-size: 34px;
-    padding: 4px 20px;
-  }
-
-  .menu-ticker-box {
-    min-height: 28px;
-    padding: 4px 10px;
-  }
-
-  .title-cta {
-    min-height: 38px;
-    padding: 6px 16px;
-    font-size: 0.94rem;
-  }
-
-  .menu-secondary-row {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1.25fr) auto;
-    gap: 6px;
-  }
-
-  .menu-sec-btn,
-  .menu-lang-btn,
-  .menu-sec-mute {
-    min-height: 34px;
-    padding: 4px 8px;
-    font-size: 0.72rem;
-  }
-
-  .menu-bottom-note {
-    display: none;
-  }
+/* Mobile Landscape Mode (`body.is-landscape-touch` ONLY — Desktop never locked or touch-cluttered):
+   Ultra-slim top HUD, single translucent comic strip below HUD, corner translucent touch buttons,
+   zero-scroll 2-column Title Screen & compact Level Clear card across 667x375 to 915x412 */
+body.is-landscape-touch .hud-brand-badge,
+body.is-landscape-touch .hud-chapter-pill,
+body.is-landscape-touch .death-label,
+body.is-landscape-touch .controls-hint,
+body.is-landscape-touch .rotate-hint-pill,
+body.is-landscape-touch .skip-key-tag,
+body.is-landscape-touch #hud-timer-pill,
+body.is-landscape-touch #btn-roast-pill {
+  display: none !important;
 }
 
-/* Force class-driven mobile landscape overrides cleanly even when DPR / browser UI varies */
-body.is-landscape-touch .touch-mode-outside #stage-area,
+body.is-landscape-touch .hud-lang-btn,
+body.is-landscape-touch .hud-restart-btn {
+  display: inline-flex;
+}
+
+body.is-landscape-touch .clue-hint-pill {
+  top: 40px;
+  left: 6px;
+  right: 6px;
+  justify-content: center;
+}
+
+body.is-landscape-touch .clue-hint-card {
+  max-width: min(82vw, 480px);
+  font-size: clamp(8.5px, 2vw, 10.5px);
+  padding: 4px 8px;
+  gap: 6px;
+  border-width: 2px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+body.is-landscape-touch #stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  height: var(--vv-height, 100dvh);
+  max-width: none;
+  margin: 0;
+  padding:
+    var(--safe-top)
+    var(--safe-right)
+    var(--safe-bottom)
+    var(--safe-left);
+  gap: 0;
+  align-items: center;
+  justify-content: center;
+}
+
 body.is-landscape-touch #stage-area {
-  padding-left: 0 !important;
-  padding-right: 0 !important;
+  width: 100%;
+  height: 100%;
+  padding: 0 !important;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.is-landscape-touch #stage-wrapper {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: 100%;
+  border-top: none;
+  border-bottom: none;
+  border-left: 3px solid var(--ink);
+  border-right: 3px solid var(--ink);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+body.is-landscape-touch #game-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Ultra-Slim Top HUD (<= 36px single row) */
+body.is-landscape-touch #top-hud {
+  position: fixed;
+  top: max(4px, var(--safe-top));
+  left: max(8px, var(--safe-left));
+  right: max(8px, var(--safe-right));
+  height: 32px;
+  max-height: 34px;
+  z-index: 40;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+body.is-landscape-touch .hud-left,
+body.is-landscape-touch .hud-right,
+body.is-landscape-touch .hud-telemetry-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+body.is-landscape-touch #btn-home,
+body.is-landscape-touch #btn-level-select,
+body.is-landscape-touch #hud-death-pill,
+body.is-landscape-touch #hud-clue-slot,
+body.is-landscape-touch #btn-hud-lang,
+body.is-landscape-touch #btn-hud-restart,
+body.is-landscape-touch #btn-hud-mute,
+body.is-landscape-touch #btn-settings {
+  pointer-events: auto;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 7px;
+  font-size: 0.7rem;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.78);
+  background: rgba(255, 253, 248, 0.84);
+}
+
+body.is-landscape-touch #btn-home,
+body.is-landscape-touch #btn-hud-lang,
+body.is-landscape-touch #btn-hud-restart,
+body.is-landscape-touch #btn-hud-mute,
+body.is-landscape-touch #btn-settings {
+  min-width: 30px;
+  padding: 0 6px;
+}
+
+body.is-landscape-touch #btn-level-select {
+  background: rgba(255, 214, 10, 0.88);
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+/* Single Translucent Comic Strip right under slim HUD */
+body.is-landscape-touch #hud-narrator-box {
+  display: flex !important;
+  position: fixed;
+  top: max(38px, calc(var(--safe-top) + 36px));
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: min(76vw, 500px);
+  height: 24px;
+  min-height: 24px;
+  padding: 2px 8px;
+  background: rgba(255, 253, 248, 0.86);
+  border: 2px solid rgba(17, 17, 17, 0.86);
+  box-shadow: 2px 2px 0 rgba(17, 17, 17, 0.62);
+  font-size: 0.66rem;
+  gap: 5px;
+  z-index: 38;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+body.is-landscape-touch #hud-narrator-box .narrator-tag {
+  flex-shrink: 0;
+}
+
+body.is-landscape-touch #hud-narrator-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: unset;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+body.is-landscape-touch #hud-narrator-box.is-empty {
+  display: none !important;
+}
+
+body.is-landscape-touch #hud-narrator-box .narrator-tag {
+  font-size: 0.58rem;
+  padding: 1px 4px;
+}
+
+body.is-landscape-touch #hud-narrator-box.narrator-box--roast {
+  background: rgba(255, 243, 205, 0.92);
+}
+
+body.is-landscape-touch #hud-narrator-box.narrator-box--roast .narrator-tag {
+  background: var(--vermilion);
+  color: #FFFFFF;
+}
+
+body.is-landscape-touch .kalesh-toast {
+  top: max(38px, calc(var(--safe-top) + 36px));
+  padding: 5px 10px;
+  font-size: 0.7rem;
+}
+
+body.is-landscape-touch .skip-meme-btn {
+  position: fixed;
+  top: max(40px, calc(var(--safe-top) + 38px));
+  right: max(10px, var(--safe-right));
+  bottom: auto;
+  left: auto;
+  transform: none;
+  z-index: 42;
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.7rem;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Ergonomic Corner Multi-Touch Controls */
+body.is-landscape-touch .touch-controls {
+  display: flex;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(10px, var(--safe-bottom));
+  padding:
+    0
+    max(12px, var(--safe-right))
+    0
+    max(12px, var(--safe-left));
+  z-index: 40;
+  pointer-events: none;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+body.is-landscape-touch.is-modal-open .touch-controls {
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+body.is-landscape-touch .touch-group-left {
+  pointer-events: auto;
+  gap: 10px;
+}
+
+body.is-landscape-touch .touch-group-right {
+  pointer-events: auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+
+body.is-landscape-touch .touch-btn--dir {
+  width: clamp(58px, 11vh, 66px);
+  height: clamp(58px, 11vh, 66px);
+  opacity: 0.78;
+  background: rgba(255, 253, 248, 0.88);
+  border: 2.5px solid #111111;
+  box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.82);
+  color: #111111;
+  font-size: 1.25rem;
+}
+
+body.is-landscape-touch .touch-btn--jump {
+  width: clamp(66px, 13vh, 74px);
+  height: clamp(66px, 13vh, 74px);
+  opacity: 0.84;
+  background: rgba(240, 68, 56, 0.9);
+  border: 2.5px solid #111111;
+  box-shadow: 3px 3px 0 rgba(17, 17, 17, 0.84);
+  color: #FFFFFF;
+  transform: none;
+}
+
+body.is-landscape-touch .touch-btn--action3d {
+  width: clamp(66px, 13vh, 74px);
+  height: 34px;
+  font-size: 0.7rem;
+  opacity: 0.88;
+  transform: none;
+}
+
+body.is-landscape-touch .touch-btn:active,
+body.is-landscape-touch .touch-btn.is-pressed {
+  opacity: 1;
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: 1px 1px 0 var(--ink);
+  transform: scale(0.93);
+}
+
+body.is-landscape-touch .touch-btn--jump:active,
+body.is-landscape-touch .touch-btn--jump.is-pressed {
+  opacity: 1;
+  transform: scale(0.93);
+  background: var(--emerald);
+  color: #FFFFFF;
+}
+
+/* 2-Column Zero-Scroll Title Screen for Landscape Mobile (667x375+) */
+body.is-landscape-touch .main-menu-screen {
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+  padding:
+    max(6px, var(--safe-top))
+    max(12px, var(--safe-right))
+    max(6px, var(--safe-bottom))
+    max(12px, var(--safe-left));
+}
+
+body.is-landscape-touch .menu-top-strip {
+  max-width: min(94vw, 660px);
+}
+
+body.is-landscape-touch .menu-faq-details,
+body.is-landscape-touch .menu-bottom-note,
+body.is-landscape-touch .menu-troll-footer {
+  display: none !important;
+}
+
+body.is-landscape-touch .main-menu-card {
+  width: min(94vw, 660px);
+  max-height: calc(100dvh - 52px);
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+  gap: 14px;
+  align-items: center;
+  text-align: center;
+}
+
+body.is-landscape-touch .menu-col-brand {
+  gap: 8px;
+}
+
+body.is-landscape-touch .peeking-hero-wrap {
+  margin-bottom: -8px;
+}
+
+body.is-landscape-touch .peeking-hero-svg {
+  width: 58px;
+}
+
+body.is-landscape-touch .title-logo {
+  font-size: clamp(32px, 8vh, 42px);
+  padding: 5px 20px;
+}
+
+body.is-landscape-touch .menu-ticker-box {
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+body.is-landscape-touch .menu-ticker-text {
+  font-size: 0.72rem;
+}
+
+body.is-landscape-touch .menu-primary-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+body.is-landscape-touch .title-cta {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 1rem;
+  padding: 8px 16px;
+}
+
+body.is-landscape-touch .menu-secondary-row {
+  display: contents;
+}
+
+body.is-landscape-touch .menu-intro-btn,
+body.is-landscape-touch .menu-sec-mute {
+  display: none !important;
+}
+
+body.is-landscape-touch .menu-sec-btn,
+body.is-landscape-touch .menu-lang-btn,
+body.is-landscape-touch .menu-daily-btn,
+body.is-landscape-touch .menu-landscape-about-btn {
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+body.is-landscape-touch .menu-daily-meta {
+  display: none;
+}
+
+/* Compact 5-Column Level Select for Short Landscape (667x375) */
+body.is-landscape-touch .level-drawer {
+  padding: 8px 12px;
+  gap: 6px;
+  max-height: calc(100dvh - 12px);
+}
+
+body.is-landscape-touch .drawer-header {
+  padding-bottom: 5px;
+}
+
+body.is-landscape-touch .drawer-share-btn {
+  display: none;
+}
+
+body.is-landscape-touch .season-banner {
+  padding: 5px 10px;
+}
+
+body.is-landscape-touch .season-banner p {
+  display: none;
+}
+
+body.is-landscape-touch .level-tab-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+}
+
+body.is-landscape-touch .level-list {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.is-landscape-touch .level-item {
+  min-height: 44px;
+  padding: 5px 6px;
+  gap: 2px;
+}
+
+body.is-landscape-touch .level-item-name {
+  font-size: 0.66rem;
+  -webkit-line-clamp: 1;
+}
+
+body.is-landscape-touch .level-item-meta {
+  display: none;
+}
+
+/* Compact 2-Column Certificate Card (LVL 15, Daily, LVL 45 Finale) on Short Landscape */
+@media (max-height: 460px) and (orientation: landscape) {
+  .banner-card.is-certificate-clear {
+    max-width: min(94vw, 620px);
+    padding: 9px 12px;
+    gap: 6px;
+  }
+
+  .banner-card.is-certificate-clear .proof-body-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .banner-card.is-certificate-clear .season-complete-box {
+    margin-bottom: 0;
+    padding: 5px 7px;
+    font-size: 0.64rem;
+  }
+
+  .banner-card.is-certificate-clear .proof-metrics-grid {
+    gap: 5px;
+  }
+
+  .banner-card.is-certificate-clear .proof-metric-cell {
+    padding: 4px;
+  }
+
+  .settings-card {
+    padding: 10px 12px;
+    gap: 8px;
+  }
 }
 
 /* =========================================================
-   CINEMATIC INTRO CUTSCENE SKIP BUTTON & CHROME HIDE
+   HARD MOBILE LANDSCAPE ORIENTATION GATE + GRACE STAMP
    ========================================================= */
-.intro-skip-btn {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top), var(--safe-top));
-  right: max(14px, env(safe-area-inset-right), var(--safe-right));
-  z-index: 55;
-  min-width: 90px;
-  min-height: 38px;
-  padding: 7px 14px;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
+.portrait-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  width: 100%;
+  height: 100dvh;
+  height: var(--vv-height, 100dvh);
+  background-color: var(--bg-paper);
+  background-image:
+    radial-gradient(rgba(17, 17, 17, 0.06) 1.2px, transparent 1.2px),
+    linear-gradient(to right, rgba(17, 17, 17, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.04) 1px, transparent 1px);
+  background-size: 14px 14px, 28px 28px, 28px 28px;
+  padding:
+    max(14px, var(--safe-top))
+    max(14px, var(--safe-right))
+    max(16px, var(--safe-bottom))
+    max(14px, var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.portrait-gate.is-shaking .gate-card {
+  animation: menuScreenShake 0.34s ease;
+}
+
+.gate-top-row {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gate-brand-badge {
+  background: var(--ink);
+  color: var(--amber);
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--vermilion);
+  padding: 4px 10px;
   font-weight: 800;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+
+.gate-lang-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.gate-lang-btn .lang-opt.is-active {
+  background: var(--ink);
+  color: var(--amber);
+  padding: 1px 4px;
+}
+
+.gate-card {
+  width: min(350px, calc(100vw - 28px));
+  margin: auto 0;
+  background: var(--card-white);
+  border: 3px solid var(--ink);
+  box-shadow: 7px 7px 0 var(--ink);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.gate-phone-stage {
+  position: relative;
+  width: 112px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gate-phone-shell {
+  width: 52px;
+  height: 84px;
+  border: 3.5px solid var(--ink);
+  border-radius: 9px;
+  background: var(--bg-paper);
+  box-shadow: 3px 3px 0 var(--ink);
+  position: relative;
+  padding: 8px 5px 5px;
+  transform-origin: center center;
+  animation: gatePhoneTilt 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.gate-phone-notch {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.gate-phone-screen {
+  width: 100%;
+  height: 100%;
+  background: #FFFDF8;
+  border: 2px solid var(--ink);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gate-guddu-slider {
+  width: 18px;
+  height: 18px;
+  background: #38BDF8;
+  border: 2px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: gateGudduSlide 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.gate-guddu-eyes {
+  display: flex;
+  gap: 3px;
+}
+
+.gate-guddu-eyes span {
+  width: 3px;
+  height: 4px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+.gate-turn-arrow {
+  position: absolute;
+  right: 4px;
+  top: 6px;
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--vermilion);
+}
+
+@keyframes gatePhoneTilt {
+  0%, 15% { transform: rotate(0deg); }
+  45%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes gateGudduSlide {
+  0%, 15% { transform: translate(0, 12px); }
+  45%, 80% { transform: translate(8px, 6px) rotate(90deg); }
+  100% { transform: translate(0, 12px); }
+}
+
+.gate-stamp {
+  margin: 0;
+  background: var(--vermilion);
+  color: #FFFFFF;
+  border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
-  touch-action: manipulation;
+  padding: 5px 14px;
+  font-size: clamp(1rem, 4.6vw, 1.24rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  transform: rotate(-1.8deg);
+}
+
+.gate-roast-box {
+  width: 100%;
+  background: #FFF9DB;
+  border: 2.5px solid var(--ink);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.gate-roast-tag {
+  background: var(--ink);
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 1px 6px;
+}
+
+.gate-roast-text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.gate-action-btn {
+  width: 100%;
+  min-height: 46px;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.gate-helper-text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #4A463F;
+}
+
+.gate-helper-text.is-warning {
+  color: var(--vermilion);
+  font-weight: 800;
+}
+
+.resume-grace-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  background: rgba(242, 238, 228, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#resume-grace-title {
+  background: var(--yellow);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  padding: 8px 22px;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 4vw, 1.8rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  transform: rotate(-2deg);
 }
 
 body.is-landscape-touch .intro-skip-btn {
